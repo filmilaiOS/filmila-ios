@@ -53,7 +53,7 @@ struct CommunityFeedView: View {
     private var landing: some View {
         VStack(spacing: 18) {
             VStack(spacing: 8) {
-                (Text("Filmila ").foregroundStyle(FilmilaColors.textPrimary) + Text("Hub").foregroundStyle(lavender))
+                (Text("Filmila ").foregroundColor(FilmilaColors.textPrimary) + Text("Hub").foregroundColor(lavender))
                     .font(.system(size: 34, weight: .bold))
                     .environment(\.layoutDirection, .leftToRight)
                 Text(tr("مجتمع صناع الأفلام القصيرة", "Short film community"))
