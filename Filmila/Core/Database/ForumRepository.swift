@@ -31,7 +31,7 @@ final class LiveForumRepository: ForumRepositoryProtocol {
         var q = client
             .from("forum_posts")
             .select(
-                "id,title,content,author_id,author_display_name,image_url,created_at,category_id,forum_categories(id,name)"
+                "id,title,content,author_id,author_display_name,image_url,is_film_club,created_at,category_id,forum_categories(id,name)"
             )
 
         if let categoryId {
@@ -47,7 +47,7 @@ final class LiveForumRepository: ForumRepositoryProtocol {
         let rows: [ForumPost] = try await client
             .from("forum_posts")
             .select(
-                "id,title,content,author_id,author_display_name,image_url,created_at,category_id,forum_categories(id,name)"
+                "id,title,content,author_id,author_display_name,image_url,is_film_club,created_at,category_id,forum_categories(id,name)"
             )
             .eq("id", value: id)
             .limit(1)
