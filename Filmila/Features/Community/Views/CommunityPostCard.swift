@@ -29,11 +29,19 @@ struct CommunityPostCard: View {
 
             VStack(alignment: .leading, spacing: Spacing.md) {
                 Text(post.title)
-                    .font(.custom("Georgia-Bold", size: 20))
+                    .font(.title3.weight(.semibold))
                     .foregroundStyle(FilmilaColors.textPrimary)
                     .multilineTextAlignment(.leading)
                     .lineLimit(3)
                     .lineSpacing(2)
+
+                if let content = post.content, !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Text(content)
+                        .font(.subheadline)
+                        .foregroundStyle(FilmilaColors.textSecondary)
+                        .lineLimit(3)
+                        .multilineTextAlignment(.leading)
+                }
 
                 HStack(spacing: Spacing.sm) {
                     Text(post.displayAuthorName)
@@ -57,8 +65,8 @@ struct CommunityPostCard: View {
                     Spacer(minLength: 0)
 
                     HStack(spacing: Spacing.md) {
-                        Label("\(post.displayLikeCount)", systemImage: "heart")
-                        Label("\(post.displayCommentCount)", systemImage: "bubble.right")
+                        if post.displayLikeCount > 0 { Label("\(post.displayLikeCount)", systemImage: "heart") }
+                        if post.displayCommentCount > 0 { Label("\(post.displayCommentCount)", systemImage: "bubble.right") }
                     }
                     .font(.filmilaCaption)
                     .foregroundStyle(FilmilaColors.textMuted)
