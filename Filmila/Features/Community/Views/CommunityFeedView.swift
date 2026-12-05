@@ -14,6 +14,13 @@ struct CommunityFeedView: View {
 
     var body: some View {
         VStack(spacing: Spacing.md) {
+            VStack(spacing: 5) {
+                Text("Filmila Hub").font(.title2.weight(.bold))
+                Text(locale.language.languageCode?.identifier == "ar" ? "مساحة سينمائية، خارج الشاشة" : "Cinema beyond the screen")
+                    .font(.subheadline)
+                    .foregroundStyle(FilmilaColors.textSecondary)
+            }
+            .padding(.top, Spacing.md)
             // The category carousel is a sibling of the vertical posts scroller,
             // not a child. Horizontal drags can start anywhere on a card.
             if !vm.categories.isEmpty {
@@ -34,6 +41,7 @@ struct CommunityFeedView: View {
                 .padding(.top, Spacing.sm)
                 .padding(.bottom, Spacing.xxl)
             }
+            .refreshable { await vm.reloadPosts() }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(FilmilaColors.background.ignoresSafeArea())
@@ -74,9 +82,9 @@ struct CommunityFeedView: View {
                 .padding(.horizontal, Spacing.lg)
                 .padding(.vertical, 8)
             }
-            .frame(width: geometry.size.width, height: 136)
+            .frame(width: geometry.size.width, height: 108)
         }
-        .frame(height: 136)
+        .frame(height: 108)
     }
 
     @ViewBuilder
@@ -104,7 +112,7 @@ struct CommunityFeedView: View {
         } else {
             LazyVStack(spacing: Spacing.md) {
                 ForEach(vm.posts) { post in
-                    HStack(alignment: .top, spacing: 0) {
+                    ZStack(alignment: .topTrailing) {
                         NavigationLink {
                             PostDetailView(postId: post.id, container: container)
                         } label: {
@@ -114,6 +122,8 @@ struct CommunityFeedView: View {
                         ForumSafetyMenu(postId: post.id, commentId: nil, authorId: post.authorId) {
                             Task { await vm.reloadPosts() }
                         }
+                        .background(FilmilaColors.surface, in: Circle())
+                        .padding(6)
                     }
                 }
             }
@@ -239,14 +249,16 @@ private struct CommunityAllCategoryCard: View {
                         .lineLimit(2)
                         .minimumScaleFactor(0.85)
 
-                    Text("\(postCount) \(postsLabel)")
-                        .font(.filmilaCaption)
-                        .foregroundStyle(FilmilaColors.textSecondary)
+                    if postCount > 0 {
+                        Text("\(postCount) \(postsLabel)")
+                            .font(.filmilaCaption)
+                            .foregroundStyle(FilmilaColors.textSecondary)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(Spacing.md)
             }
-            .frame(width: 160, height: 120)
+            .frame(width: 148, height: 92)
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay {
@@ -278,7 +290,7 @@ private struct CommunityCategoryCard: View {
         ZStack(alignment: .bottomLeading) {
                 if let backgroundImageURL {
                     CachedAsyncImage(url: backgroundImageURL)
-                        .frame(width: 160, height: 120)
+                        .frame(width: 148, height: 92)
                         .clipped()
                         .allowsHitTesting(false)
                 } else {
@@ -303,14 +315,16 @@ private struct CommunityCategoryCard: View {
                         .lineLimit(2)
                         .minimumScaleFactor(0.85)
 
-                    Text("\(postCount) \(postsLabel)")
-                        .font(.filmilaCaption)
-                        .foregroundStyle(FilmilaColors.textSecondary)
+                    if postCount > 0 {
+                        Text("\(postCount) \(postsLabel)")
+                            .font(.filmilaCaption)
+                            .foregroundStyle(FilmilaColors.textSecondary)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(Spacing.md)
             }
-            .frame(width: 160, height: 120)
+            .frame(width: 148, height: 92)
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay {
