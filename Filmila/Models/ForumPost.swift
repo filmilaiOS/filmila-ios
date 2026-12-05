@@ -1,6 +1,7 @@
 import Foundation
 
 struct ForumPost: Identifiable, Codable, Equatable {
+    let isFilmClub: Bool
     let id: Int
     let title: String
     let content: String?
@@ -15,6 +16,7 @@ struct ForumPost: Identifiable, Codable, Equatable {
     let forumCategories: ForumCategory?
 
     enum CodingKeys: String, CodingKey {
+        case isFilmClub = "is_film_club"
         case id
         case title
         case content
@@ -39,8 +41,10 @@ struct ForumPost: Identifiable, Codable, Equatable {
         commentCount: Int? = nil,
         createdAt: Date? = nil,
         categoryId: Int? = nil,
-        category: ForumCategory? = nil
+        category: ForumCategory? = nil,
+        isFilmClub: Bool = false
     ) {
+        self.isFilmClub = isFilmClub
         self.id = id
         self.title = title
         self.content = content
@@ -56,6 +60,7 @@ struct ForumPost: Identifiable, Codable, Equatable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        isFilmClub = try container.decodeIfPresent(Bool.self, forKey: .isFilmClub) ?? false
         id = try container.decode(Int.self, forKey: .id)
         title = try container.decode(String.self, forKey: .title)
         content = try container.decodeIfPresent(String.self, forKey: .content)
