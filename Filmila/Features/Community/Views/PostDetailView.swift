@@ -25,9 +25,19 @@ struct PostDetailView: View {
                                 dismiss()
                             }
                         }
+                        Text(post.title)
+                            .font(.title.weight(.bold))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if let image = post.imageUrl, !image.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            CachedAsyncImage(url: image, contentMode: .fit)
+                                .frame(height: 260)
+                                .frame(maxWidth: .infinity)
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                        }
                         postBody(post)
-                        commentsSection
+                        Divider()
                         commentComposer
+                        commentsSection
                     }
                     .padding(.horizontal, Spacing.lg)
                     .padding(.bottom, Spacing.xxl)
@@ -51,7 +61,7 @@ struct PostDetailView: View {
             }
         }
         .background(FilmilaColors.background.ignoresSafeArea())
-        .navigationTitle(vm.post?.title ?? String(localized: "community_post_title"))
+        .navigationTitle(String(localized: "community_post_title"))
         .navigationBarTitleDisplayMode(.inline)
         .task {
             await vm.load()
@@ -109,8 +119,8 @@ struct PostDetailView: View {
             }
 
             HStack(spacing: Spacing.md) {
-                Label("\(post.displayLikeCount)", systemImage: "heart")
-                Label("\(post.displayCommentCount)", systemImage: "bubble.right")
+                if post.displayLikeCount > 0 { Label("\(post.displayLikeCount)", systemImage: "heart") }
+                if !vm.comments.isEmpty { Label("\(vm.comments.count)", systemImage: "bubble.right") }
             }
             .font(.filmilaCaptionMd)
             .foregroundStyle(FilmilaColors.textMuted)
@@ -122,10 +132,10 @@ struct PostDetailView: View {
         Text(post.content?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
              ? (post.content ?? "")
              : String(localized: "community_post_no_content"))
-            .font(.filmilaBody)
+            .font(.body)
             .foregroundStyle(FilmilaColors.textPrimary)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .lineSpacing(4)
+            .lineSpacing(8)
     }
 
     private var commentComposer: some View {
@@ -242,9 +252,8 @@ private struct ForumCommentRow: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Spacing.md)
-        .background(FilmilaColors.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.vertical, Spacing.md)
+        .overlay(alignment: .bottom) { Divider() }
     }
 }
 
