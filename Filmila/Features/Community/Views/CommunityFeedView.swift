@@ -1101,7 +1101,7 @@ private struct NativeSocialEngagement: View {
             likes = try await client.from("social_post_likes").select("user_id").eq("post_id", value: postID.uuidString).execute().value
             replies = try await client.from("social_post_replies").select("id,user_id,content").eq("post_id", value: postID.uuidString).order("created_at", ascending: true).limit(100).execute().value
             error = nil
-        } catch { error = tr("تعذر تحميل التفاعلات", "Could not load interactions") }
+        } catch { self.error = tr("تعذر تحميل التفاعلات", "Could not load interactions") }
     }
     @MainActor private func toggleLike() async {
         guard let uid = auth.session?.user.id, !busy else { return }
@@ -1110,7 +1110,7 @@ private struct NativeSocialEngagement: View {
             if liked { try await client.from("social_post_likes").delete().eq("post_id", value: postID.uuidString).eq("user_id", value: uid.uuidString).execute() }
             else { try await client.from("social_post_likes").insert(NewLike(post_id: postID, user_id: uid)).execute() }
             await load()
-        } catch { error = tr("تعذر حفظ الإعجاب", "Could not save like") }
+        } catch { self.error = tr("تعذر حفظ الإعجاب", "Could not save like") }
     }
     @MainActor private func send() async {
         guard let uid = auth.session?.user.id, !busy else { return }
@@ -1120,7 +1120,7 @@ private struct NativeSocialEngagement: View {
         do {
             try await client.from("social_post_replies").insert(NewReply(post_id: postID, user_id: uid, content: content)).execute()
             draft = ""; await load()
-        } catch { error = tr("تعذر إرسال الرد", "Could not send reply") }
+        } catch { self.error = tr("تعذر إرسال الرد", "Could not send reply") }
     }
 }
 
@@ -1177,7 +1177,7 @@ private struct NativeCinemaFilmActions: View {
             else if let filmID { rows = try await client.from("social_cinema_library").select("id,movie_id,film_id,favorite,watchlist,watched,rating").eq("user_id", value: uid.uuidString).eq("film_id", value: filmID).execute().value }
             else { return }
             entry = rows.first; ready = true; error = nil
-        } catch { error = tr("تعذر تحميل مكتبتك السينمائية", "Could not load your cinema library") }
+        } catch { self.error = tr("تعذر تحميل مكتبتك السينمائية", "Could not load your cinema library") }
     }
     @MainActor private func save(_ field: String, rating: Int? = nil) async {
         guard let uid = auth.session?.user.id, ready, !busy else { return }
@@ -1204,7 +1204,7 @@ private struct NativeCinemaFilmActions: View {
         do {
             try await SupabaseManager.shared.client.from("social_cinema_library").upsert(Payload(id: next.id, user_id: uid, movie_id: movieID, film_id: filmID, favorite: next.favorite, watchlist: next.watchlist, watched: next.watched, rating: next.rating)).execute()
             await load()
-        } catch { error = tr("تعذر حفظ الاختيار", "Could not save selection") }
+        } catch { self.error = tr("تعذر حفظ الاختيار", "Could not save selection") }
     }
 }
 
@@ -1273,7 +1273,7 @@ private struct NativeCinemaProfile: View {
             blocks = try await c.from("social_user_blocks").select("blocked_id").eq("blocker_id", value: uid.uuidString).execute().value
             if !blocks.isEmpty { names = try await c.from("social_profiles").select("user_id,username,display_name,bio,avatar_url,cover_url").in("user_id", values: blocks.map { $0.blocked_id.uuidString }).execute().value }
             error = nil
-        } catch { error = tr("تعذر تحميل الحساب", "Could not load profile") }
+        } catch { self.error = tr("تعذر تحميل الحساب", "Could not load profile") }
         do {
             entries = try await c.from("social_cinema_library").select("id,movie_id,film_id,favorite,watchlist,watched,rating").eq("user_id", value: uid.uuidString).execute().value
             let movies = Array(Set(entries.compactMap { $0.movie_id?.uuidString }))
@@ -1319,12 +1319,12 @@ private struct NativeCinemaProfile: View {
         guard let uid = auth.session?.user.id else { return }
         struct Edit: Encodable { let display_name: String; let bio: String }
         do { try await SupabaseManager.shared.client.from("social_profiles").update(Edit(display_name: name.trimmingCharacters(in: .whitespacesAndNewlines), bio: bio)).eq("user_id", value: uid.uuidString).execute(); await load() }
-        catch { error = tr("تعذر حفظ الحساب", "Could not save profile") }
+        catch { self.error = tr("تعذر حفظ الحساب", "Could not save profile") }
     }
     @MainActor private func unblock(_ id: UUID) async {
         guard let uid = auth.session?.user.id else { return }
         do { try await SupabaseManager.shared.client.from("social_user_blocks").delete().eq("blocker_id", value: uid.uuidString).eq("blocked_id", value: id.uuidString).execute(); await load() }
-        catch { error = tr("تعذر إلغاء الحظر", "Could not unblock") }
+        catch { self.error = tr("تعذر إلغاء الحظر", "Could not unblock") }
     }
 }
 
@@ -1395,7 +1395,7 @@ private struct NativePublicCinemaProfile: View {
             guard profile != nil else { error = tr("الحساب غير متاح", "Profile unavailable"); return }
             posts = try await c.from("social_posts").select("id,content,image_keys").eq("user_id", value: userID.uuidString).order("created_at", ascending: false).limit(50).execute().value
             ready = true; error = nil
-        } catch { error = tr("تعذر تحميل الملف", "Could not load profile") }
+        } catch { self.error = tr("تعذر تحميل الملف", "Could not load profile") }
     }
     @MainActor private func toggle() async {
         guard let uid = auth.session?.user.id, uid != userID, ready, !busy, !blocked else { return }
@@ -1405,6 +1405,6 @@ private struct NativePublicCinemaProfile: View {
             if following { try await c.from("social_follows").delete().eq("follower_id", value: uid.uuidString).eq("following_id", value: userID.uuidString).execute() }
             else { try await c.from("social_follows").insert(Follow(follower_id: uid, following_id: userID)).execute() }
             await load()
-        } catch { error = tr("تعذر تحديث المتابعة", "Could not update follow") }
+        } catch { self.error = tr("تعذر تحديث المتابعة", "Could not update follow") }
     }
 }
