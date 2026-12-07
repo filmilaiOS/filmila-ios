@@ -12,6 +12,9 @@ struct CommunityFeedView: View {
     private enum Section { case films, discussions }
     private let lavender = FilmilaColors.accent
     @State private var newestFirst = true
+    @State private var followingOnly = false
+    @State private var followingIDs: Set<UUID> = []
+    @State private var followError = false
     @EnvironmentObject private var auth: AuthService
     @State private var socialPosts: [SocialPost] = []
     @State private var socialMembers: [SocialMember] = []
@@ -58,7 +61,7 @@ struct CommunityFeedView: View {
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 20)
-            .padding(.bottom, 24)
+            .padding(.bottom, 80)
             .frame(maxWidth: 650)
             .frame(maxWidth: .infinity)
         }
@@ -69,6 +72,15 @@ struct CommunityFeedView: View {
         .task { await vm.load(); await loadSocial() }
         .refreshable { await vm.load(); await loadSocial() }
         .sheet(isPresented: $composing) { composer }
+        .overlay(alignment: .bottomTrailing) {
+            if section == nil {
+                Button { openComposer() } label: {
+                    Image(systemName: "square.and.pencil").font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(.white).frame(width: 54, height: 54)
+                        .background(lavender, in: Circle()).shadow(color: .black.opacity(0.3), radius: 8, y: 4)
+                }.buttonStyle(.plain).padding(18).accessibilityLabel(tr("منشور جديد", "New post"))
+            }
+        }
         .onChange(of: photo) { item in
             Task { photoData = try? await item?.loadTransferable(type: Data.self) }
         }
@@ -78,7 +90,7 @@ struct CommunityFeedView: View {
         VStack(alignment: .leading, spacing: 16) {
             ZStack(alignment: .leading) {
                 CachedAsyncImage(url: "https://k.top4top.io/p_3721l13w43.png")
-                    .frame(height: 172)
+                    .frame(height: 152)
                     .clipped()
                 LinearGradient(colors: [FilmilaColors.background, FilmilaColors.background.opacity(0.72), .clear], startPoint: .leading, endPoint: .trailing)
                 VStack(alignment: .leading, spacing: 8) {
@@ -96,7 +108,7 @@ struct CommunityFeedView: View {
                     }.buttonStyle(.plain).foregroundStyle(lavender)
                 }.padding(16)
             }
-            .frame(height: 172)
+            .frame(height: 152)
             .clipShape(RoundedRectangle(cornerRadius: 18))
             .overlay(RoundedRectangle(cornerRadius: 18).stroke(FilmilaColors.cardBorder))
             HStack(spacing: 8) {
@@ -116,21 +128,50 @@ struct CommunityFeedView: View {
                         .background(lavender, in: Capsule()).foregroundStyle(.white)
                 }.padding(12).background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 16))
             }.buttonStyle(.plain)
-            HStack {
-                Button { newestFirst = true } label: {
-                    Text(tr("الأحدث", "Latest")).foregroundStyle(newestFirst ? FilmilaColors.textPrimary : FilmilaColors.textSecondary)
+            HStack(spacing: 0) {
+                feedTab(tr("لك", "For you"), selected: !followingOnly && newestFirst) {
+                    followingOnly = false; newestFirst = true
                 }
-                Spacer()
-                Button { newestFirst = false } label: {
-                    Text(tr("الأقدم", "Oldest")).foregroundStyle(!newestFirst ? FilmilaColors.textPrimary : FilmilaColors.textSecondary)
+                feedTab(tr("أتابعهم", "Following"), selected: followingOnly) {
+                    followingOnly = true
+                    Task { await loadFollowing() }
                 }
-                Spacer()
-                Button { section = .discussions } label: { Image(systemName: "slider.horizontal.3") }
-            }.font(.subheadline.weight(.semibold)).buttonStyle(.plain)
-            Rectangle().fill(lavender).frame(height: 2)
+                feedTab(tr("الأقدم", "Oldest"), selected: !followingOnly && !newestFirst) {
+                    followingOnly = false; newestFirst = false
+                }
+            }
+            .overlay(alignment: .bottom) { Divider().allowsHitTesting(false) }
         }
     }
 
+    private func feedTab(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 10) {
+                Text(title).font(.subheadline.weight(selected ? .semibold : .regular))
+                    .foregroundStyle(selected ? FilmilaColors.textPrimary : FilmilaColors.textSecondary)
+                Capsule().fill(selected ? lavender : Color.clear).frame(height: 3)
+            }.frame(maxWidth: .infinity)
+        }.buttonStyle(.plain)
+    }
+    private struct FollowRow: Decodable { let following_id: UUID }
+    @MainActor private func loadFollowing() async {
+        followingIDs = []
+        followError = false
+        guard let id = auth.session?.user.id else { return }
+        do {
+            let rows: [FollowRow] = try await client.from("social_follows").select("following_id").eq("follower_id", value: id.uuidString).execute().value
+            followingIDs = Set(rows.map { $0.following_id })
+        } catch { followError = true }
+    }
+    private var visibleSocialPosts: [SocialPost] {
+        let rows = followingOnly ? socialPosts.filter { followingIDs.contains($0.user_id) } : socialPosts
+        return newestFirst ? rows : Array(rows.reversed())
+    }
+    private func postDate(_ raw: String) -> Date? {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.date(from: raw) ?? ISO8601DateFormatter().date(from: raw)
+    }
     private struct SocialPost: Decodable, Identifiable {
         let id: UUID
         let user_id: UUID
@@ -174,7 +215,11 @@ struct CommunityFeedView: View {
             } else if socialPosts.isEmpty && !socialLoading {
                 Text(tr("كن أول من يشارك", "Be the first to post")).foregroundStyle(FilmilaColors.textSecondary).padding()
             }
-            ForEach(newestFirst ? socialPosts : Array(socialPosts.reversed())) { post in
+            if followingOnly && visibleSocialPosts.isEmpty && !socialLoading {
+                Text(followError ? tr("تعذر تحميل المتابعات", "Could not load following") : auth.session == nil ? tr("سجل دخولك لعرض المتابعات", "Sign in to see following") : tr("لا توجد منشورات للحسابات التي تتابعها", "No posts from accounts you follow"))
+                    .font(.subheadline).foregroundStyle(FilmilaColors.textSecondary).padding()
+            }
+            ForEach(visibleSocialPosts) { post in
                 let member = socialMembers.first { $0.user_id == post.user_id }
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 10) {
@@ -183,16 +228,29 @@ struct CommunityFeedView: View {
                         } else { Image(systemName: "person.crop.circle.fill").font(.system(size: 36)).foregroundStyle(lavender) }
                         VStack(alignment: .leading, spacing: 3) {
                             Text(member?.display_name ?? tr("عضو فلميلا", "Filmila member")).font(.subheadline.bold())
-                            if let member { Text("@" + member.username).font(.caption).foregroundStyle(FilmilaColors.textSecondary) }
+                            HStack(spacing: 5) {
+                                if let member { Text("@" + member.username).environment(\.layoutDirection, .leftToRight) }
+                                if let date = postDate(post.created_at) { Text("·"); Text(date, style: .relative) }
+                            }.font(.caption).foregroundStyle(FilmilaColors.textSecondary)
                         }
                         Spacer()
-                        ShareLink(item: post.content) { Image(systemName: "square.and.arrow.up") }
+                        Menu {
+                            Button { UIPasteboard.general.string = post.content } label: { Label(tr("نسخ النص", "Copy text"), systemImage: "doc.on.doc") }
+                            ShareLink(item: post.content) { Label(tr("مشاركة", "Share"), systemImage: "square.and.arrow.up") }
+                        } label: { Image(systemName: "ellipsis").foregroundStyle(FilmilaColors.textSecondary).frame(width: 44, height: 44) }
                     }
                     Text(post.content).font(.body).frame(maxWidth: .infinity, alignment: .leading)
                     ForEach(Array((post.image_keys ?? []).enumerated()), id: \.offset) { entry in
                         CachedAsyncImage(url: imageURL(entry.element), contentMode: .fit).frame(maxWidth: .infinity).clipShape(RoundedRectangle(cornerRadius: 10))
                     }
+                    Divider()
+                    HStack {
+                        ShareLink(item: post.content) { Label(tr("مشاركة", "Share"), systemImage: "square.and.arrow.up") }
+                        Spacer()
+                        Button { UIPasteboard.general.string = post.content } label: { Label(tr("نسخ", "Copy"), systemImage: "doc.on.doc") }
+                    }.font(.caption.weight(.medium)).foregroundStyle(FilmilaColors.textSecondary).buttonStyle(.plain)
                 }.padding(14).background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 16))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(FilmilaColors.cardBorder))
             }
         }
     }
@@ -279,6 +337,7 @@ struct CommunityFeedView: View {
             try await client.from("social_posts").insert(NewPost(user_id: id, content: draft.trimmingCharacters(in: .whitespacesAndNewlines), image_keys: keys)).execute()
             draft = ""; photo = nil; photoData = nil; composing = false
             newestFirst = true
+            followingOnly = false
             await loadSocial()
         } catch { publishError = tr("تعذر النشر، تحقق من حسابك وحاول مرة أخرى", "Could not publish. Check your account and retry.") }
     }
