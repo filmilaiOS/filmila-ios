@@ -17,6 +17,7 @@ struct CommunityFeedView: View {
     @State private var followError = false
     @EnvironmentObject private var auth: AuthService
     @State private var socialPosts: [SocialPost] = []
+    @State private var linkedMovies: [SocialCuratedMovie] = []
     @State private var featuredMovies: [SocialCuratedMovie] = []
     @State private var socialMembers: [SocialMember] = []
     @State private var socialError: String?
@@ -63,8 +64,7 @@ struct CommunityFeedView: View {
                         content(section)
                     }
                 } else {
-                    landing
-                    socialFeed
+                    socialLanding
                 }
             }
             .padding(.horizontal, 20)
@@ -96,6 +96,28 @@ struct CommunityFeedView: View {
 
     // The hub is intentionally a landing page, not a wall of posts.
     // Posts only render after selecting Social, preserving the film discovery flow.
+    private var socialLanding: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Filmila Social").font(.title2.bold())
+                    Text(tr("مجتمع السينما", "Cinema community")).font(.subheadline).foregroundStyle(FilmilaColors.textSecondary)
+                }
+                Spacer()
+                Button { openComposer() } label: {
+                    Image(systemName: "square.and.pencil").font(.title2).foregroundStyle(lavender)
+                }.accessibilityLabel(tr("منشور جديد", "New post"))
+            }
+            HStack(spacing: 8) {
+                shortcut(tr("استكشف", "Explore"), icon: "compass.drawing", selected: true) { followingOnly = false; newestFirst = true }
+                shortcut(tr("الأفلام", "Films"), icon: "film") { section = .cinema }
+                shortcut(tr("النادي", "Film club"), icon: "clapperboard") { section = .films }
+                shortcut(tr("النقاشات", "Discussions"), icon: "bubble.left.and.bubble.right") { section = .discussions }
+            }
+            socialSpace
+        }
+    }
+
     private var landing: some View {
         VStack(alignment: .leading, spacing: 20) {
             ZStack(alignment: .leading) {
@@ -256,6 +278,8 @@ struct CommunityFeedView: View {
         let content: String
         let created_at: String
         let image_keys: [String]?
+        let movie_id: UUID?
+        let film_id: Int?
     }
     private struct SocialMember: Decodable {
         let user_id: UUID
@@ -273,12 +297,18 @@ struct CommunityFeedView: View {
         defer { socialLoading = false }
         do {
             let rows: [SocialPost] = try await client.from("social_posts")
-                .select("id,user_id,content,created_at,image_keys").order("created_at", ascending: false).limit(50).execute().value
+                .select("id,user_id,content,created_at,image_keys,movie_id,film_id").order("created_at", ascending: false).limit(50).execute().value
             let blocked = (try? await ForumSafetyService.shared.blockedIds()) ?? []
             let visible = rows.filter { !blocked.contains($0.user_id) }
             let ids = Array(Set(visible.map { $0.user_id.uuidString }))
             let members: [SocialMember] = ids.isEmpty ? [] : try await client.from("social_profiles")
                 .select("user_id,username,display_name,avatar_url").in("user_id", values: ids).execute().value
+            let movieIDs = Array(Set(visible.compactMap { $0.movie_id?.uuidString }))
+            if !movieIDs.isEmpty {
+                linkedMovies = (try? await client.from("social_movies")
+                    .select("id,title,title_en,poster_key,release_year,synopsis,director,genre,discussion_prompt,is_featured")
+                    .eq("is_published", value: true).in("id", values: movieIDs).execute().value) ?? []
+            } else { linkedMovies = [] }
             socialMembers = members
             socialPosts = visible
             socialError = nil
@@ -316,6 +346,30 @@ struct CommunityFeedView: View {
                             Button { UIPasteboard.general.string = post.content } label: { Label(tr("نسخ النص", "Copy text"), systemImage: "doc.on.doc") }
                             ShareLink(item: post.content) { Label(tr("مشاركة", "Share"), systemImage: "square.and.arrow.up") }
                         } label: { Image(systemName: "ellipsis").foregroundStyle(FilmilaColors.textSecondary).frame(width: 44, height: 44) }
+                    }
+                    if let movie = linkedMovies.first(where: { $0.id == post.movie_id }) {
+                        NavigationLink {
+                            SocialCuratedMovieDetailView(movie: movie)
+                        } label: {
+                            HStack(spacing: 12) {
+                                CachedAsyncImage(url: socialPosterURL(movie.poster_key), contentMode: .fit)
+                                    .frame(width: 52, height: 78).clipShape(RoundedRectangle(cornerRadius: 6))
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(tr("انطباع عن فيلم", "Film impression")).font(.caption).foregroundStyle(FilmilaColors.textSecondary)
+                                    Text(movie.title).font(.subheadline.bold()).foregroundStyle(FilmilaColors.textPrimary)
+                                    if let year = movie.release_year { Text(String(year)).font(.caption).foregroundStyle(FilmilaColors.textSecondary) }
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.forward").foregroundStyle(FilmilaColors.textSecondary)
+                            }.padding(10).background(FilmilaColors.background, in: RoundedRectangle(cornerRadius: 10))
+                        }.buttonStyle(.plain)
+                    } else if let filmID = post.film_id {
+                        NavigationLink {
+                            FilmDetailView(filmId: filmID, container: container)
+                        } label: {
+                            Label(tr("انطباع عن فيلم متاح على فلميلا", "Filmila film impression"), systemImage: "film")
+                                .font(.subheadline).foregroundStyle(lavender)
+                        }.buttonStyle(.plain)
                     }
                     Text(post.content).font(.body).frame(maxWidth: .infinity, alignment: .leading)
                     ForEach(Array((post.image_keys ?? []).enumerated()), id: \.offset) { entry in
@@ -386,7 +440,7 @@ struct CommunityFeedView: View {
                 if !needsProfile { needsProfile = true; return }
                 let name = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
                 let username = handle.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                guard !name.isEmpty, name.count <= 40, username.range(of: "^[a-z0-9_]{3,20}$", options: .regularExpression) != nil else {
+                guard !name.isEmpty, name.count <= 40, username.range(of: "^[a-z][a-z0-9_]{2,19}$", options: .regularExpression) != nil else {
                     publishError = tr("تحقق من الاسم واسم المستخدم", "Check your name and username"); return
                 }
                 struct Profile: Encodable { let user_id: UUID; let username: String; let display_name: String }
