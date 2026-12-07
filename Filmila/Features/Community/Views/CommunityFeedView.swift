@@ -351,7 +351,11 @@ struct CommunityFeedView: View {
                             CachedAsyncImage(url: imageURL(key)).frame(width: 38, height: 38).clipShape(Circle())
                         } else { Image(systemName: "person.crop.circle.fill").font(.system(size: 36)).foregroundStyle(lavender) }
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(member?.display_name ?? tr("عضو فلميلا", "Filmila member")).font(.subheadline.bold())
+                            NavigationLink {
+                                NativePublicCinemaProfile(userID: post.user_id)
+                            } label: {
+                                Text(member?.display_name ?? tr("عضو فلميلا", "Filmila member")).font(.subheadline.bold())
+                            }.buttonStyle(.plain)
                             HStack(spacing: 5) {
                                 if let member { Text("@" + member.username).environment(\.layoutDirection, .leftToRight) }
                                 if let date = postDate(post.created_at) { Text("·"); Text(date, style: .relative) }
@@ -1212,6 +1216,9 @@ private struct NativeCinemaProfile: View {
     @State private var blocks: [NativeSocialBlock] = []
     @State private var names: [Profile] = []
     @State private var entries: [NativeCinemaEntry] = []
+    @State private var libraryMovies: [SocialCuratedMovie] = []
+    @State private var libraryFilms: [SocialAvailableFilm] = []
+    @Environment(\.container) private var container
     @State private var name = ""
     @State private var bio = ""
     @State private var error: String?
@@ -1236,10 +1243,10 @@ private struct NativeCinemaProfile: View {
                 Text(tr("مكتبتي السينمائية", "My cinema library")).font(.headline)
                 if libraryError { Text(tr("المكتبة غير متاحة حاليًا", "Library unavailable")).font(.caption) }
                 else {
-                    Text(tr("المفضلة", "Favorites") + ": " + String(entries.filter { $0.favorite }.count))
-                    Text(tr("قائمة المشاهدة", "Watchlist") + ": " + String(entries.filter { $0.watchlist }.count))
-                    Text(tr("شاهدتها", "Watched") + ": " + String(entries.filter { $0.watched }.count))
-                    Text(tr("التقييمات", "Ratings") + ": " + String(entries.filter { $0.rating != nil }.count))
+                    shelf(tr("المفضلة", "Favorites"), entries.filter { $0.favorite })
+                    shelf(tr("قائمة المشاهدة", "Watchlist"), entries.filter { $0.watchlist })
+                    shelf(tr("شاهدتها", "Watched"), entries.filter { $0.watched })
+                    shelf(tr("التقييمات", "Ratings"), entries.filter { $0.rating != nil })
                 }
                 Divider()
                 Text(tr("الحسابات المحظورة", "Blocked accounts")).font(.headline)
@@ -1267,8 +1274,46 @@ private struct NativeCinemaProfile: View {
             if !blocks.isEmpty { names = try await c.from("social_profiles").select("user_id,username,display_name,bio,avatar_url,cover_url").in("user_id", values: blocks.map { $0.blocked_id.uuidString }).execute().value }
             error = nil
         } catch { error = tr("تعذر تحميل الحساب", "Could not load profile") }
-        do { entries = try await c.from("social_cinema_library").select("id,movie_id,film_id,favorite,watchlist,watched,rating").eq("user_id", value: uid.uuidString).execute().value; libraryError = false }
-        catch { libraryError = true }
+        do {
+            entries = try await c.from("social_cinema_library").select("id,movie_id,film_id,favorite,watchlist,watched,rating").eq("user_id", value: uid.uuidString).execute().value
+            let movies = Array(Set(entries.compactMap { $0.movie_id?.uuidString }))
+            let films = Array(Set(entries.compactMap { $0.film_id }))
+            libraryMovies = movies.isEmpty ? [] : try await c.from("social_movies").select("id,title,title_en,poster_key,release_year,synopsis,director,genre,discussion_prompt,is_featured").eq("is_published", value: true).in("id", values: movies).execute().value
+            libraryFilms = films.isEmpty ? [] : try await c.from("film_catalog").select("id,title,thumbnail_url,filmmaker,genre").eq("status", value: "approved").in("id", values: films.map { String($0) }).execute().value
+            libraryError = false
+        } catch { libraryError = true }
+    }
+    private func shelf(_ title: String, _ rows: [NativeCinemaEntry]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.headline)
+            if rows.isEmpty { Text(tr("لا توجد أفلام بعد", "No films yet")).font(.caption).foregroundStyle(.secondary) }
+            else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 12) {
+                        ForEach(rows) { row in
+                            if let movie = libraryMovies.first(where: { $0.id == row.movie_id }) {
+                                NavigationLink {
+                                    SocialCuratedMovieDetailView(movie: movie)
+                                } label: {
+                                    SocialMoviePoster(url: socialPosterURL(movie.poster_key), title: movie.title, subtitle: row.rating.map { "★ \($0)/5" })
+                                        .frame(width: 110)
+                                }.buttonStyle(.plain)
+                            } else if let film = libraryFilms.first(where: { $0.id == row.film_id }) {
+                                NavigationLink {
+                                    VStack(spacing: 16) {
+                                        Text(film.title).font(.title2.bold())
+                                        NativeCinemaFilmActions(movieID: nil, filmID: film.id)
+                                        NavigationLink(tr("صفحة الفيلم", "Film page")) { FilmDetailView(filmId: film.id, container: container) }
+                                    }.padding()
+                                } label: {
+                                    SocialMoviePoster(url: film.thumbnail_url, title: film.title, subtitle: row.rating.map { "★ \($0)/5" }).frame(width: 110)
+                                }.buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
     @MainActor private func save() async {
         guard let uid = auth.session?.user.id else { return }
@@ -1280,5 +1325,86 @@ private struct NativeCinemaProfile: View {
         guard let uid = auth.session?.user.id else { return }
         do { try await SupabaseManager.shared.client.from("social_user_blocks").delete().eq("blocker_id", value: uid.uuidString).eq("blocked_id", value: id.uuidString).execute(); await load() }
         catch { error = tr("تعذر إلغاء الحظر", "Could not unblock") }
+    }
+}
+
+private struct NativePublicCinemaProfile: View {
+    let userID: UUID
+    @EnvironmentObject private var auth: AuthService
+    @Environment(\.locale) private var locale
+    @State private var profile: Profile?
+    @State private var posts: [Post] = []
+    @State private var following = false
+    @State private var blocked = false
+    @State private var busy = false
+    @State private var ready = false
+    @State private var error: String?
+    private struct Profile: Decodable { let username: String; let display_name: String; let bio: String?; let avatar_url: String?; let cover_url: String? }
+    private struct Post: Decodable, Identifiable { let id: UUID; let content: String; let image_keys: [String]? }
+    private struct Follow: Codable { let follower_id: UUID; let following_id: UUID }
+    private func tr(_ ar: String, _ en: String) -> String { locale.language.languageCode?.identifier == "ar" ? ar : en }
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if blocked { Text(tr("هذا الحساب محظور", "This account is blocked")) }
+                else if let profile {
+                    CachedAsyncImage(url: socialPosterURL(profile.cover_url)).frame(height: 140).clipped()
+                    HStack {
+                        CachedAsyncImage(url: socialPosterURL(profile.avatar_url)).frame(width: 64, height: 64).clipShape(Circle())
+                        VStack(alignment: .leading) {
+                            Text(profile.display_name).font(.title2.bold())
+                            Text("@" + profile.username).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if let uid = auth.session?.user.id, uid != userID {
+                            Button(following ? tr("إلغاء المتابعة", "Unfollow") : tr("متابعة", "Follow")) { Task { await toggle() } }
+                                .buttonStyle(.borderedProminent).disabled(busy || !ready)
+                        }
+                    }
+                    if let bio = profile.bio { Text(bio) }
+                    Divider()
+                    Text(tr("المنشورات والانطباعات", "Posts and impressions")).font(.headline)
+                    ForEach(posts) { post in
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(post.content)
+                            ForEach(post.image_keys ?? [], id: \.self) { key in
+                                CachedAsyncImage(url: socialPosterURL(key), contentMode: .fit)
+                            }
+                        }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
+                            .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 12))
+                    }
+                } else if error == nil { ProgressView() }
+                if let error { Text(error).font(.caption).foregroundStyle(.secondary) }
+            }.padding(20)
+        }.background(FilmilaColors.background).navigationTitle(tr("الملف السينمائي", "Cinema profile"))
+            .task(id: auth.session?.user.id) { await load() }
+    }
+    @MainActor private func load() async {
+        ready = false; profile = nil; posts = []; blocked = false; following = false
+        let c = SupabaseManager.shared.client
+        do {
+            if let uid = auth.session?.user.id {
+                let blocks: [NativeSocialBlock] = try await c.from("social_user_blocks").select("blocked_id").eq("blocker_id", value: uid.uuidString).eq("blocked_id", value: userID.uuidString).execute().value
+                blocked = !blocks.isEmpty
+                if blocked { return }
+                let follows: [Follow] = try await c.from("social_follows").select("follower_id,following_id").eq("follower_id", value: uid.uuidString).eq("following_id", value: userID.uuidString).execute().value
+                following = !follows.isEmpty
+            }
+            let profiles: [Profile] = try await c.from("social_profiles").select("username,display_name,bio,avatar_url,cover_url").eq("user_id", value: userID.uuidString).execute().value
+            profile = profiles.first
+            guard profile != nil else { error = tr("الحساب غير متاح", "Profile unavailable"); return }
+            posts = try await c.from("social_posts").select("id,content,image_keys").eq("user_id", value: userID.uuidString).order("created_at", ascending: false).limit(50).execute().value
+            ready = true; error = nil
+        } catch { error = tr("تعذر تحميل الملف", "Could not load profile") }
+    }
+    @MainActor private func toggle() async {
+        guard let uid = auth.session?.user.id, uid != userID, ready, !busy, !blocked else { return }
+        busy = true; defer { busy = false }
+        do {
+            let c = SupabaseManager.shared.client
+            if following { try await c.from("social_follows").delete().eq("follower_id", value: uid.uuidString).eq("following_id", value: userID.uuidString).execute() }
+            else { try await c.from("social_follows").insert(Follow(follower_id: uid, following_id: userID)).execute() }
+            await load()
+        } catch { error = tr("تعذر تحديث المتابعة", "Could not update follow") }
     }
 }
