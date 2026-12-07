@@ -24,6 +24,7 @@ struct CommunityFeedView: View {
     @State private var socialActionError: String?
     @State private var socialError: String?
     @State private var socialLoading = false
+    @State private var showingProfile = false
     @State private var composing = false
     @State private var draft = ""
     @State private var handle = ""
@@ -82,6 +83,9 @@ struct CommunityFeedView: View {
         .task { await vm.load(); await loadFeatured(); await loadSocial() }
         .refreshable { await vm.load(); await loadFeatured(); await loadSocial() }
         .sheet(isPresented: $composing) { composer }
+        .sheet(isPresented: $showingProfile, onDismiss: { Task { await loadSocial() } }) {
+            NavigationStack { NativeCinemaProfile() }
+        }
         .overlay(alignment: .bottomTrailing) {
             if section == .social {
                 Button { openComposer() } label: {
@@ -106,6 +110,11 @@ struct CommunityFeedView: View {
                     Text(tr("مجتمع السينما", "Cinema community")).font(.subheadline).foregroundStyle(FilmilaColors.textSecondary)
                 }
                 Spacer()
+                if auth.session != nil {
+                    Button { showingProfile = true } label: {
+                        Image(systemName: "person.crop.circle").font(.title2).foregroundStyle(lavender)
+                    }.accessibilityLabel(tr("حسابي السينمائي", "My cinema profile"))
+                }
                 Button { openComposer() } label: {
                     Image(systemName: "square.and.pencil").font(.title2).foregroundStyle(lavender)
                 }.accessibilityLabel(tr("منشور جديد", "New post"))
@@ -807,6 +816,11 @@ private struct SocialCinemaLibraryView: View {
                     } label: {
                         SocialMoviePoster(url: film.thumbnail_url, title: film.title, subtitle: film.genre)
                     }.buttonStyle(.plain)
+                    .contextMenu {
+                        NavigationLink {
+                            VStack { Text(film.title).font(.title2); NativeCinemaFilmActions(movieID: nil, filmID: film.id) }.padding()
+                        } label: { Label(tr("مكتبتي السينمائية", "My cinema library"), systemImage: "bookmark") }
+                    }
                 }
             }
             if !isLoading && errorMessage == nil && filteredMovies.isEmpty && filteredFilms.isEmpty {
@@ -898,6 +912,7 @@ private struct SocialCuratedMovieDetailView: View {
                         if let director = movie.director { Text(director).font(.subheadline) }
                     }
                 }
+                NativeCinemaFilmActions(movieID: movie.id, filmID: nil)
                 if let synopsis = movie.synopsis, !synopsis.isEmpty {
                     Text(synopsis).font(.body).foregroundStyle(FilmilaColors.textSecondary).lineSpacing(5)
                 }
@@ -1102,5 +1117,168 @@ private struct NativeSocialEngagement: View {
             try await client.from("social_post_replies").insert(NewReply(post_id: postID, user_id: uid, content: content)).execute()
             draft = ""; await load()
         } catch { error = tr("تعذر إرسال الرد", "Could not send reply") }
+    }
+}
+
+private struct NativeCinemaEntry: Codable, Identifiable {
+    let id: UUID
+    let movie_id: UUID?
+    let film_id: Int?
+    var favorite: Bool
+    var watchlist: Bool
+    var watched: Bool
+    var rating: Int?
+}
+
+private struct NativeCinemaFilmActions: View {
+    let movieID: UUID?
+    let filmID: Int?
+    @EnvironmentObject private var auth: AuthService
+    @Environment(\.locale) private var locale
+    @State private var entry: NativeCinemaEntry?
+    @State private var busy = false
+    @State private var ready = false
+    @State private var error: String?
+    private func tr(_ ar: String, _ en: String) -> String { locale.language.languageCode?.identifier == "ar" ? ar : en }
+    var body: some View {
+        if auth.session != nil {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Button { Task { await save("favorite") } } label: { Label(tr("المفضلة", "Favorite"), systemImage: entry?.favorite == true ? "heart.fill" : "heart") }
+                    Spacer()
+                    Button { Task { await save("watchlist") } } label: { Label(tr("أشاهد لاحقًا", "Watchlist"), systemImage: entry?.watchlist == true ? "bookmark.fill" : "bookmark") }
+                }.font(.subheadline)
+                Button { Task { await save("watched") } } label: { Label(tr("شاهدته", "Watched"), systemImage: entry?.watched == true ? "checkmark.circle.fill" : "checkmark.circle") }
+                HStack {
+                    ForEach(1...5, id: \.self) { star in
+                        Button { Task { await save("rating", rating: star) } } label: {
+                            Image(systemName: (entry?.rating ?? 0) >= star ? "star.fill" : "star").foregroundStyle(Color.yellow)
+                        }.accessibilityLabel(String(star))
+                    }
+                    if entry?.rating != nil { Button(tr("مسح", "Clear")) { Task { await save("rating") } }.font(.caption) }
+                }
+                if let error { Text(error).font(.caption).foregroundStyle(.secondary) }
+            }.buttonStyle(.plain).disabled(busy || !ready).padding(12)
+                .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 12))
+                .task(id: auth.session?.user.id) { await load() }
+        }
+    }
+    @MainActor private func load() async {
+        ready = false; entry = nil
+        guard let uid = auth.session?.user.id else { return }
+        do {
+            let client = SupabaseManager.shared.client
+            let rows: [NativeCinemaEntry]
+            if let movieID { rows = try await client.from("social_cinema_library").select("id,movie_id,film_id,favorite,watchlist,watched,rating").eq("user_id", value: uid.uuidString).eq("movie_id", value: movieID.uuidString).execute().value }
+            else if let filmID { rows = try await client.from("social_cinema_library").select("id,movie_id,film_id,favorite,watchlist,watched,rating").eq("user_id", value: uid.uuidString).eq("film_id", value: filmID).execute().value }
+            else { return }
+            entry = rows.first; ready = true; error = nil
+        } catch { error = tr("تعذر تحميل مكتبتك السينمائية", "Could not load your cinema library") }
+    }
+    @MainActor private func save(_ field: String, rating: Int? = nil) async {
+        guard let uid = auth.session?.user.id, ready, !busy else { return }
+        busy = true; defer { busy = false }
+        var next = entry ?? NativeCinemaEntry(id: UUID(), movie_id: movieID, film_id: filmID, favorite: false, watchlist: false, watched: false, rating: nil)
+        switch field {
+        case "favorite": next.favorite.toggle()
+        case "watchlist": next.watchlist.toggle()
+        case "watched": next.watched.toggle()
+        default: next.rating = rating
+        }
+        struct Payload: Encodable {
+            let id: UUID; let user_id: UUID; let movie_id: UUID?; let film_id: Int?
+            let favorite: Bool; let watchlist: Bool; let watched: Bool; let rating: Int?
+            enum CodingKeys: String, CodingKey { case id,user_id,movie_id,film_id,favorite,watchlist,watched,rating }
+            func encode(to encoder: Encoder) throws {
+                var c = encoder.container(keyedBy: CodingKeys.self)
+                try c.encode(id, forKey: .id); try c.encode(user_id, forKey: .user_id)
+                try c.encode(movie_id, forKey: .movie_id); try c.encode(film_id, forKey: .film_id)
+                try c.encode(favorite, forKey: .favorite); try c.encode(watchlist, forKey: .watchlist)
+                try c.encode(watched, forKey: .watched); try c.encode(rating, forKey: .rating)
+            }
+        }
+        do {
+            try await SupabaseManager.shared.client.from("social_cinema_library").upsert(Payload(id: next.id, user_id: uid, movie_id: movieID, film_id: filmID, favorite: next.favorite, watchlist: next.watchlist, watched: next.watched, rating: next.rating)).execute()
+            await load()
+        } catch { error = tr("تعذر حفظ الاختيار", "Could not save selection") }
+    }
+}
+
+private struct NativeCinemaProfile: View {
+    @EnvironmentObject private var auth: AuthService
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
+    @State private var profile: Profile?
+    @State private var blocks: [NativeSocialBlock] = []
+    @State private var names: [Profile] = []
+    @State private var entries: [NativeCinemaEntry] = []
+    @State private var name = ""
+    @State private var bio = ""
+    @State private var error: String?
+    @State private var libraryError = false
+    private struct Profile: Decodable { let user_id: UUID; let username: String; let display_name: String; let bio: String; let avatar_url: String?; let cover_url: String? }
+    private func tr(_ ar: String, _ en: String) -> String { locale.language.languageCode?.identifier == "ar" ? ar : en }
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                if let profile {
+                    CachedAsyncImage(url: socialPosterURL(profile.cover_url)).frame(height: 120).clipped()
+                    HStack {
+                        CachedAsyncImage(url: socialPosterURL(profile.avatar_url)).frame(width: 64, height: 64).clipShape(Circle())
+                        VStack(alignment: .leading) { Text(profile.display_name).font(.title2.bold()); Text("@" + profile.username).foregroundStyle(.secondary) }
+                    }
+                    TextField(tr("الاسم", "Name"), text: $name).textFieldStyle(.roundedBorder)
+                    TextField(tr("نبذة عنك", "Bio"), text: $bio).textFieldStyle(.roundedBorder)
+                    Button(tr("حفظ الملف الشخصي", "Save profile")) { Task { await save() } }.buttonStyle(.borderedProminent)
+                        .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || name.count > 40 || bio.count > 160)
+                } else { Text(tr("أنشئ حساب سوشل من شاشة النشر أولًا", "Create your Social profile from the composer first")) }
+                Divider()
+                Text(tr("مكتبتي السينمائية", "My cinema library")).font(.headline)
+                if libraryError { Text(tr("المكتبة غير متاحة حاليًا", "Library unavailable")).font(.caption) }
+                else {
+                    Text(tr("المفضلة", "Favorites") + ": " + String(entries.filter { $0.favorite }.count))
+                    Text(tr("قائمة المشاهدة", "Watchlist") + ": " + String(entries.filter { $0.watchlist }.count))
+                    Text(tr("شاهدتها", "Watched") + ": " + String(entries.filter { $0.watched }.count))
+                    Text(tr("التقييمات", "Ratings") + ": " + String(entries.filter { $0.rating != nil }.count))
+                }
+                Divider()
+                Text(tr("الحسابات المحظورة", "Blocked accounts")).font(.headline)
+                if blocks.isEmpty { Text(tr("لا توجد حسابات محظورة", "No blocked accounts")).foregroundStyle(.secondary) }
+                ForEach(blocks, id: \.blocked_id) { block in
+                    HStack {
+                        Text(names.first { $0.user_id == block.blocked_id }?.display_name ?? tr("حساب محظور", "Blocked account"))
+                        Spacer()
+                        Button(tr("إلغاء الحظر", "Unblock")) { Task { await unblock(block.blocked_id) } }
+                    }
+                }
+                if let error { Text(error).font(.caption).foregroundStyle(.secondary) }
+            }.padding(20)
+        }.background(FilmilaColors.background).navigationTitle(tr("حسابي السينمائي", "My cinema profile"))
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("إغلاق", "Close")) { dismiss() } } }
+            .task { await load() }
+    }
+    @MainActor private func load() async {
+        guard let uid = auth.session?.user.id else { return }
+        let c = SupabaseManager.shared.client
+        do {
+            let rows: [Profile] = try await c.from("social_profiles").select("user_id,username,display_name,bio,avatar_url,cover_url").eq("user_id", value: uid.uuidString).execute().value
+            profile = rows.first; name = profile?.display_name ?? ""; bio = profile?.bio ?? ""
+            blocks = try await c.from("social_user_blocks").select("blocked_id").eq("blocker_id", value: uid.uuidString).execute().value
+            if !blocks.isEmpty { names = try await c.from("social_profiles").select("user_id,username,display_name,bio,avatar_url,cover_url").in("user_id", values: blocks.map { $0.blocked_id.uuidString }).execute().value }
+            error = nil
+        } catch { error = tr("تعذر تحميل الحساب", "Could not load profile") }
+        do { entries = try await c.from("social_cinema_library").select("id,movie_id,film_id,favorite,watchlist,watched,rating").eq("user_id", value: uid.uuidString).execute().value; libraryError = false }
+        catch { libraryError = true }
+    }
+    @MainActor private func save() async {
+        guard let uid = auth.session?.user.id else { return }
+        struct Edit: Encodable { let display_name: String; let bio: String }
+        do { try await SupabaseManager.shared.client.from("social_profiles").update(Edit(display_name: name.trimmingCharacters(in: .whitespacesAndNewlines), bio: bio)).eq("user_id", value: uid.uuidString).execute(); await load() }
+        catch { error = tr("تعذر حفظ الحساب", "Could not save profile") }
+    }
+    @MainActor private func unblock(_ id: UUID) async {
+        guard let uid = auth.session?.user.id else { return }
+        do { try await SupabaseManager.shared.client.from("social_user_blocks").delete().eq("blocker_id", value: uid.uuidString).eq("blocked_id", value: id.uuidString).execute(); await load() }
+        catch { error = tr("تعذر إلغاء الحظر", "Could not unblock") }
     }
 }
