@@ -19,70 +19,46 @@ struct CommunityPostCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if hasImage {
-                CachedAsyncImage(url: post.imageUrl)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 160)
-                    .clipped()
-            }
-
-            VStack(alignment: .leading, spacing: Spacing.md) {
-                Text(post.title)
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(FilmilaColors.textPrimary)
-                    .multilineTextAlignment(.leading)
-                    .lineLimit(3)
-                    .lineSpacing(2)
-
-                if let content = post.content, !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Text(content)
-                        .font(.subheadline)
-                        .foregroundStyle(FilmilaColors.textSecondary)
-                        .lineLimit(3)
-                        .multilineTextAlignment(.leading)
-                }
-
-                HStack(spacing: Spacing.sm) {
-                    Text(post.displayAuthorName)
-                    if let createdAt = post.createdAt {
-                        Text("·")
-                        Text(Self.dateFormatter.string(from: createdAt))
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Circle().fill(badgeColor.opacity(0.14))
+                    .overlay { Text(String(post.displayAuthorName.prefix(2))).font(.caption.bold()).foregroundStyle(badgeColor) }
+                    .frame(width: 38, height: 38)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(post.displayAuthorName).font(.subheadline.weight(.semibold)).foregroundStyle(FilmilaColors.textPrimary)
+                    if let date = post.createdAt {
+                        Text(date, style: .relative).font(.caption).foregroundStyle(FilmilaColors.textSecondary)
                     }
                 }
-                .font(.filmilaCaption)
-                .foregroundStyle(FilmilaColors.textSecondary)
-
-                HStack(alignment: .center) {
-                    Text(post.displayCategoryName)
-                        .font(.filmilaCaptionMd)
-                        .foregroundStyle(badgeColor)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(badgeColor.opacity(0.15))
-                        .clipShape(Capsule())
-
-                    Spacer(minLength: 0)
-
-                    HStack(spacing: Spacing.md) {
-                        if post.displayLikeCount > 0 { Label("\(post.displayLikeCount)", systemImage: "heart") }
-                        if post.displayCommentCount > 0 { Label("\(post.displayCommentCount)", systemImage: "bubble.right") }
+                Spacer(minLength: 44)
+            }
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(post.title).font(.headline).foregroundStyle(FilmilaColors.textPrimary).lineLimit(3)
+                    if let content = post.content, !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Text(content).font(.subheadline).foregroundStyle(FilmilaColors.textSecondary).lineLimit(4)
                     }
-                    .font(.filmilaCaption)
-                    .foregroundStyle(FilmilaColors.textMuted)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                if hasImage {
+                    CachedAsyncImage(url: post.imageUrl)
+                        .frame(width: 100, height: 86).clipped()
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
                 }
             }
-            .padding(Spacing.md)
+            HStack(spacing: 14) {
+                Text(post.displayCategoryName).font(.caption.weight(.medium))
+                    .foregroundStyle(badgeColor).padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(badgeColor.opacity(0.14), in: Capsule())
+                Spacer(minLength: 0)
+                if post.displayLikeCount > 0 { Label("\(post.displayLikeCount)", systemImage: "heart") }
+                if post.displayCommentCount > 0 { Label("\(post.displayCommentCount)", systemImage: "bubble.right") }
+                else { Image(systemName: "bubble.right") }
+            }.font(.caption).foregroundStyle(FilmilaColors.textSecondary)
         }
+        .multilineTextAlignment(.leading)
+        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(FilmilaColors.surface)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(FilmilaColors.surfaceBright.opacity(0.35), lineWidth: 1)
-                )
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(FilmilaColors.cardBorder))
     }
 }
