@@ -14,6 +14,10 @@ struct CommunityFeedView: View {
     @State private var newestFirst = true
     @State private var followingOnly = false
     @State private var followingIDs: Set<UUID> = []
+    @State private var followedMembers: [SocialMember] = []
+    @State private var followingLoading = false
+    @State private var selectedSocialProfile: SocialProfileRoute?
+    private struct SocialProfileRoute: Identifiable { let id: UUID }
     @State private var followError = false
     @EnvironmentObject private var auth: AuthService
     @State private var socialPosts: [SocialPost] = []
@@ -81,8 +85,20 @@ struct CommunityFeedView: View {
         .toolbar(.hidden, for: .tabBar)
         .tint(lavender)
         .task { await vm.load(); await loadFeatured(); await loadSocial() }
-        .refreshable { await vm.load(); await loadFeatured(); await loadSocial() }
+        .refreshable { await vm.load(); await loadFeatured(); await loadSocial(); if followingOnly { await loadFollowing() } }
         .sheet(isPresented: $composing) { composer }
+        .sheet(item: $selectedSocialProfile, onDismiss: {
+            if followingOnly { Task { await loadFollowing() } }
+        }) { route in
+            NavigationStack {
+                NativePublicCinemaProfile(userID: route.id)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(tr("رجوع", "Back")) { selectedSocialProfile = nil }
+                        }
+                    }
+            }
+        }
         .sheet(isPresented: $showingProfile, onDismiss: { Task { await loadSocial() } }) {
             NavigationStack { NativeCinemaProfile() }
         }
@@ -239,7 +255,39 @@ struct CommunityFeedView: View {
                 }
             }
             .overlay(alignment: .bottom) { Divider().allowsHitTesting(false) }
-            socialFeed
+            if followingOnly { followingDirectory } else { socialFeed }
+        }
+    }
+
+    private var followingDirectory: some View {
+        LazyVStack(spacing: 10) {
+            if auth.session == nil {
+                Text(tr("سجل دخولك لعرض المتابعات", "Sign in to see following")).foregroundStyle(.secondary)
+            } else if followingLoading {
+                ProgressView().padding()
+            } else if followError {
+                Button(tr("تعذر تحميل المتابعات، حاول مجددًا", "Could not load following. Retry")) { Task { await loadFollowing() } }
+            } else if followedMembers.isEmpty {
+                Text(tr("الحسابات التي تتابعها ستظهر هنا", "Accounts you follow will appear here")).foregroundStyle(.secondary).padding()
+            } else {
+                ForEach(followedMembers, id: \.user_id) { member in
+                    Button { selectedSocialProfile = SocialProfileRoute(id: member.user_id) } label: {
+                        HStack(spacing: 12) {
+                            if let key = member.avatar_url {
+                                CachedAsyncImage(url: imageURL(key)).frame(width: 48, height: 48).clipShape(Circle())
+                            } else {
+                                Image(systemName: "person.crop.circle.fill").font(.system(size: 44)).foregroundStyle(lavender)
+                            }
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(member.display_name).font(.headline).foregroundStyle(FilmilaColors.textPrimary)
+                                Text("@" + member.username).font(.subheadline).foregroundStyle(FilmilaColors.textSecondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.forward").foregroundStyle(FilmilaColors.textSecondary)
+                        }.padding(14).background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 14))
+                    }.buttonStyle(.plain)
+                }
+            }
         }
     }
 
@@ -266,12 +314,21 @@ struct CommunityFeedView: View {
     }
     private struct FollowRow: Decodable { let following_id: UUID }
     @MainActor private func loadFollowing() async {
+        guard !followingLoading else { return }
+        followingLoading = true
+        defer { followingLoading = false }
         followingIDs = []
+        followedMembers = []
         followError = false
         guard let id = auth.session?.user.id else { return }
         do {
             let rows: [FollowRow] = try await client.from("social_follows").select("following_id").eq("follower_id", value: id.uuidString).execute().value
-            followingIDs = Set(rows.map { $0.following_id })
+            let blocks: [NativeSocialBlock] = try await client.from("social_user_blocks").select("blocked_id").eq("blocker_id", value: id.uuidString).execute().value
+            let blocked = Set(blocks.map { $0.blocked_id })
+            followingIDs = Set(rows.map { $0.following_id }).subtracting(blocked)
+            if !followingIDs.isEmpty {
+                followedMembers = try await client.from("social_profiles").select("user_id,username,display_name,avatar_url").in("user_id", values: followingIDs.map { $0.uuidString }).order("display_name", ascending: true).execute().value
+            }
         } catch { followError = true }
     }
     private var visibleSocialPosts: [SocialPost] {
@@ -351,8 +408,8 @@ struct CommunityFeedView: View {
                             CachedAsyncImage(url: imageURL(key)).frame(width: 38, height: 38).clipShape(Circle())
                         } else { Image(systemName: "person.crop.circle.fill").font(.system(size: 36)).foregroundStyle(lavender) }
                         VStack(alignment: .leading, spacing: 3) {
-                            NavigationLink {
-                                NativePublicCinemaProfile(userID: post.user_id)
+                            Button {
+                                selectedSocialProfile = SocialProfileRoute(id: post.user_id)
                             } label: {
                                 Text(member?.display_name ?? tr("عضو فلميلا", "Filmila member")).font(.subheadline.bold())
                             }.buttonStyle(.plain)
