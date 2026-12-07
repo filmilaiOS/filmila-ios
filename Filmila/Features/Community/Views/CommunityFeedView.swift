@@ -552,3 +552,380 @@ struct CommunityFeedView: View {
         .padding(6)
     }
 }
+
+
+// MARK: - Native Filmila Social cinema discovery
+// Reads exactly the same published movie tables as social.filmila.com.
+// The independent Filmila watching and payment logic remain untouched.
+private struct SocialCuratedMovie: Decodable, Identifiable {
+    let id: UUID
+    let title: String
+    let title_en: String?
+    let poster_key: String?
+    let release_year: Int?
+    let synopsis: String?
+    let director: String?
+    let genre: String?
+    let discussion_prompt: String?
+    let is_featured: Bool
+}
+
+private struct SocialAvailableFilm: Decodable, Identifiable {
+    let id: Int
+    let title: String
+    let thumbnail_url: String?
+    let filmmaker: String?
+    let genre: String?
+}
+
+private func socialPosterURL(_ key: String?) -> String? {
+    guard let key, !key.isEmpty else { return nil }
+    var parts = URLComponents(string: "https://social.filmila.com/api/social-image")
+    parts?.queryItems = [URLQueryItem(name: "key", value: key)]
+    return parts?.url?.absoluteString
+}
+
+private struct SocialMoviePoster: View {
+    let url: String?
+    let title: String
+    let subtitle: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            CachedAsyncImage(url: url, contentMode: .fit)
+                .aspectRatio(2.0 / 3.0, contentMode: .fit)
+                .background(FilmilaColors.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 11))
+            Text(title).font(.subheadline.weight(.semibold))
+                .foregroundStyle(FilmilaColors.textPrimary).lineLimit(2)
+            if let subtitle, !subtitle.isEmpty {
+                Text(subtitle).font(.caption).foregroundStyle(FilmilaColors.textSecondary).lineLimit(1)
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct SocialCinemaLibraryView: View {
+    let container: AppContainer
+    @Environment(\.locale) private var locale
+    @State private var movies: [SocialCuratedMovie] = []
+    @State private var films: [SocialAvailableFilm] = []
+    @State private var filter: Filter = .weekly
+    @State private var query = ""
+    @State private var genre = ""
+    @State private var isLoading = false
+    @State private var errorMessage: String?
+
+    private enum Filter: String, CaseIterable, Identifiable {
+        case weekly, available, all, genres
+        var id: String { rawValue }
+    }
+
+    private var arabic: Bool { locale.language.languageCode?.identifier == "ar" }
+    private func tr(_ ar: String, _ en: String) -> String { arabic ? ar : en }
+    private func filterName(_ value: Filter) -> String {
+        switch value {
+        case .weekly: return tr("اختيارات الأسبوع", "Weekly picks")
+        case .available: return tr("متاحة على فلميلا", "On Filmila")
+        case .all: return tr("جميع الأفلام", "All films")
+        case .genres: return tr("تصنيفات", "Genres")
+        }
+    }
+    private var filteredMovies: [SocialCuratedMovie] {
+        guard filter != .available else { return [] }
+        return movies.filter { movie in
+            let weeklyMatch = filter != .weekly || movie.is_featured || !query.isEmpty
+            let genreMatch = genre.isEmpty || movie.genre == genre
+            let searchMatch = query.isEmpty || [movie.title, movie.title_en ?? "", movie.director ?? "", movie.genre ?? ""]
+                .contains { $0.localizedCaseInsensitiveContains(query) }
+            return weeklyMatch && genreMatch && searchMatch
+        }
+    }
+    private var filteredFilms: [SocialAvailableFilm] {
+        guard filter != .weekly || !query.isEmpty else { return [] }
+        return films.filter { film in
+            (genre.isEmpty || film.genre == genre) && (query.isEmpty ||
+                [film.title, film.filmmaker ?? "", film.genre ?? ""]
+                    .contains { $0.localizedCaseInsensitiveContains(query) })
+        }
+    }
+    private var genres: [String] {
+        Array(Set(movies.compactMap(\.genre) + films.compactMap(\.genre))).sorted()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass").foregroundStyle(FilmilaColors.textSecondary)
+                TextField(tr("ابحث عن أي فيلم أو مخرج", "Search films and directors"), text: $query)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+            }
+            .padding(14)
+            .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 13))
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(Filter.allCases) { item in
+                        Button { filter = item; genre = ""; query = "" } label: {
+                            Text(filterName(item)).font(.subheadline.weight(.medium))
+                                .foregroundStyle(filter == item ? FilmilaColors.textPrimary : FilmilaColors.textSecondary)
+                                .padding(.horizontal, 13).padding(.vertical, 10)
+                                .background(filter == item ? FilmilaColors.accentSubtle : FilmilaColors.surface, in: Capsule())
+                                .overlay(Capsule().stroke(filter == item ? FilmilaColors.accent : FilmilaColors.cardBorder))
+                        }.buttonStyle(.plain)
+                    }
+                }
+            }
+            if filter == .genres {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 7) {
+                        ForEach(genres, id: \.self) { item in
+                            Button { genre = genre == item ? "" : item } label: {
+                                Text(item).font(.caption)
+                                    .padding(.horizontal, 12).padding(.vertical, 8)
+                                    .background(genre == item ? FilmilaColors.accentSubtle : FilmilaColors.surface, in: Capsule())
+                                    .foregroundStyle(genre == item ? FilmilaColors.accent : FilmilaColors.textPrimary)
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            if isLoading { ProgressView().frame(maxWidth: .infinity).padding(24) }
+            if let errorMessage {
+                Text(errorMessage).font(.subheadline).foregroundStyle(FilmilaColors.textSecondary)
+                Button(tr("إعادة المحاولة", "Retry")) { Task { await load() } }
+            }
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 13), GridItem(.flexible(), spacing: 13)], spacing: 21) {
+                ForEach(filteredMovies) { movie in
+                    NavigationLink {
+                        SocialCuratedMovieDetailView(movie: movie)
+                    } label: {
+                        SocialMoviePoster(url: socialPosterURL(movie.poster_key), title: movie.title,
+                                          subtitle: movie.release_year.map(String.init))
+                    }.buttonStyle(.plain)
+                }
+                ForEach(filteredFilms) { film in
+                    NavigationLink {
+                        FilmDetailView(filmId: film.id, container: container)
+                    } label: {
+                        SocialMoviePoster(url: film.thumbnail_url, title: film.title, subtitle: film.genre)
+                    }.buttonStyle(.plain)
+                }
+            }
+            if !isLoading && errorMessage == nil && filteredMovies.isEmpty && filteredFilms.isEmpty {
+                Text(tr("لا توجد أفلام في هذا الاختيار حاليًا", "No films in this selection yet"))
+                    .font(.subheadline).foregroundStyle(FilmilaColors.textSecondary)
+                    .frame(maxWidth: .infinity).padding(28)
+            }
+        }
+        .task { await load() }
+    }
+
+    @MainActor private func load() async {
+        guard !isLoading else { return }
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            movies = try await SupabaseManager.shared.client.from("social_movies")
+                .select("id,title,title_en,poster_key,release_year,synopsis,director,genre,discussion_prompt,is_featured")
+                .eq("is_published", value: true).order("created_at", ascending: false).execute().value
+            errorMessage = nil
+        } catch {
+            errorMessage = tr("تعذر تحميل مكتبة سوشل", "Could not load Social's film library")
+        }
+        do {
+            films = try await SupabaseManager.shared.client.from("film_catalog")
+                .select("id,title,thumbnail_url,filmmaker,genre")
+                .eq("status", value: "approved").order("upload_date", ascending: false).execute().value
+        } catch {
+            // Curated Social movies stay available even if Filmila's catalog read fails.
+        }
+    }
+}
+
+private struct SocialCuratedMovieDetailView: View {
+    let movie: SocialCuratedMovie
+    @EnvironmentObject private var auth: AuthService
+    @Environment(\.locale) private var locale
+    @State private var reactions: [MovieReaction] = []
+    @State private var posts: [MoviePost] = []
+    @State private var authors: [UUID: String] = [:]
+    @State private var draft = ""
+    @State private var busy = false
+    @State private var message: String?
+
+    private struct MovieReaction: Decodable {
+        let user_id: UUID
+        let reaction: String
+    }
+    private struct MoviePost: Decodable, Identifiable {
+        let id: UUID
+        let user_id: UUID
+        let content: String
+    }
+    private struct Author: Decodable {
+        let user_id: UUID
+        let display_name: String
+    }
+    private struct ReactionChoice: Identifiable {
+        let id: String
+        let emoji: String
+        let title: String
+    }
+    private var choices: [ReactionChoice] {
+        [ReactionChoice(id: "cried", emoji: "😢", title: "أبكاني"),
+         ReactionChoice(id: "laughed", emoji: "😂", title: "أضحكني"),
+         ReactionChoice(id: "shocked", emoji: "😳", title: "صدمني"),
+         ReactionChoice(id: "thought", emoji: "🤔", title: "فكّرني"),
+         ReactionChoice(id: "confused", emoji: "🌀", title: "ما فهمته")]
+    }
+    private var arabic: Bool { locale.language.languageCode?.identifier == "ar" }
+    private func tr(_ ar: String, _ en: String) -> String { arabic ? ar : en }
+    private var ownReaction: String? {
+        guard let user = auth.session?.user.id else { return nil }
+        return reactions.first { $0.user_id == user }?.reaction
+    }
+    private func reactionCount(_ code: String) -> Int { reactions.filter { $0.reaction == code }.count }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                HStack(alignment: .top, spacing: 16) {
+                    CachedAsyncImage(url: socialPosterURL(movie.poster_key), contentMode: .fit)
+                        .frame(width: 112, height: 168).background(FilmilaColors.surface)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                    VStack(alignment: .leading, spacing: 9) {
+                        Text(movie.title).font(.title2.bold())
+                        if let title = movie.title_en { Text(title).font(.subheadline).foregroundStyle(FilmilaColors.textSecondary) }
+                        if let year = movie.release_year { Text(String(year)).font(.caption).foregroundStyle(FilmilaColors.textSecondary) }
+                        if let director = movie.director { Text(director).font(.subheadline) }
+                    }
+                }
+                if let synopsis = movie.synopsis, !synopsis.isEmpty {
+                    Text(synopsis).font(.body).foregroundStyle(FilmilaColors.textSecondary).lineSpacing(5)
+                }
+                if let prompt = movie.discussion_prompt, !prompt.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(tr("موضوع النقاش", "Discussion prompt"))
+                            .font(.caption.weight(.semibold)).foregroundStyle(FilmilaColors.accent)
+                        Text(prompt).font(.headline)
+                    }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 13))
+                }
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(tr("كيف كان أثر الفيلم عليك؟", "How did the film make you feel?"))
+                        .font(.headline)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(choices) { item in
+                                Button { Task { await react(item.id) } } label: {
+                                    VStack(spacing: 6) {
+                                        Text(item.emoji).font(.title3)
+                                        Text(item.title).font(.caption)
+                                        let count = reactionCount(item.id)
+                                        if count > 0 { Text(String(count)).font(.caption2) }
+                                    }
+                                    .foregroundStyle(FilmilaColors.textPrimary)
+                                    .padding(.horizontal, 11).padding(.vertical, 9)
+                                    .background(ownReaction == item.id ? FilmilaColors.accentSubtle : FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 12))
+                                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(ownReaction == item.id ? FilmilaColors.accent : FilmilaColors.cardBorder))
+                                }.buttonStyle(.plain).disabled(busy || auth.session == nil)
+                            }
+                        }
+                    }
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(tr("شارك انطباعك", "Share your impression")).font(.headline)
+                    if auth.session == nil {
+                        Text(tr("سجل الدخول من حسابك للمشاركة", "Sign in to share your thoughts"))
+                            .font(.subheadline).foregroundStyle(FilmilaColors.textSecondary)
+                    } else {
+                        TextEditor(text: $draft).scrollContentBackground(.hidden)
+                            .frame(height: 110).padding(8)
+                            .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 13))
+                        HStack {
+                            Text("\(draft.count)/1000").font(.caption).foregroundStyle(FilmilaColors.textSecondary)
+                            Spacer()
+                            Button(tr("انشر عن الفيلم", "Post impression")) { Task { await postImpression() } }
+                                .buttonStyle(.borderedProminent).tint(FilmilaColors.accent)
+                                .disabled(busy || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || draft.count > 1000)
+                        }
+                    }
+                }
+                if let message { Text(message).font(.subheadline).foregroundStyle(FilmilaColors.textSecondary) }
+                Text(tr("حديث المجتمع", "Community discussion")).font(.headline)
+                if posts.isEmpty {
+                    Text(tr("كن أول من يشارك انطباعه", "Be the first to share an impression"))
+                        .font(.subheadline).foregroundStyle(FilmilaColors.textSecondary)
+                }
+                ForEach(posts) { post in
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text(authors[post.user_id] ?? tr("عضو فلميلا", "Filmila member"))
+                            .font(.subheadline.weight(.semibold))
+                        Text(post.content).font(.body)
+                    }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 13))
+                }
+            }
+            .padding(20)
+        }
+        .background(FilmilaColors.background.ignoresSafeArea())
+        .navigationTitle(movie.title).navigationBarTitleDisplayMode(.inline)
+        .task { await load() }
+    }
+
+    @MainActor private func load() async {
+        do {
+            let client = SupabaseManager.shared.client
+            reactions = try await client.from("social_movie_reactions")
+                .select("user_id,reaction").eq("movie_id", value: movie.id.uuidString).execute().value
+            posts = try await client.from("social_posts")
+                .select("id,user_id,content").eq("movie_id", value: movie.id.uuidString)
+                .order("created_at", ascending: false).limit(50).execute().value
+            let ids = Array(Set(posts.map { $0.user_id.uuidString }))
+            if !ids.isEmpty {
+                let rows: [Author] = try await client.from("social_profiles")
+                    .select("user_id,display_name").in("user_id", values: ids).execute().value
+                authors = Dictionary(uniqueKeysWithValues: rows.map { ($0.user_id, $0.display_name) })
+            } else { authors = [:] }
+            message = nil
+        } catch { message = tr("تعذر تحميل الانطباعات والتفاعلات", "Could not load reactions or impressions") }
+    }
+
+    @MainActor private func react(_ code: String) async {
+        guard let uid = auth.session?.user.id, !busy else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            let client = SupabaseManager.shared.client
+            if ownReaction == code {
+                try await client.from("social_movie_reactions").delete()
+                    .eq("user_id", value: uid.uuidString).eq("movie_id", value: movie.id.uuidString).execute()
+            } else if ownReaction != nil {
+                struct Change: Encodable { let reaction: String }
+                try await client.from("social_movie_reactions").update(Change(reaction: code))
+                    .eq("user_id", value: uid.uuidString).eq("movie_id", value: movie.id.uuidString).execute()
+            } else {
+                struct NewReaction: Encodable { let user_id: UUID; let movie_id: UUID; let reaction: String }
+                try await client.from("social_movie_reactions")
+                    .insert(NewReaction(user_id: uid, movie_id: movie.id, reaction: code)).execute()
+            }
+            await load()
+        } catch { message = tr("تعذر حفظ التفاعل، تأكد من إنشاء حساب سوشل", "Could not save reaction. Check your Social profile") }
+    }
+
+    @MainActor private func postImpression() async {
+        guard let uid = auth.session?.user.id, !busy else { return }
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, text.count <= 1000 else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            struct NewImpression: Encodable { let user_id: UUID; let movie_id: UUID; let content: String }
+            try await SupabaseManager.shared.client.from("social_posts")
+                .insert(NewImpression(user_id: uid, movie_id: movie.id, content: text)).execute()
+            draft = ""
+            await load()
+        } catch { message = tr("تعذر نشر الانطباع، تأكد من إنشاء حساب سوشل", "Could not post impression. Check your Social profile") }
+    }
+}
