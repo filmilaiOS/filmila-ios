@@ -9,7 +9,7 @@ struct CommunityFeedView: View {
     @Environment(\.locale) private var locale
     @State private var section: Section?
     @State private var categoryID: Int?
-    private enum Section { case films, discussions }
+    private enum Section { case social, cinema, films, discussions }
     private let lavender = FilmilaColors.accent
     @State private var newestFirst = true
     @State private var followingOnly = false
@@ -17,6 +17,7 @@ struct CommunityFeedView: View {
     @State private var followError = false
     @EnvironmentObject private var auth: AuthService
     @State private var socialPosts: [SocialPost] = []
+    @State private var featuredMovies: [SocialCuratedMovie] = []
     @State private var socialMembers: [SocialMember] = []
     @State private var socialError: String?
     @State private var socialLoading = false
@@ -50,10 +51,17 @@ struct CommunityFeedView: View {
                             .foregroundStyle(lavender)
                     }
                     .buttonStyle(.plain)
-                    Text(section == .films ? tr("نادي الأفلام", "Film Club") : tr("ساحات النقاش", "Discussions"))
-                        .font(.largeTitle.bold())
-                    if section == .discussions { filters }
-                    content(section)
+                    switch section {
+                    case .social:
+                        socialSpace
+                    case .cinema:
+                        SocialCinemaLibraryView(container: container)
+                    case .films, .discussions:
+                        Text(section == .films ? tr("نادي الأفلام", "Film Club") : tr("ساحات النقاش", "Discussions"))
+                            .font(.largeTitle.bold())
+                        if section == .discussions { filters }
+                        content(section)
+                    }
                 } else {
                     landing
                     socialFeed
@@ -69,11 +77,11 @@ struct CommunityFeedView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .tint(lavender)
-        .task { await vm.load(); await loadSocial() }
+        .task { await vm.load(); await loadFeatured(); await loadSocial() }
         .refreshable { await vm.load(); await loadSocial() }
         .sheet(isPresented: $composing) { composer }
         .overlay(alignment: .bottomTrailing) {
-            if section == nil {
+            if section == .social {
                 Button { openComposer() } label: {
                     Image(systemName: "square.and.pencil").font(.system(size: 22, weight: .semibold))
                         .foregroundStyle(.white).frame(width: 54, height: 54)
@@ -86,37 +94,91 @@ struct CommunityFeedView: View {
         }
     }
 
+    // The hub is intentionally a landing page, not a wall of posts.
+    // Posts only render after selecting Social, preserving the film discovery flow.
     private var landing: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 20) {
             ZStack(alignment: .leading) {
                 CachedAsyncImage(url: "https://k.top4top.io/p_3721l13w43.png")
-                    .frame(height: 152)
-                    .clipped()
-                LinearGradient(colors: [FilmilaColors.background, FilmilaColors.background.opacity(0.72), .clear], startPoint: .leading, endPoint: .trailing)
+                    .frame(height: 164).clipped()
+                LinearGradient(
+                    colors: [FilmilaColors.background.opacity(0.94), FilmilaColors.background.opacity(0.65), .clear],
+                    startPoint: .leading, endPoint: .trailing
+                )
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("FILMILA SOCIAL").font(.caption.weight(.semibold)).tracking(3).foregroundStyle(lavender)
+                    Text("FILMILA SOCIAL").font(.caption.bold()).tracking(3).foregroundStyle(lavender)
                     Text(tr("مجتمع فلميلا", "Filmila Community")).font(.title.bold())
                     Text(tr("مساحة للنقاش ومشاركة الآراء واكتشاف الأفلام", "Discuss, share and discover films"))
                         .font(.subheadline).foregroundStyle(FilmilaColors.textSecondary)
-                    Button {
-                        section = .discussions
-                    } label: {
-                        Label(tr("استكشف المجتمع", "Explore community"), systemImage: "arrow.forward")
-                            .font(.subheadline.weight(.semibold))
-                            .padding(9)
-                            .overlay(Capsule().stroke(lavender, lineWidth: 1))
-                    }.buttonStyle(.plain).foregroundStyle(lavender)
-                }.padding(16)
+                }.padding(18)
             }
-            .frame(height: 152)
+            .frame(height: 164)
             .clipShape(RoundedRectangle(cornerRadius: 18))
             .overlay(RoundedRectangle(cornerRadius: 18).stroke(FilmilaColors.cardBorder))
-            HStack(spacing: 8) {
-                shortcut(tr("الأحدث", "Latest"), icon: "flame", selected: true) { newestFirst = true; categoryID = nil }
-                shortcut(tr("النقاشات", "Discussions"), icon: "bubble.left.and.bubble.right") { section = .discussions }
-                shortcut(tr("نادي الأفلام", "Film Club"), icon: "film") { section = .films }
-                shortcut(tr("سوشل", "Social"), icon: "square.grid.2x2") { section = nil; Task { await loadSocial() } }
+
+            Text(tr("وين تبي تروح؟", "Explore the community"))
+                .font(.headline).foregroundStyle(FilmilaColors.textPrimary)
+
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 11), GridItem(.flexible(), spacing: 11)], spacing: 11) {
+                hubTile(tr("سوشل", "Social"), subtitle: tr("منشورات ومتابعات", "Posts and following"), icon: "bubble.left.and.bubble.right", target: .social)
+                hubTile(tr("الأفلام", "Films"), subtitle: tr("اكتشف وشارك انطباعك", "Discover and discuss"), icon: "film", target: .cinema)
+                hubTile(tr("نادي الأفلام", "Film Club"), subtitle: tr("انطباعات المشاهدين", "Viewer impressions"), icon: "clapperboard", target: .films)
+                hubTile(tr("النقاشات", "Discussions"), subtitle: tr("ساحات المجتمع", "Community rooms"), icon: "person.2", target: .discussions)
             }
+            if !featuredMovies.isEmpty {
+                HStack {
+                    Button {
+                        section = .cinema
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(tr("عرض الكل", "View all"))
+                            Image(systemName: "chevron.forward")
+                        }
+                        .font(.caption.weight(.medium)).foregroundStyle(lavender)
+                    }.buttonStyle(.plain)
+                    Spacer()
+                    Text(tr("اختيارات الأسبوع", "Weekly picks"))
+                        .font(.headline).foregroundStyle(FilmilaColors.textPrimary)
+                }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 12) {
+                        ForEach(featuredMovies) { movie in
+                            Button {
+                                section = .cinema
+                            } label: {
+                                SocialMoviePoster(url: socialPosterURL(movie.poster_key), title: movie.title,
+                                                  subtitle: movie.release_year.map(String.init))
+                                    .frame(width: 122)
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func hubTile(_ name: String, subtitle: String, icon: String, target: Section) -> some View {
+        Button {
+            categoryID = nil
+            section = target
+            if target == .social { followingOnly = false; newestFirst = true }
+        } label: {
+            VStack(alignment: .leading, spacing: 12) {
+                Image(systemName: icon)
+                    .font(.system(size: 23, weight: .regular))
+                    .foregroundStyle(lavender)
+                Text(name).font(.headline).foregroundStyle(FilmilaColors.textPrimary)
+                Text(subtitle).font(.caption).foregroundStyle(FilmilaColors.textSecondary)
+            }
+            .frame(maxWidth: .infinity, minHeight: 112, alignment: .leading)
+            .padding(15)
+            .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(FilmilaColors.cardBorder))
+        }.buttonStyle(.plain)
+    }
+
+    private var socialSpace: some View {
+        VStack(alignment: .leading, spacing: 16) {
             Button { openComposer() } label: {
                 HStack(spacing: 12) {
                     Image(systemName: "person.crop.circle").font(.title2).foregroundStyle(lavender)
@@ -124,9 +186,12 @@ struct CommunityFeedView: View {
                         .font(.subheadline).foregroundStyle(FilmilaColors.textSecondary)
                     Spacer(minLength: 0)
                     Image(systemName: "photo").foregroundStyle(FilmilaColors.textSecondary)
-                    Text(tr("نشر", "Post")).font(.caption.bold()).padding(.horizontal, 12).padding(.vertical, 9)
+                    Text(tr("نشر", "Post")).font(.caption.bold())
+                        .padding(.horizontal, 12).padding(.vertical, 9)
                         .background(lavender, in: Capsule()).foregroundStyle(.white)
-                }.padding(12).background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 16))
+                }
+                .padding(12)
+                .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 16))
             }.buttonStyle(.plain)
             HStack(spacing: 0) {
                 feedTab(tr("لك", "For you"), selected: !followingOnly && newestFirst) {
@@ -141,6 +206,19 @@ struct CommunityFeedView: View {
                 }
             }
             .overlay(alignment: .bottom) { Divider().allowsHitTesting(false) }
+            socialFeed
+        }
+    }
+
+    @MainActor private func loadFeatured() async {
+        do {
+            featuredMovies = try await client.from("social_movies")
+                .select("id,title,title_en,poster_key,release_year,synopsis,director,genre,discussion_prompt,is_featured")
+                .eq("is_published", value: true).eq("is_featured", value: true)
+                .order("created_at", ascending: false).limit(8).execute().value
+        } catch {
+            // The hub remains usable when curated picks are unavailable.
+            featuredMovies = []
         }
     }
 
