@@ -78,7 +78,7 @@ struct CommunityFeedView: View {
         .toolbar(.hidden, for: .tabBar)
         .tint(lavender)
         .task { await vm.load(); await loadFeatured(); await loadSocial() }
-        .refreshable { await vm.load(); await loadSocial() }
+        .refreshable { await vm.load(); await loadFeatured(); await loadSocial() }
         .sheet(isPresented: $composing) { composer }
         .overlay(alignment: .bottomTrailing) {
             if section == .social {
@@ -882,6 +882,8 @@ private struct SocialCuratedMovieDetailView: View {
             posts = try await client.from("social_posts")
                 .select("id,user_id,content").eq("movie_id", value: movie.id.uuidString)
                 .order("created_at", ascending: false).limit(50).execute().value
+            let blocked = (try? await ForumSafetyService.shared.blockedIds()) ?? []
+            posts = posts.filter { !blocked.contains($0.user_id) }
             let ids = Array(Set(posts.map { $0.user_id.uuidString }))
             if !ids.isEmpty {
                 let rows: [Author] = try await client.from("social_profiles")
