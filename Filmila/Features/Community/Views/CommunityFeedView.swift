@@ -10,7 +10,7 @@ struct CommunityFeedView: View {
     @State private var section: Section?
     @State private var categoryID: Int?
     private enum Section { case social, cinema, films, discussions }
-    private let lavender = FilmilaColors.accent
+    private let lavender = Color(red: 0.72, green: 0.19, blue: 0.18)
     @State private var newestFirst = true
     @State private var followingOnly = false
     @State private var followingIDs: Set<UUID> = []
@@ -48,13 +48,13 @@ struct CommunityFeedView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            LazyVStack(alignment: .leading, spacing: 16) {
                 if let section {
                     Button {
                         self.section = nil
                         categoryID = nil
                     } label: {
-                        Label("Filmila Hub", systemImage: "chevron.backward")
+                        Label(tr("المجتمع", "Community"), systemImage: "chevron.backward")
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(lavender)
                     }
@@ -122,8 +122,8 @@ struct CommunityFeedView: View {
         VStack(alignment: .leading, spacing: 18) {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Filmila Social").font(.title2.bold())
-                    Text(tr("مجتمع السينما", "Cinema community")).font(.subheadline).foregroundStyle(FilmilaColors.textSecondary)
+                    Text(tr("المجتمع", "Community")).font(.largeTitle.bold())
+                    Text(tr("Filmila Social", "Filmila Social")).font(.subheadline).foregroundStyle(FilmilaColors.textSecondary)
                 }
                 Spacer()
                 if auth.session != nil {
@@ -136,7 +136,7 @@ struct CommunityFeedView: View {
                 }.accessibilityLabel(tr("منشور جديد", "New post"))
             }
             HStack(spacing: 8) {
-                shortcut(tr("استكشف", "Explore"), icon: "compass.drawing", selected: true) { followingOnly = false; newestFirst = true }
+                shortcut(tr("لك", "For you"), icon: "text.bubble", selected: true) { followingOnly = false; newestFirst = true }
                 shortcut(tr("الأفلام", "Films"), icon: "film") { section = .cinema }
                 shortcut(tr("النادي", "Film club"), icon: "clapperboard") { section = .films }
                 shortcut(tr("النقاشات", "Discussions"), icon: "bubble.left.and.bubble.right") { section = .discussions }
@@ -250,9 +250,7 @@ struct CommunityFeedView: View {
                     followingOnly = true
                     Task { await loadFollowing() }
                 }
-                feedTab(tr("الأقدم", "Oldest"), selected: !followingOnly && !newestFirst) {
-                    followingOnly = false; newestFirst = false
-                }
+                
             }
             .overlay(alignment: .bottom) { Divider().allowsHitTesting(false) }
             if followingOnly { followingDirectory } else { socialFeed }
@@ -387,7 +385,7 @@ struct CommunityFeedView: View {
         } catch { socialError = tr("تعذر تحميل منشورات سوشل", "Could not load Social posts") }
     }
     private var socialFeed: some View {
-        LazyVStack(spacing: 12) {
+        LazyVStack(spacing: 0) {
             if socialLoading && socialPosts.isEmpty { ProgressView() }
             if let socialError {
                 Text(socialError).foregroundStyle(FilmilaColors.textSecondary)
@@ -404,14 +402,16 @@ struct CommunityFeedView: View {
                 let member = socialMembers.first { $0.user_id == post.user_id }
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 10) {
-                        if let key = member?.avatar_url {
-                            CachedAsyncImage(url: imageURL(key)).frame(width: 38, height: 38).clipShape(Circle())
-                        } else { Image(systemName: "person.crop.circle.fill").font(.system(size: 36)).foregroundStyle(lavender) }
+                        Button { selectedSocialProfile = SocialProfileRoute(id: post.user_id) } label: {
+                            if let key = member?.avatar_url {
+                                CachedAsyncImage(url: imageURL(key)).frame(width: 44, height: 44).clipShape(Circle())
+                            } else { Image(systemName: "person.crop.circle.fill").font(.system(size: 42)).foregroundStyle(lavender) }
+                        }.buttonStyle(.plain).accessibilityLabel(tr("عرض الحساب", "View profile"))
                         VStack(alignment: .leading, spacing: 3) {
                             Button {
                                 selectedSocialProfile = SocialProfileRoute(id: post.user_id)
                             } label: {
-                                Text(member?.display_name ?? tr("عضو فلميلا", "Filmila member")).font(.subheadline.bold())
+                                Text(member?.display_name ?? tr("عضو فلميلا", "Filmila member")).font(.subheadline.bold()).foregroundStyle(FilmilaColors.textPrimary)
                             }.buttonStyle(.plain)
                             HStack(spacing: 5) {
                                 if let member { Text("@" + member.username).environment(\.layoutDirection, .leftToRight) }
@@ -458,7 +458,7 @@ struct CommunityFeedView: View {
                                 .font(.subheadline).foregroundStyle(lavender)
                         }.buttonStyle(.plain)
                     }
-                    Text(post.content).font(.body).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(post.content).font(.body).lineSpacing(5).frame(maxWidth: .infinity, alignment: .leading)
                     ForEach(Array((post.image_keys ?? []).enumerated()), id: \.offset) { entry in
                         CachedAsyncImage(url: imageURL(entry.element), contentMode: .fit).frame(maxWidth: .infinity).clipShape(RoundedRectangle(cornerRadius: 10))
                     }
@@ -469,8 +469,9 @@ struct CommunityFeedView: View {
                         Spacer()
                         Button { UIPasteboard.general.string = post.content } label: { Label(tr("نسخ", "Copy"), systemImage: "doc.on.doc") }
                     }.font(.caption.weight(.medium)).foregroundStyle(FilmilaColors.textSecondary).buttonStyle(.plain)
-                }.padding(14).background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 16))
-                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(FilmilaColors.cardBorder))
+                }.padding(.vertical, 14)
+                    .padding(.horizontal, 4)
+                    .overlay(alignment: .bottom) { Divider() }
             }
         }
     }
@@ -591,11 +592,11 @@ struct CommunityFeedView: View {
         Button(action: action) {
             VStack(spacing: 8) {
                 Image(systemName: icon).font(.system(size: 21))
-                Text(title).font(.system(size: 12, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
+                Text(title).font(.system(size: 13, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
             }
             .foregroundStyle(selected ? lavender : FilmilaColors.textPrimary)
-            .frame(maxWidth: .infinity).frame(height: 68)
-            .background(selected ? FilmilaColors.accentSubtle : FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 14))
+            .frame(maxWidth: .infinity).frame(height: 58)
+            .background(selected ? lavender.opacity(0.12) : FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(FilmilaColors.cardBorder))
         }.buttonStyle(.plain)
     }
@@ -1393,6 +1394,7 @@ private struct NativePublicCinemaProfile: View {
     @State private var posts: [Post] = []
     @State private var following = false
     @State private var blocked = false
+    @State private var blockedIDs: Set<UUID> = []
     @State private var busy = false
     @State private var ready = false
     @State private var error: String?
@@ -1421,14 +1423,16 @@ private struct NativePublicCinemaProfile: View {
                     if let bio = profile.bio { Text(bio) }
                     Divider()
                     Text(tr("المنشورات والانطباعات", "Posts and impressions")).font(.headline)
+                    if posts.isEmpty { Text(tr("لا توجد منشورات بعد", "No posts yet")).foregroundStyle(.secondary) }
                     ForEach(posts) { post in
                         VStack(alignment: .leading, spacing: 10) {
                             Text(post.content)
                             ForEach(post.image_keys ?? [], id: \.self) { key in
                                 CachedAsyncImage(url: socialPosterURL(key), contentMode: .fit)
                             }
-                        }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
-                            .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 12))
+                            NativeSocialEngagement(postID: post.id, blocked: blockedIDs)
+                        }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 12)
+                            .overlay(alignment: .bottom) { Divider() }
                     }
                 } else if error == nil { ProgressView() }
                 if let error { Text(error).font(.caption).foregroundStyle(.secondary) }
@@ -1437,12 +1441,13 @@ private struct NativePublicCinemaProfile: View {
             .task(id: auth.session?.user.id) { await load() }
     }
     @MainActor private func load() async {
-        ready = false; profile = nil; posts = []; blocked = false; following = false
+        ready = false; profile = nil; posts = []; blocked = false; blockedIDs = []; following = false
         let c = SupabaseManager.shared.client
         do {
             if let uid = auth.session?.user.id {
-                let blocks: [NativeSocialBlock] = try await c.from("social_user_blocks").select("blocked_id").eq("blocker_id", value: uid.uuidString).eq("blocked_id", value: userID.uuidString).execute().value
-                blocked = !blocks.isEmpty
+                let blocks: [NativeSocialBlock] = try await c.from("social_user_blocks").select("blocked_id").eq("blocker_id", value: uid.uuidString).execute().value
+                blockedIDs = Set(blocks.map { $0.blocked_id })
+                blocked = blockedIDs.contains(userID)
                 if blocked { return }
                 let follows: [Follow] = try await c.from("social_follows").select("follower_id,following_id").eq("follower_id", value: uid.uuidString).eq("following_id", value: userID.uuidString).execute().value
                 following = !follows.isEmpty
