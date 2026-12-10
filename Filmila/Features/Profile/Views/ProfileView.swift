@@ -302,8 +302,8 @@ struct ProfileView: View {
     }
 
     private var communityEntrySection: some View {
-        NavigationLink {
-            CommunityFeedView(container: container)
+        Button {
+            mainTabSelection?.wrappedValue = 4
         } label: {
             HStack(spacing: Spacing.md) {
                 Image(systemName: "person.3.fill")
