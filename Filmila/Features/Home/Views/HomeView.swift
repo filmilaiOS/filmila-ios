@@ -3,6 +3,8 @@ import SwiftUI
 struct HomeView: View {
     @EnvironmentObject private var auth: AuthService
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @GestureState private var isDraggingHero = false
     @State private var featuredIndex = 0
     @StateObject private var vm: HomeViewModel
     @Binding private var selectedBrowseTab: HomeBrowseTab
@@ -47,15 +49,14 @@ struct HomeView: View {
         .task {
             await vm.loadAll()
         }
-        .task(id: scenePhase == .active && selectedBrowseTab == .films && vm.featured.count > 1) {
-            guard scenePhase == .active, selectedBrowseTab == .films, vm.featured.count > 1 else { return }
-            while !Task.isCancelled {
-                do { try await Task.sleep(for: .seconds(6)) }
-                catch { break }
-                guard !Task.isCancelled else { break }
-                withAnimation(.easeInOut(duration: 0.45)) {
-                    featuredIndex = (featuredIndex + 1) % vm.featured.count
-                }
+        .task(id: "\(scenePhase == .active)-\(selectedBrowseTab == .films)-\(vm.featured.count)-\(featuredIndex)-\(isDraggingHero)-\(reduceMotion)") {
+            guard scenePhase == .active, selectedBrowseTab == .films,
+                  vm.featured.count > 1, !isDraggingHero, !reduceMotion else { return }
+            do { try await Task.sleep(for: .seconds(8)) }
+            catch { return }
+            guard !Task.isCancelled, vm.featured.count > 1, !isDraggingHero else { return }
+            withAnimation(.easeInOut(duration: 0.45)) {
+                featuredIndex = (featuredIndex + 1) % vm.featured.count
             }
         }
         .onChange(of: vm.featured.map(\.id)) { _ in
@@ -95,14 +96,17 @@ struct HomeView: View {
                     }
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
+                .simultaneousGesture(DragGesture(minimumDistance: 10).updating($isDraggingHero) { _, state, _ in
+                    state = true
+                })
                 .frame(height: min(UIScreen.main.bounds.height * 0.52, UIScreen.main.bounds.height < 720 ? 340 : 480))
 
                 if vm.featured.count > 1 {
                     HStack(spacing: 7) {
                         ForEach(vm.featured.indices, id: \.self) { index in
-                            Circle()
+                            Capsule()
                                 .fill(index == featuredIndex ? FilmilaColors.textPrimary : FilmilaColors.textPrimary.opacity(0.3))
-                                .frame(width: index == featuredIndex ? 7 : 6, height: index == featuredIndex ? 7 : 6)
+                                .frame(width: index == featuredIndex ? 18 : 5, height: 3)
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -111,19 +115,12 @@ struct HomeView: View {
             }
         }
 
-        if auth.session != nil {
+        if auth.session != nil, !vm.continueWatchingItems.isEmpty {
             ContinueWatchingRow(
                 items: vm.continueWatchingItems,
                 averageRatingByFilmId: vm.averageRatingByFilmId
             )
         }
-
-        FilmRowSection(
-            title: String(localized: "home_trending"),
-            films: vm.trending,
-            averageRatingByFilmId: vm.averageRatingByFilmId,
-            systemImage: "sparkles"
-        )
 
         RecentReleasesRow(
             films: vm.recentlyAdded,
@@ -131,8 +128,8 @@ struct HomeView: View {
         )
 
         FilmRowSection(
-            title: String(localized: "home_popular"),
-            films: vm.featured,
+            title: String(localized: "home_trending"),
+            films: vm.trending,
             averageRatingByFilmId: vm.averageRatingByFilmId
         )
     }
