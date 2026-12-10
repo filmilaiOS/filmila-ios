@@ -9,6 +9,7 @@ final class SearchViewModel: ObservableObject {
 
     private let filmsRepo: FilmsRepositoryProtocol
     private var debounceTask: Task<Void, Never>?
+    private var searchGeneration = 0
 
     init(container: AppContainer) {
         filmsRepo = container.filmsRepo
@@ -17,6 +18,10 @@ final class SearchViewModel: ObservableObject {
     /// Call when `query` or `selectedGenre` changes. Debounces 300ms and cancels any in-flight debounce/search.
     func onSearchControlsChanged() {
         debounceTask?.cancel()
+        searchGeneration += 1
+        let generation = searchGeneration
+        results = []
+        isLoading = query.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2 || selectedGenre != nil
         debounceTask = Task { [weak self] in
             guard let self else { return }
             do {
@@ -25,25 +30,28 @@ final class SearchViewModel: ObservableObject {
                 return
             }
             guard !Task.isCancelled else { return }
-            await self.executeSearch()
+            await self.executeSearch(generation: generation)
         }
     }
 
-    private func executeSearch() async {
+    private func executeSearch(generation: Int) async {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.count >= 2 else {
+        guard trimmed.count >= 2 || selectedGenre != nil else {
             results = []
             isLoading = false
             return
         }
 
         isLoading = true
-        defer { isLoading = false }
+        defer { if generation == searchGeneration { isLoading = false } }
 
         let genre = selectedGenre
         do {
-            results = try await filmsRepo.searchFilms(query: trimmed, genre: genre)
+            let found = try await filmsRepo.searchFilms(query: trimmed.count >= 2 ? trimmed : "", genre: genre)
+            guard !Task.isCancelled, generation == searchGeneration else { return }
+            results = found
         } catch {
+            guard !Task.isCancelled, generation == searchGeneration else { return }
             results = []
         }
     }
@@ -51,5 +59,7 @@ final class SearchViewModel: ObservableObject {
     func cancelPendingSearch() {
         debounceTask?.cancel()
         debounceTask = nil
+        searchGeneration += 1
+        isLoading = false
     }
 }
