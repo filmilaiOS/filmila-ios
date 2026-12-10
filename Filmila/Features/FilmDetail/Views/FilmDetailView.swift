@@ -29,7 +29,8 @@ struct FilmDetailView: View {
                             container: container,
                             averageRating: vm.averageRating,
                             ratingCount: vm.ratingCount,
-                            filmmaker: vm.filmmakerProfile
+                            filmmaker: vm.filmmakerProfile,
+                            showsDirector: false
                         )
                         actionButtons(film: film)
                         if let message = vm.errorMessage {
@@ -39,6 +40,10 @@ struct FilmDetailView: View {
                                 .padding(.horizontal, Spacing.lg)
                         }
                         descriptionSection(film: film)
+                        if let filmmaker = vm.filmmakerProfile {
+                            FilmHeroView(film: film, container: container).directorSection(filmmaker)
+                        }
+                        Divider().padding(.horizontal, Spacing.lg)
                         ratingReviewsSection
                         commentsSection
                     }
@@ -118,40 +123,62 @@ struct FilmDetailView: View {
                 } label: {
                     Label(String(localized: "home_watch_now"), systemImage: "play.fill")
                         .font(.filmilaBodyMedium)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .foregroundStyle(FilmilaColors.background)
+                        .background(FilmilaColors.textPrimary, in: RoundedRectangle(cornerRadius: 8))
                 }
-                .buttonStyle(FilmilaPrimaryButtonStyle())
+                .buttonStyle(.plain)
                 .disabled(vm.accessState == .checking)
             } else if vm.accessState != .checking, !film.isFree {
                 lockedAccessCard
             }
 
-            HStack(spacing: Spacing.sm) {
+            HStack(alignment: .top, spacing: Spacing.sm) {
                 Button {
                     Task { await vm.toggleWatchlist() }
                 } label: {
-                    Label(
+                    detailActionLabel(
                         vm.isInWatchlist ? String(localized: "detail_watchlist_remove") : String(localized: "detail_watchlist_add"),
-                        systemImage: vm.isInWatchlist ? "checkmark" : "plus"
+                        icon: vm.isInWatchlist ? "checkmark" : "plus"
                     )
-                    .font(.filmilaCaptionMd)
                 }
-                .buttonStyle(FilmilaSecondaryButtonStyle(height: 42))
+                .buttonStyle(.plain)
                 .frame(maxWidth: .infinity)
 
                 Button {
                     showRatingSheet = true
                 } label: {
-                    Label(
+                    detailActionLabel(
                         String(localized: "detail_rate"),
-                        systemImage: vm.userRating != nil ? "star.fill" : "star"
+                        icon: vm.userRating != nil ? "star.fill" : "star"
                     )
-                    .font(.filmilaCaptionMd)
                 }
-                .buttonStyle(FilmilaSecondaryButtonStyle(height: 42))
+                .buttonStyle(.plain)
+                .frame(maxWidth: .infinity)
+
+                ShareLink(item: Env.apiBaseURL.appendingPathComponent("films/\(film.id)", isDirectory: false)) {
+                    detailActionLabel(String(localized: "detail_share_film"), icon: "square.and.arrow.up")
+                }
+                .buttonStyle(.plain)
                 .frame(maxWidth: .infinity)
             }
         }
         .padding(.horizontal, Spacing.lg)
+    }
+
+    private func detailActionLabel(_ title: String, icon: String) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.filmilaIconDetail)
+                .foregroundStyle(FilmilaColors.textPrimary)
+            Text(title)
+                .font(.filmilaCaption)
+                .foregroundStyle(FilmilaColors.textSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .contentShape(Rectangle())
     }
 
     private var lockedAccessCard: some View {
@@ -231,6 +258,9 @@ struct FilmDetailView: View {
     private func descriptionSection(film: Film) -> some View {
         VStack(alignment: .leading, spacing: Spacing.md) {
             if let desc = film.displayDescription, !desc.isEmpty {
+                Text(AppLanguage.prefersArabic ? "عن الفيلم" : "About the film")
+                    .font(.filmilaTitleSm)
+                    .foregroundStyle(FilmilaColors.textPrimary)
                 Text(desc)
                     .font(.filmilaBody)
                     .foregroundStyle(FilmilaColors.textSecondary)
@@ -240,7 +270,7 @@ struct FilmDetailView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: Spacing.sm) {
                         ForEach(genreTags(from: genre), id: \.self) { tag in
-                            Text("#\(Film.localizedGenreName(tag))")
+                            Text(Film.localizedGenreName(tag))
                                 .font(.filmilaCaptionMd)
                                 .foregroundStyle(FilmilaColors.textSecondary)
                                 .padding(.horizontal, 12)
@@ -265,14 +295,13 @@ struct FilmDetailView: View {
     private var ratingReviewsSection: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
             Text(String(localized: "detail_rating_reviews_heading"))
-                .font(.filmilaLabel)
-                .foregroundStyle(FilmilaColors.textMuted)
-                .kerning(1.2)
+                .font(.filmilaTitleSm)
+                .foregroundStyle(FilmilaColors.textPrimary)
                 .padding(.horizontal, Spacing.lg)
 
             HStack(alignment: .center, spacing: Spacing.lg) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(String(format: "%.1f / 5", vm.averageRating))
+                    Text(vm.ratingCount > 0 ? String(format: "%.1f / 5", vm.averageRating) : "—")
                         .font(.filmilaDisplayMd)
                         .foregroundStyle(FilmilaColors.textPrimary)
 
@@ -323,9 +352,8 @@ struct FilmDetailView: View {
     private var commentsSection: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
             Text(String(localized: "detail_comments_heading"))
-                .font(.filmilaLabel)
-                .foregroundStyle(FilmilaColors.textMuted)
-                .kerning(1.2)
+                .font(.filmilaTitleSm)
+                .foregroundStyle(FilmilaColors.textPrimary)
                 .padding(.horizontal, Spacing.lg)
 
             ForEach(vm.comments) { comment in
