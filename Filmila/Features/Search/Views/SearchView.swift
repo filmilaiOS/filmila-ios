@@ -69,6 +69,24 @@ struct SearchView: View {
 
     @AppStorage("filmila.recentSearches") private var recentSearchesStorage = ""
     @State private var popularFilms: [Film] = []
+    @State private var catalog: [Film] = []
+    @FocusState private var searchFocused: Bool
+
+    private var availableGenres: [String] {
+        Array(Set(catalog.compactMap { $0.genre }.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })).sorted()
+    }
+
+    private func genreArtwork(_ genre: String) -> String? {
+        switch genre.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "drama", "دراما": return "genre-drama"
+        case "comedy", "كوميديا": return "genre-comedy"
+        case "documentary", "وثائقي": return "genre-documentary"
+        case "horror", "رعب": return "genre-horror"
+        case "sci-fi", "science fiction", "scifi", "خيال علمي": return "genre-scifi"
+        case "thriller", "تشويق", "إثارة": return "genre-thriller"
+        default: return nil
+        }
+    }
     @State private var comingSoonTitle: String?
 
     init(
@@ -93,16 +111,23 @@ struct SearchView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.lg) {
+                Text(AppLanguage.prefersArabic ? "اكتشف" : "Discover")
+                    .font(.filmilaDisplay)
+                    .foregroundStyle(FilmilaColors.textPrimary)
+                    .padding(.horizontal, Spacing.lg)
                 searchField
-                genreChips
+                if vm.selectedGenre != nil || trimmedQuery.count >= 2 {
+                    genreChips
+                }
 
                 if vm.isLoading {
                     loadingRows
-                } else if vm.results.isEmpty, trimmedQuery.count >= 2 {
+                } else if vm.results.isEmpty, trimmedQuery.count >= 2 || vm.selectedGenre != nil {
                     noResultsState
                 } else if !vm.results.isEmpty {
                     resultsList
                 } else {
+                    if !searchFocused { genreGrid }
                     browseContent
                 }
             }
@@ -112,7 +137,15 @@ struct SearchView: View {
         .background(FilmilaColors.background.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .task {
-            popularFilms = (try? await container.filmsRepo.fetchTrending()) ?? []
+            async let trending = try? container.filmsRepo.fetchTrending()
+            async let approved = try? container.filmsRepo.fetchApprovedFilms()
+            if let films = await trending { popularFilms = films }
+            if let films = await approved { catalog = films }
+            if let value = externalSearchQuery, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                vm.query = value
+                externalSearchQuery = nil
+            }
+            if vm.selectedGenre != nil || trimmedQuery.count >= 2 { vm.onSearchControlsChanged() }
         }
         .onChange(of: vm.query) { _ in
             vm.onSearchControlsChanged()
@@ -154,6 +187,7 @@ struct SearchView: View {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(FilmilaColors.textMuted)
             TextField(String(localized: "search_field_placeholder_v2"), text: $vm.query)
+                .focused($searchFocused)
                 .textFieldStyle(.plain)
                 .foregroundStyle(FilmilaColors.textPrimary)
                 .font(.filmilaBody)
@@ -182,10 +216,63 @@ struct SearchView: View {
         .padding(.top, Spacing.sm)
     }
 
+    private var filterOptions: [(key: String, label: String)] {
+        var options = SearchGenres.options
+        for genre in availableGenres where !options.contains(where: { $0.key == genre }) {
+            options.append((genre, Film.localizedGenreName(genre)))
+        }
+        return options
+    }
+
+    @ViewBuilder
+    private var genreGrid: some View {
+        if !availableGenres.isEmpty {
+            VStack(alignment: .leading, spacing: Spacing.md) {
+                Text(AppLanguage.prefersArabic ? "تصفح حسب التصنيف" : "Browse by genre")
+                    .font(.filmilaTitleSm)
+                    .foregroundStyle(FilmilaColors.textPrimary)
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: Spacing.sm) {
+                    ForEach(availableGenres, id: \.self) { genre in
+                        Button {
+                            searchFocused = false
+                            vm.selectedGenre = genre
+                        } label: {
+                            Color.clear
+                                .aspectRatio(2, contentMode: .fit)
+                                .overlay {
+                                    GeometryReader { geo in
+                                        ZStack(alignment: .bottomLeading) {
+                                            FilmilaColors.surfaceElevated
+                                            if let artwork = genreArtwork(genre) {
+                                                Image(artwork)
+                                                    .resizable()
+                                                    .scaledToFill()
+                                                    .frame(width: geo.size.width, height: geo.size.height)
+                                                    .clipped()
+                                            }
+                                            LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom)
+                                            Text(Film.localizedGenreName(genre))
+                                                .font(.filmilaBodyMedium)
+                                                .foregroundStyle(.white)
+                                                .padding(12)
+                                        }
+                                    }
+                                }
+                                .clipShape(RoundedRectangle(cornerRadius: 10))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .padding(.horizontal, Spacing.lg)
+        }
+    }
+
     private var genreChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: Spacing.sm) {
-                ForEach(SearchGenres.options, id: \.key) { item in
+                ForEach(filterOptions, id: \.key) { item in
                     let isSelected = (vm.selectedGenre ?? "") == item.key
                     Button {
                         if isSelected, !item.key.isEmpty {
@@ -213,7 +300,7 @@ struct SearchView: View {
 
     @ViewBuilder
     private var browseContent: some View {
-        if !recentSearches.isEmpty {
+        if searchFocused, !recentSearches.isEmpty {
             VStack(alignment: .leading, spacing: Spacing.md) {
                 FilmilaSectionHeader(
                     title: String(localized: "search_recent_searches"),
@@ -233,8 +320,7 @@ struct SearchView: View {
         if !popularFilms.isEmpty {
             VStack(alignment: .leading, spacing: Spacing.md) {
                 FilmilaSectionHeader(
-                    title: String(localized: "search_popular_searches"),
-                    systemImage: "sparkles",
+                    title: AppLanguage.prefersArabic ? "أفلام تستحق الاكتشاف" : "Films to discover",
                     accentTitle: false
                 )
 
