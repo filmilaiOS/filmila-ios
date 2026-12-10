@@ -137,15 +137,17 @@ struct SearchView: View {
         .background(FilmilaColors.background.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .task {
-            async let trending = try? container.filmsRepo.fetchTrending()
-            async let approved = try? container.filmsRepo.fetchApprovedFilms()
-            if let films = await trending { popularFilms = films }
-            if let films = await approved { catalog = films }
+            if let films = try? await container.filmsRepo.fetchApprovedFilms() {
+                catalog = films
+            }
+            if let films = try? await container.filmsRepo.fetchTrending() {
+                popularFilms = films
+            }
             if let value = externalSearchQuery, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 vm.query = value
                 externalSearchQuery = nil
             }
-            if vm.selectedGenre != nil || trimmedQuery.count >= 2 { vm.onSearchControlsChanged() }
+            if (vm.selectedGenre != nil || trimmedQuery.count >= 2), vm.results.isEmpty { vm.onSearchControlsChanged() }
         }
         .onChange(of: vm.query) { _ in
             vm.onSearchControlsChanged()
