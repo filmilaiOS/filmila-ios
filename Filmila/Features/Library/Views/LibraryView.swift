@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 struct LibraryView: View {
+    @Environment(\.locale) private var locale
     @StateObject private var vm: LibraryViewModel
     @StateObject private var homeVM: HomeViewModel
     @EnvironmentObject private var auth: AuthService
@@ -26,7 +27,7 @@ struct LibraryView: View {
         let screen = UIScreen.main.bounds.width
         let pad = Spacing.lg * 2
         let mid = Spacing.md
-        return max(150, (screen - pad - mid) / 2)
+        return max(1, (screen - pad - mid) / 2)
     }
 
     var body: some View {
@@ -64,14 +65,9 @@ struct LibraryView: View {
     private var watchlistHeader: some View {
         HStack(alignment: .top, spacing: Spacing.md) {
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: Spacing.sm) {
-                    Image(systemName: "bookmark.fill")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(FilmilaColors.accent)
-                    Text(headerTitle)
-                        .font(.filmilaDisplayMd)
-                        .foregroundStyle(FilmilaColors.textPrimary)
-                }
+                Text(locale.identifier.hasPrefix("ar") ? "مكتبتي" : "My library")
+                    .font(.filmilaDisplayMd)
+                    .foregroundStyle(FilmilaColors.textPrimary)
 
                 Text(headerSubtitle)
                     .font(.filmilaCaption)
@@ -112,13 +108,6 @@ struct LibraryView: View {
                 tabButton(tab)
             }
         }
-        .padding(5)
-        .background(FilmilaColors.surfaceElevated)
-        .clipShape(Capsule())
-        .overlay(
-            Capsule(style: .continuous)
-                .stroke(FilmilaColors.cardBorder, lineWidth: 1)
-        )
         .padding(.horizontal, Spacing.lg)
     }
 
@@ -131,38 +120,28 @@ struct LibraryView: View {
                 vm.selectedTab = tab
             }
         } label: {
-            VStack(spacing: 4) {
-                Text(tabTitle(tab))
-                    .font(.filmilaCaptionMd)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                Text("\(count)")
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .foregroundStyle(isSelected ? FilmilaColors.accent : FilmilaColors.textMuted)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(
-                        Capsule(style: .continuous)
-                            .fill(isSelected ? FilmilaColors.accentSubtle : FilmilaColors.surfaceBright)
-                    )
-            }
-            .foregroundStyle(isSelected ? FilmilaColors.textInverse : FilmilaColors.textSecondary)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 8)
-            .padding(.horizontal, 4)
-            .frame(minHeight: 44)
-            .background(
-                Group {
-                    if isSelected {
-                        Capsule(style: .continuous)
-                            .fill(FilmilaColors.accent)
+            VStack(spacing: 8) {
+                HStack(spacing: 4) {
+                    Text(tabTitle(tab))
+                        .font(.filmilaCaptionMd)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if count > 0 {
+                        Text("\(count)")
+                            .font(.filmilaCaption)
+                            .foregroundStyle(FilmilaColors.textSecondary)
                     }
                 }
-            )
+                .foregroundStyle(isSelected ? FilmilaColors.textPrimary : FilmilaColors.textSecondary)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                Rectangle()
+                    .fill(isSelected ? FilmilaColors.textPrimary : FilmilaColors.cardBorder)
+                    .frame(height: 2)
+            }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private func itemCount(for tab: LibraryTab) -> Int {
@@ -295,11 +274,11 @@ private struct LibraryEmptyState: View {
         VStack(spacing: Spacing.lg) {
             ZStack {
                 Circle()
-                    .fill(FilmilaColors.accentSubtle)
+                    .fill(FilmilaColors.surfaceElevated)
                     .frame(width: 88, height: 88)
                 Image(systemName: icon)
                     .font(.filmilaIconEmptyState)
-                    .foregroundStyle(FilmilaColors.accent)
+                    .foregroundStyle(FilmilaColors.textSecondary)
             }
 
             VStack(spacing: Spacing.sm) {
@@ -316,7 +295,11 @@ private struct LibraryEmptyState: View {
 
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
-                    .buttonStyle(FilmilaPrimaryButtonStyle())
+                    .font(.filmilaBodyMedium)
+                    .foregroundStyle(FilmilaColors.background)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .background(FilmilaColors.textPrimary, in: RoundedRectangle(cornerRadius: 8))
+                    .buttonStyle(.plain)
                     .padding(.top, Spacing.sm)
             }
         }
