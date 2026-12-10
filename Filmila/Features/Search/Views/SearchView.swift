@@ -122,6 +122,17 @@ struct SearchView: View {
 
                 if vm.isLoading {
                     loadingRows
+                } else if vm.searchFailed {
+                    VStack(spacing: 12) {
+                        Text(AppLanguage.prefersArabic ? "تعذر تحميل نتائج البحث" : "Unable to load search results")
+                            .font(.filmilaBody)
+                        Button(AppLanguage.prefersArabic ? "إعادة المحاولة" : "Try again") { vm.onSearchControlsChanged() }
+                            .font(.filmilaBodyMedium)
+                            .frame(minHeight: 44)
+                    }
+                    .foregroundStyle(FilmilaColors.textPrimary)
+                    .frame(maxWidth: .infinity)
+                    .padding()
                 } else if vm.results.isEmpty, trimmedQuery.count >= 2 || vm.selectedGenre != nil {
                     noResultsState
                 } else if !vm.results.isEmpty {
@@ -201,9 +212,12 @@ struct SearchView: View {
                     vm.query = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 22))
                         .foregroundStyle(FilmilaColors.textMuted)
+                        .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(AppLanguage.prefersArabic ? "مسح البحث" : "Clear search")
             }
         }
         .padding(.horizontal, Spacing.md)
