@@ -5,6 +5,7 @@ struct FeaturedHeroSection: View {
     var averageRating: Double?
     var onWatchlistAuthRequired: () -> Void
 
+    @Environment(\.locale) private var locale
     @Environment(\.container) private var container
     @EnvironmentObject private var auth: AuthService
 
@@ -33,14 +34,18 @@ struct FeaturedHeroSection: View {
                 LinearGradient(
                     stops: [
                         .init(color: .clear, location: 0),
-                        .init(color: Color.black.opacity(0.15), location: 0.45),
-                        .init(color: FilmilaColors.background.opacity(0.92), location: 1)
+                        .init(color: Color.black.opacity(0.35), location: 0.40),
+                        .init(color: FilmilaColors.background, location: 1)
                     ],
                     startPoint: .top,
                     endPoint: .bottom
                 )
 
                 VStack(alignment: .leading, spacing: Spacing.sm) {
+                    Text(verbatim: locale.identifier.hasPrefix("ar") ? "اختيارات فلميلا" : "Filmila Picks")
+                        .font(.filmilaCaptionMd)
+                        .foregroundStyle(FilmilaColors.textSecondary)
+
                     Text(film.displayTitle)
                         .font(.filmilaDisplayMd)
                         .foregroundStyle(FilmilaColors.textPrimary)
@@ -80,11 +85,11 @@ struct FeaturedHeroSection: View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: Spacing.sm) {
                 watchNowButton
-                watchlistTitleButton
+                watchlistIconButton
             }
             HStack(spacing: Spacing.sm) {
                 watchNowButton
-                watchlistIconButton
+                watchlistTitleButton
             }
             VStack(spacing: Spacing.sm) {
                 watchNowButton
@@ -97,12 +102,16 @@ struct FeaturedHeroSection: View {
         NavigationLink {
             FilmDetailView(filmId: film.id, container: container)
         } label: {
-            Label(String(localized: "home_watch_now"), systemImage: "play.fill")
+            Label(locale.identifier.hasPrefix("ar") ? "تفاصيل الفيلم" : "Film details", systemImage: "play.fill")
                 .font(.filmilaBodyMedium)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, 20)
+                .frame(minHeight: 44)
+                .foregroundStyle(FilmilaColors.background)
+                .background(FilmilaColors.textPrimary, in: RoundedRectangle(cornerRadius: 8))
         }
-        .buttonStyle(FilmilaAccentButtonStyle())
+        .buttonStyle(.plain)
     }
 
     private var watchlistTitleButton: some View {
