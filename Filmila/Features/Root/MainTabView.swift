@@ -51,7 +51,7 @@ struct MainTabView: View {
                 }
             },
             presentLogin: { authSheet = .login },
-            presentRegister: { authSheet = .login },
+            presentRegister: { authSheet = .register },
             navigateBrowse: handleBrowseDestination
         )
     }
@@ -68,7 +68,7 @@ struct MainTabView: View {
                 }
             }
             .tabItem {
-                Label(String(localized: "tab_home"), systemImage: "film.stack")
+                Label(String(localized: "tab_home"), systemImage: "house")
             }
             .tag(MainTabTag.home)
 
@@ -93,7 +93,7 @@ struct MainTabView: View {
                     .toolbar(.hidden, for: .navigationBar)
             }
             .tabItem {
-                Label(String(localized: "community_title"), systemImage: "bubble.left.and.bubble.right")
+                Label(AppLanguage.prefersArabic ? "المجتمع" : "Community", systemImage: "bubble.left.and.bubble.right")
             }
             .tag(MainTabTag.community)
 
@@ -101,7 +101,7 @@ struct MainTabView: View {
                 AppShellView(isDrawerOpen: $isDrawerOpen) {
                     LibraryView(
                         container: container,
-                        onCreateAccount: { authSheet = .login },
+                        onCreateAccount: { authSheet = .register },
                         onLogIn: { authSheet = .login }
                     )
                 }
@@ -124,7 +124,7 @@ struct MainTabView: View {
             }
             .tag(MainTabTag.profile)
         }
-        .tint(FilmilaColors.accent)
+        .tint(FilmilaColors.textPrimary)
         .environment(\.mainTabSelection, $selectedTab)
         .environment(\.shellNavigation, shellNavigation)
         .onChange(of: auth.session?.user.id) { userId in
@@ -174,7 +174,7 @@ struct MainTabView: View {
                     case .login:
                         LoginView(authService: auth)
                     case .register:
-                        LoginView(authService: auth)
+                        RegisterView(authService: auth)
                     }
                 }
                 .toolbar {
@@ -284,6 +284,11 @@ private struct ProfileLoggedOutView: View {
                 .buttonStyle(FilmilaPrimaryButtonStyle())
                 .padding(.horizontal, Spacing.lg)
 
+
+            Button(String(localized: "auth_create_account"), action: onCreateAccount)
+                .font(.filmilaBodyMedium)
+                .foregroundStyle(FilmilaColors.textPrimary)
+                .frame(minHeight: 44)
 
             Spacer(minLength: 0)
         }

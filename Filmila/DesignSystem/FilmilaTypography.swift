@@ -2,15 +2,15 @@ import SwiftUI
 
 extension Font {
     static let filmilaDisplay = Font.system(size: 32, weight: .bold, design: .default)
-    static let filmilaDisplayMd = Font.system(size: 26, weight: .bold, design: .default)
+    static let filmilaDisplayMd = Font.system(size: 28, weight: .bold, design: .default)
     static let filmilaTitle = Font.system(size: 20, weight: .semibold, design: .default)
     static let filmilaTitleSm = Font.system(size: 17, weight: .semibold, design: .default)
-    static let filmilaBody = Font.system(size: 15, weight: .regular, design: .default)
-    static let filmilaBodyMedium = Font.system(size: 15, weight: .medium, design: .default)
+    static let filmilaBody = Font.system(size: 16, weight: .regular, design: .default)
+    static let filmilaBodyMedium = Font.system(size: 16, weight: .medium, design: .default)
     static let filmilaCaption = Font.system(size: 13, weight: .regular, design: .default)
     static let filmilaCaptionMd = Font.system(size: 13, weight: .medium, design: .default)
-    static let filmilaLabel = Font.system(size: 11, weight: .semibold, design: .default)
-    static let filmilaPrice = Font.system(size: 15, weight: .semibold, design: .rounded)
+    static let filmilaLabel = Font.system(size: 13, weight: .semibold, design: .default)
+    static let filmilaPrice = Font.system(size: 16, weight: .semibold, design: .rounded)
 
     static let filmilaIconEmptyState = Font.system(size: 44, weight: .regular)
     static let filmilaIconNotification = Font.system(size: 22, weight: .regular)
@@ -23,15 +23,13 @@ extension Font {
     static let filmilaCapsBadge = Font.system(size: 11, weight: .semibold)
 }
 
-/// Brand mark locked to LTR so the magenta period stays after “Filmila” in Arabic.
+/// Brand mark locked to LTR.
 struct FilmilaWordmark: View {
     var size: CGFloat = 22
 
     var body: some View {
         HStack(spacing: 0) {
             Text("Filmila")
-            Text(".")
-                .foregroundStyle(FilmilaColors.accent)
         }
         .font(.system(size: size, weight: .bold))
         .foregroundStyle(FilmilaColors.textPrimary)
