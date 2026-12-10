@@ -7,98 +7,66 @@ struct FilmHeroView: View {
     var averageRating: Double = 0
     var ratingCount: Int = 0
     var filmmaker: FilmmakerProfile?
+    var showsDirector: Bool = true
 
-    private let directorAvatarSize: CGFloat = 76
-
-    private var yearText: String {
-        String(Calendar.current.component(.year, from: film.createdAt))
-    }
+    private let directorAvatarSize: CGFloat = 48
 
     private var durationText: String? {
         film.formattedDurationForListing
-    }
-
-    private var shareURL: URL {
-        Env.apiBaseURL.appendingPathComponent("films/\(film.id)", isDirectory: false)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.md) {
             heroBanner
 
-            if let filmmaker {
+            if showsDirector, let filmmaker {
                 directorSection(filmmaker)
             }
         }
     }
 
     private var heroBanner: some View {
-        ZStack(alignment: .bottomLeading) {
-            CachedAsyncImage(url: film.thumbnailUrl)
-                .aspectRatio(16 / 9, contentMode: .fill)
-                .frame(maxWidth: .infinity)
+        VStack(alignment: .leading, spacing: Spacing.md) {
+            Color.clear
+                .aspectRatio(16 / 9, contentMode: .fit)
+                .overlay {
+                    CachedAsyncImage(url: film.thumbnailUrl)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .clipped()
+                }
                 .clipped()
-
-            LinearGradient(
-                colors: [.clear, FilmilaColors.imageFadeScrimStrong],
-                startPoint: .center,
-                endPoint: .bottom
-            )
 
             VStack(alignment: .leading, spacing: Spacing.sm) {
                 Text(film.displayTitle)
-                    .font(.filmilaDisplayMd)
+                    .font(.filmilaDisplay)
                     .foregroundStyle(FilmilaColors.textPrimary)
-                    .lineLimit(2)
-
-                if let genre = film.localizedGenreLabel {
-                    Text(genre)
-                        .font(.filmilaLabel)
-                        .foregroundStyle(FilmilaColors.accent)
-                        .kerning(AppLanguage.prefersArabic ? 0 : 1.4)
-                }
+                    .fixedSize(horizontal: false, vertical: true)
 
                 HStack(spacing: Spacing.sm) {
                     if let durationText {
                         Text(durationText)
-                            .font(.filmilaCaption)
-                            .foregroundStyle(FilmilaColors.textSecondary)
                     }
-                    Text(yearText)
-                        .font(.filmilaCaption)
-                        .foregroundStyle(FilmilaColors.textSecondary)
-
+                    if let genre = film.localizedGenreLabel {
+                        Text(genre)
+                    }
                     if averageRating > 0 {
-                        HStack(spacing: 3) {
-                            Image(systemName: "star.fill")
-                                .font(.system(size: 10, weight: .semibold))
-                            Text(Film.formattedAverageRating(averageRating))
-                                .font(.filmilaCaption)
-                        }
-                        .foregroundStyle(FilmilaColors.textPrimary)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(
-                            Capsule(style: .continuous)
-                                .fill(FilmilaColors.posterBadgeBackdrop)
-                        )
-                        .accessibilityLabel(heroRatingAccessibilityLabel)
+                        Label(Film.formattedAverageRating(averageRating), systemImage: "star.fill")
+                            .accessibilityLabel(heroRatingAccessibilityLabel)
                     }
                 }
+                .font(.filmilaCaptionMd)
+                .foregroundStyle(FilmilaColors.textSecondary)
             }
-            .padding(Spacing.lg)
+            .padding(.horizontal, Spacing.lg)
         }
-        .frame(maxWidth: .infinity)
-        .aspectRatio(16 / 9, contentMode: .fit)
-        .clipped()
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func directorSection(_ profile: FilmmakerProfile) -> some View {
+    func directorSection(_ profile: FilmmakerProfile) -> some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
             Text(String(localized: "detail_director"))
-                .font(.filmilaLabel)
-                .foregroundStyle(FilmilaColors.textMuted)
-                .kerning(1.2)
+                .font(.filmilaTitleSm)
+                .foregroundStyle(FilmilaColors.textPrimary)
                 .padding(.horizontal, Spacing.lg)
 
             HStack(alignment: .center, spacing: Spacing.md) {
@@ -128,7 +96,7 @@ struct FilmHeroView: View {
 
                         Text(String(localized: "detail_view_profile"))
                             .font(.filmilaCaptionMd)
-                            .foregroundStyle(FilmilaColors.accent)
+                            .foregroundStyle(FilmilaColors.textSecondary)
                     }
                     .contentShape(Rectangle())
                 }
@@ -145,19 +113,6 @@ struct FilmHeroView: View {
             )
             .padding(.horizontal, Spacing.lg)
 
-            HStack {
-                Spacer()
-                ShareLink(item: shareURL) {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(.filmilaIconDetail)
-                        .foregroundStyle(FilmilaColors.textPrimary)
-                        .frame(width: 44, height: 44)
-                        .background(FilmilaColors.surfaceElevated)
-                        .clipShape(Circle())
-                }
-                .accessibilityLabel(Text(String(localized: "detail_share_film")))
-            }
-            .padding(.horizontal, Spacing.lg)
         }
     }
 
