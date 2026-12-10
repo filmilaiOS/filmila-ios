@@ -24,9 +24,10 @@ struct FilmilaColors {
     static let accent = Color(hex: "#E91E8C")
     static let accentSubtle = Color(hex: "#E91E8C").opacity(0.14)
     static let accentBright = Color(hex: "#F04DA3")
+    static let textInverse = Color(hex: "#07070F")
     static let textPrimary = Color.white
-    static let textSecondary = Color(white: 0.62)
-    static let textMuted = Color(white: 0.40)
+    static let textSecondary = Color(white: 0.72)
+    static let textMuted = Color(white: 0.60)
     static let success = Color(hex: "#4ADE80")
     static let warning = Color(hex: "#FBBF24")
     static let destructive = Color(hex: "#F87171")
