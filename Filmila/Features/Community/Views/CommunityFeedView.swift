@@ -44,7 +44,10 @@ struct CommunityFeedView: View {
     private var ar: Bool { locale.language.languageCode?.identifier == "ar" }
     private func tr(_ arabic: String, _ english: String) -> String { ar ? arabic : english }
 
-    init(container: AppContainer) {
+    private let embeddedInTab: Bool
+
+    init(container: AppContainer, embeddedInTab: Bool = false) {
+        self.embeddedInTab = embeddedInTab
         _vm = StateObject(wrappedValue: CommunityFeedViewModel(container: container))
     }
 
@@ -86,10 +89,10 @@ struct CommunityFeedView: View {
         }
         .background(FilmilaColors.background.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar)
+        .toolbar(embeddedInTab ? .visible : .hidden, for: .tabBar)
         .tint(lavender)
-        .task { await vm.load(); await loadFeatured(); await loadSocial() }
-        .refreshable { await vm.load(); await loadFeatured(); await loadSocial(); if followingOnly { await loadFollowing() } }
+        .task { await loadSocial(); await vm.load(); await loadFeatured() }
+        .refreshable { await loadSocial(); await vm.load(); await loadFeatured(); if followingOnly { await loadFollowing() } }
         .sheet(isPresented: $composing) { composer }
         .sheet(item: $selectedSocialProfile, onDismiss: {
             if followingOnly { Task { await loadFollowing() } }
@@ -107,11 +110,11 @@ struct CommunityFeedView: View {
             NavigationStack { NativeCinemaProfile() }
         }
         .overlay(alignment: .bottomTrailing) {
-            if section == .social {
+            if section == nil || section == .social {
                 Button { openComposer() } label: {
-                    Image(systemName: "square.and.pencil").font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(.white).frame(width: 54, height: 54)
-                        .background(lavender, in: Circle()).shadow(color: .black.opacity(0.3), radius: 8, y: 4)
+                    Image(systemName: "plus").font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(FilmilaColors.background).frame(width: 54, height: 54)
+                        .background(FilmilaColors.textPrimary, in: Circle()).shadow(color: .black.opacity(0.3), radius: 8, y: 4)
                 }.buttonStyle(.plain).padding(18).accessibilityLabel(tr("منشور جديد", "New post"))
             }
         }
@@ -120,28 +123,22 @@ struct CommunityFeedView: View {
         }
     }
 
-    // The hub is intentionally a landing page, not a wall of posts.
-    // Posts only render after selecting Social, preserving the film discovery flow.
+    // Show the latest posts directly, with shortcuts to the other community areas.
     private var socialLanding: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(tr("المجتمع", "Community")).font(.largeTitle.bold())
-                    Text(tr("Filmila Social", "Filmila Social")).font(.subheadline).foregroundStyle(FilmilaColors.textSecondary)
+                    Text(tr("المجتمع", "Community")).font(.filmilaDisplayMd)
                 }
                 Spacer()
                 if auth.session != nil {
                     Button { showingProfile = true } label: {
-                        Image(systemName: "person.crop.circle").font(.title2).foregroundStyle(lavender)
+                        Image(systemName: "person.crop.circle").font(.title2).foregroundStyle(FilmilaColors.textPrimary).frame(width: 44, height: 44)
                     }.accessibilityLabel(tr("حسابي السينمائي", "My cinema profile"))
                 }
                 Button { section = .explore } label: {
-                    Image(systemName: "magnifyingglass").font(.title2).foregroundStyle(FilmilaColors.textPrimary)
+                    Image(systemName: "magnifyingglass").font(.title2).foregroundStyle(FilmilaColors.textPrimary).frame(width: 44, height: 44)
                 }.accessibilityLabel(tr("استكشف المجتمع", "Explore community"))
-                Button { openComposer() } label: {
-                    Image(systemName: "plus").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
-                        .frame(width: 40, height: 40).background(lavender, in: RoundedRectangle(cornerRadius: 12))
-                }.accessibilityLabel(tr("منشور جديد", "New post"))
             }
             HStack(spacing: 8) {
                 shortcut(tr("استكشف", "Explore"), icon: "magnifyingglass") { section = .explore }
@@ -237,7 +234,7 @@ struct CommunityFeedView: View {
     private var socialSpace: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 0) {
-                feedTab(tr("لك", "For you"), selected: !followingOnly && newestFirst) {
+                feedTab(tr("الأحدث", "Latest"), selected: !followingOnly && newestFirst) {
                     followingOnly = false; newestFirst = true
                 }
                 feedTab(tr("أتابعهم", "Following"), selected: followingOnly) {
@@ -246,7 +243,7 @@ struct CommunityFeedView: View {
                 }
                 
             }
-            .padding(4).background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 14))
+            .padding(.vertical, 2)
             if followingOnly { followingDirectory } else { socialFeed }
         }
     }
@@ -365,7 +362,7 @@ struct CommunityFeedView: View {
                 Text(title).font(.subheadline.weight(selected ? .semibold : .regular))
                     .foregroundStyle(selected ? Color.white : FilmilaColors.textSecondary)
                     .frame(maxWidth: .infinity).padding(.vertical, 11)
-                    .background(selected ? lavender : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+                    Rectangle().fill(selected ? FilmilaColors.textPrimary : FilmilaColors.cardBorder).frame(height: 2)
             }.frame(maxWidth: .infinity)
         }.buttonStyle(.plain)
     }
@@ -521,13 +518,7 @@ struct CommunityFeedView: View {
                     ForEach(Array((post.image_keys ?? []).enumerated()), id: \.offset) { entry in
                         CachedAsyncImage(url: imageURL(entry.element), contentMode: .fit).frame(maxWidth: .infinity).clipShape(RoundedRectangle(cornerRadius: 10))
                     }
-                    Divider()
                     NativeSocialEngagement(postID: post.id, blocked: socialBlocked)
-                    HStack {
-                        ShareLink(item: post.content) { Label(tr("مشاركة", "Share"), systemImage: "square.and.arrow.up") }
-                        Spacer()
-                        Button { UIPasteboard.general.string = post.content } label: { Label(tr("نسخ", "Copy"), systemImage: "doc.on.doc") }
-                    }.font(.caption.weight(.medium)).foregroundStyle(FilmilaColors.textSecondary).buttonStyle(.plain)
                 }.padding(.vertical, 14)
                     .padding(.horizontal, 4)
                     .overlay(alignment: .bottom) { Divider() }
