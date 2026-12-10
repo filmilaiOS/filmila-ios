@@ -32,6 +32,8 @@ struct ProfileView: View {
     @EnvironmentObject private var language: AppLanguageController
     @Environment(\.container) private var container
     @Environment(\.openURL) private var openURL
+    @Environment(\.mainTabSelection) private var mainTabSelection
+    @State private var showSettings = false
 
     @State private var selectedTab: ProfileActivityTab = .history
     @State private var historyItems: [ContinueWatchingItem] = []
@@ -48,10 +50,29 @@ struct ProfileView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.lg) {
                 profileHeaderCard
-                activityTabBar
+                Text(language.prefersArabic ? "استكمل المشاهدة" : "Continue watching")
+                    .font(.filmilaTitleSm)
+                    .foregroundStyle(FilmilaColors.textPrimary)
                 activityContent
+                Button {
+                    mainTabSelection?.wrappedValue = 2
+                } label: {
+                    settingsRowLabel(language.prefersArabic ? "مكتبتي" : "My library")
+                }
+                .buttonStyle(.plain)
                 communityEntrySection
-                accountManagementSection
+                NavigationLink {
+                    NotificationsView(container: container)
+                } label: {
+                    settingsRowLabel(String(localized: "notifications_title"))
+                }
+                .buttonStyle(.plain)
+                Button {
+                    showSettings = true
+                } label: {
+                    settingsRowLabel(String(localized: "profile_account_management"))
+                }
+                .buttonStyle(.plain)
             }
             .padding(.horizontal, Spacing.lg)
             .padding(.bottom, Spacing.xxl)
@@ -67,64 +88,90 @@ struct ProfileView: View {
         .onChange(of: selectedTab) { _ in
             Task { await loadActivityData() }
         }
-        .alert(String(localized: "profile_delete_account_confirm_title"), isPresented: $showDeleteAccountConfirm) {
-            Button(String(localized: "common_cancel"), role: .cancel) {}
-            Button(String(localized: "profile_delete_account_confirm_action"), role: .destructive) {
-                Task { await performDeleteAccount() }
+        .sheet(isPresented: $showSettings) {
+            NavigationStack {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Spacing.lg) {
+                        Text(resolvedEmail)
+                            .font(.filmilaBody)
+                            .foregroundStyle(FilmilaColors.textSecondary)
+                            .textSelection(.enabled)
+                        accountManagementSection
+                    }
+                    .padding(Spacing.lg)
+                }
+                .background(FilmilaColors.background.ignoresSafeArea())
+                .navigationTitle(String(localized: "profile_account_management"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(language.prefersArabic ? "تم" : "Done") { showSettings = false }
+                            .tint(FilmilaColors.textPrimary)
+                    }
+                }
+                .alert(String(localized: "profile_delete_account_confirm_title"), isPresented: $showDeleteAccountConfirm) {
+                    Button(String(localized: "common_cancel"), role: .cancel) {}
+                    Button(String(localized: "profile_delete_account_confirm_action"), role: .destructive) {
+                        Task { await performDeleteAccount() }
+                    }
+                } message: {
+                    Text(String(localized: "profile_delete_account_confirm_message"))
+                }
+                .alert(String(localized: "profile_delete_account_error_title"), isPresented: Binding(
+                    get: { deleteAccountErrorMessage != nil },
+                    set: { if !$0 { deleteAccountErrorMessage = nil } }
+                )) {
+                    Button(String(localized: "profile_ok"), role: .cancel) {
+                        deleteAccountErrorMessage = nil
+                    }
+                } message: {
+                    if let deleteAccountErrorMessage {
+                        Text(deleteAccountErrorMessage)
+                    }
+                }
             }
-        } message: {
-            Text(String(localized: "profile_delete_account_confirm_message"))
+            .preferredColorScheme(.dark)
         }
-        .alert(String(localized: "profile_delete_account_error_title"), isPresented: Binding(
-            get: { deleteAccountErrorMessage != nil },
-            set: { if !$0 { deleteAccountErrorMessage = nil } }
-        )) {
-            Button(String(localized: "profile_ok"), role: .cancel) {
-                deleteAccountErrorMessage = nil
-            }
-        } message: {
-            if let deleteAccountErrorMessage {
-                Text(deleteAccountErrorMessage)
-            }
+        .onChange(of: auth.session?.user.id) { _ in
+            showSettings = false
         }
     }
 
     private var profileHeaderCard: some View {
-        VStack(spacing: Spacing.md) {
-            avatar
-                .frame(width: 96, height: 96)
-                .padding(.top, Spacing.md)
-
-            Text(displayName)
-                .font(.filmilaTitle)
-                .foregroundStyle(FilmilaColors.textPrimary)
-                .multilineTextAlignment(.center)
-
-            Text(resolvedEmail)
-                .font(.filmilaCaption)
-                .foregroundStyle(FilmilaColors.textSecondary)
-                .multilineTextAlignment(.center)
-
-            if let roleLabel {
-                Text(roleLabel)
-                    .font(.filmilaCapsBadge)
-                    .foregroundStyle(FilmilaColors.accent)
-                    .padding(.horizontal, Spacing.md)
-                    .padding(.vertical, 8)
-                    .overlay(
-                        Capsule(style: .continuous)
-                            .stroke(FilmilaColors.accent.opacity(0.6), lineWidth: 1)
-                    )
+        VStack(alignment: .leading, spacing: Spacing.lg) {
+            HStack {
+                Text(language.prefersArabic ? "حسابي" : "My account")
+                    .font(.filmilaDisplayMd)
+                    .foregroundStyle(FilmilaColors.textPrimary)
+                Spacer()
+                Button {
+                    showSettings = true
+                } label: {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 22))
+                        .foregroundStyle(FilmilaColors.textPrimary)
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(String(localized: "profile_account_management"))
             }
+            HStack(spacing: Spacing.md) {
+                avatar.frame(width: 72, height: 72)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(displayName)
+                        .font(.filmilaTitle)
+                        .foregroundStyle(FilmilaColors.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let roleLabel {
+                        Text(roleLabel)
+                            .font(.filmilaCaption)
+                            .foregroundStyle(FilmilaColors.textSecondary)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            Divider()
         }
-        .frame(maxWidth: .infinity)
-        .padding(Spacing.lg)
-        .background(FilmilaColors.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(FilmilaColors.cardBorder, lineWidth: 1)
-        )
     }
 
     private var activityTabBar: some View {
@@ -261,9 +308,9 @@ struct ProfileView: View {
             HStack(spacing: Spacing.md) {
                 Image(systemName: "person.3.fill")
                     .font(.system(size: 24, weight: .semibold))
-                    .foregroundStyle(FilmilaColors.accent)
+                    .foregroundStyle(FilmilaColors.textPrimary)
                     .frame(width: 52, height: 52)
-                    .background(FilmilaColors.accent.opacity(0.12))
+                    .background(FilmilaColors.surfaceElevated)
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 5) {
@@ -290,7 +337,7 @@ struct ProfileView: View {
             )
             .overlay {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(FilmilaColors.accent.opacity(0.3), lineWidth: 1)
+                    .strokeBorder(FilmilaColors.cardBorder, lineWidth: 1)
             }
         }
         .buttonStyle(.plain)
@@ -487,7 +534,7 @@ struct ProfileView: View {
                 .font(.filmilaBody)
                 .foregroundStyle(FilmilaColors.textPrimary)
             Spacer()
-            Image(systemName: "chevron.right")
+            Image(systemName: "chevron.forward")
                 .font(.filmilaCapsBadge)
                 .foregroundStyle(FilmilaColors.textMuted)
         }
@@ -559,11 +606,15 @@ private struct ProfileHistoryRow: View {
                 Text(progressLabel)
                     .font(.filmilaCaption)
                     .foregroundStyle(FilmilaColors.textSecondary)
+                if let duration = item.film.duration, duration > 0 {
+                    ProgressView(value: min(1, max(0, Double(item.progress.progressSeconds) / Double(duration))))
+                        .tint(FilmilaColors.textPrimary)
+                }
             }
 
             Spacer(minLength: 0)
 
-            Image(systemName: "chevron.right")
+            Image(systemName: "chevron.forward")
                 .font(.filmilaCapsBadge)
                 .foregroundStyle(FilmilaColors.textMuted)
         }
