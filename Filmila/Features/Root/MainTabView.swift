@@ -10,6 +10,7 @@ private enum MainTabTag {
     static let search = 1
     static let watchlist = 2
     static let profile = 3
+    static let community = 4
 }
 
 struct MainTabView: View {
@@ -22,7 +23,6 @@ struct MainTabView: View {
     @State private var isDrawerOpen = false
     @State private var authSheet: AuthSheetDestination?
     @State private var homeBrowseTab: HomeBrowseTab = .films
-    @State private var showCommunity = false
     @State private var comingSoonTitle: String?
     @State private var presentedFilm: PresentedFilm?
     @State private var externalSearchQuery: String?
@@ -87,6 +87,15 @@ struct MainTabView: View {
                 Label(String(localized: "tab_search"), systemImage: "magnifyingglass")
             }
             .tag(MainTabTag.search)
+
+            NavigationStack {
+                CommunityFeedView(container: container, embeddedInTab: true)
+                    .toolbar(.hidden, for: .navigationBar)
+            }
+            .tabItem {
+                Label(String(localized: "community_title"), systemImage: "bubble.left.and.bubble.right")
+            }
+            .tag(MainTabTag.community)
 
             NavigationStack {
                 AppShellView(isDrawerOpen: $isDrawerOpen) {
@@ -179,26 +188,6 @@ struct MainTabView: View {
             }
             .presentationDetents([.large])
         }
-        .sheet(isPresented: $showCommunity) {
-            NavigationStack {
-                CommunityFeedView(container: container)
-                    .toolbar {
-                        ToolbarItem(placement: .topBarLeading) {
-                            Button {
-                                showCommunity = false
-                                selectedTab = MainTabTag.home
-                            } label: {
-                                HStack(spacing: 4) {
-                                    Image(systemName: "chevron.backward")
-                                    Text(String(localized: "tab_home"))
-                                }
-                                .font(.filmilaBodyMedium)
-                                .foregroundStyle(FilmilaColors.textPrimary)
-                            }
-                        }
-                    }
-            }
-        }
         .alert(
             comingSoonTitle ?? "",
             isPresented: Binding(
@@ -233,7 +222,7 @@ struct MainTabView: View {
         case .myList:
             selectedTab = MainTabTag.watchlist
         case .community:
-            showCommunity = true
+            selectedTab = MainTabTag.community
         case .submitFilm:
             if let url = URL(string: "https://filmila.com/submit") {
                 UIApplication.shared.open(url)
