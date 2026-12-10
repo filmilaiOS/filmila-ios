@@ -183,7 +183,9 @@ struct FilmDetailView: View {
 
     private var lockedAccessCard: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
-            Text(AppLanguage.prefersArabic ? "الفيلم غير متاح للمشاهدة على حسابك حاليًا" : "This film is not available to watch on your account yet.")
+            Text(auth.session == nil
+                ? (AppLanguage.prefersArabic ? "سجّل الدخول لعرض مكتبتك" : "Sign in to view your library")
+                : (AppLanguage.prefersArabic ? "هذا الفيلم غير موجود في مكتبتك" : "This film is not in your library"))
                 .font(.filmilaBodyMedium)
                 .foregroundStyle(FilmilaColors.textPrimary)
 
@@ -197,7 +199,7 @@ struct FilmDetailView: View {
                 }
                 .buttonStyle(FilmilaSecondaryButtonStyle(height: 42))
             } else {
-                Text(AppLanguage.prefersArabic ? "يمكنك مشاهدة الأفلام التي حصلت على حق مشاهدتها مسبقًا. إذا سبق لك الحصول على هذا الفيلم، تأكد من تسجيل الدخول بالحساب نفسه." : "You can watch films you have already obtained access to. If you have access to this film, make sure you are signed in with the same account.")
+                Text(AppLanguage.prefersArabic ? "يمكنك مشاهدة أفلامك المقتناة عبر حسابك في فلميلا" : "You can watch your acquired films through your Filmila account")
                     .font(.filmilaBody)
                     .foregroundStyle(FilmilaColors.textSecondary)
             }
