@@ -6,6 +6,7 @@ final class SearchViewModel: ObservableObject {
     @Published private(set) var results: [Film] = []
     @Published var selectedGenre: String?
     @Published private(set) var isLoading = false
+    @Published private(set) var searchFailed = false
 
     private let filmsRepo: FilmsRepositoryProtocol
     private var debounceTask: Task<Void, Never>?
@@ -21,6 +22,7 @@ final class SearchViewModel: ObservableObject {
         searchGeneration += 1
         let generation = searchGeneration
         results = []
+        searchFailed = false
         isLoading = query.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2 || selectedGenre != nil
         debounceTask = Task { [weak self] in
             guard let self else { return }
@@ -53,6 +55,7 @@ final class SearchViewModel: ObservableObject {
         } catch {
             guard !Task.isCancelled, generation == searchGeneration else { return }
             results = []
+            searchFailed = true
         }
     }
 
