@@ -2,6 +2,8 @@ import SwiftUI
 import UIKit
 
 struct LibraryView: View {
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var removalFailed = false
     @Environment(\.locale) private var locale
     @StateObject private var vm: LibraryViewModel
     @StateObject private var homeVM: HomeViewModel
@@ -44,6 +46,12 @@ struct LibraryView: View {
                     VStack(alignment: .leading, spacing: Spacing.lg) {
                         watchlistHeader
                         librarySegmentedControl
+                        if vm.failed.contains(vm.selectedTab) {
+                            Text(String(localized: "library_failed"))
+                                .foregroundStyle(FilmilaColors.textSecondary)
+                            Button(String(localized: "home_retry")) { Task { await reload() } }
+                                .frame(minHeight: 44)
+                        }
                         tabContent
                     }
                 }
@@ -53,11 +61,17 @@ struct LibraryView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(FilmilaColors.background.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+        .alert(String(localized: "library_remove_failed"), isPresented: $removalFailed) {
+            Button(String(localized: "profile_ok")) {}
+        }
+        .refreshable { await reload() }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active, auth.session != nil { Task { await reload() } }
+        }
         .task(id: auth.session?.user.id) {
+            await reload()
             if auth.session == nil {
                 await homeVM.loadAll()
-            } else {
-                await vm.load()
             }
         }
     }
@@ -187,11 +201,13 @@ struct LibraryView: View {
     @ViewBuilder
     private func libraryGrid(films: [Film], emptyState: LibraryEmptyKind, allowsRemove: Bool) -> some View {
         Group {
-            if vm.isLoading {
+            if films.isEmpty && vm.loading.contains(vm.selectedTab) {
                 ProgressView()
                     .tint(FilmilaColors.accent)
                     .frame(maxWidth: .infinity)
                     .padding(.top, Spacing.xxl)
+            } else if films.isEmpty && vm.failed.contains(vm.selectedTab) {
+                EmptyView()
             } else if films.isEmpty {
                 emptyStateView(for: emptyState)
             } else {
@@ -221,10 +237,16 @@ struct LibraryView: View {
         }
     }
 
+    private func reload() async {
+        await vm.load(for: auth.session?.user.id)
+    }
+
     private func removeFromWatchlist(_ film: Film) {
         Task {
-            try? await container.filmsRepo.toggleWatchlist(filmId: film.id, add: false)
-            await vm.load()
+            do {
+                try await container.filmsRepo.toggleWatchlist(filmId: film.id, add: false)
+                await reload()
+            } catch { removalFailed = true }
         }
     }
 

@@ -34,3 +34,46 @@ final class FilmsRepositoryTests: XCTestCase {
         XCTAssertTrue(filtered.allSatisfy { $0.status == .approved })
     }
 }
+
+private final class LibraryFixture: LibraryReading {
+    var payments: [FilmPayment] = []
+    var offline = false
+
+    func fetchFavorites() async throws -> [Film] { throw URLError(.timedOut) }
+    func fetchWatchlist() async throws -> [Film] { [] }
+    func fetchPurchaseHistory() async throws -> [FilmPayment] {
+        if offline { throw URLError(.notConnectedToInternet) }
+        return payments
+    }
+    func fetchFilms(byIds ids: [Int]) async throws -> [Film] {
+        ids.reversed().map { Film(id: $0, title: "Film", price: 5, status: .approved, viewCount: 0, createdAt: Date()) }
+    }
+}
+
+extension FilmsRepositoryTests {
+    @MainActor
+    func testPurchasesSurvivePartialFailureAndRefreshButNotAccountChange() async {
+        let viewer = UUID()
+        let source = LibraryFixture()
+        func payment(_ id: Int, _ status: PaymentStatus, _ owner: UUID) -> FilmPayment {
+            FilmPayment(id: UUID(), filmId: id, viewerId: owner, status: status,
+                        paymentMethod: "web", amount: 5, paymentId: "test", createdAt: Date())
+        }
+        source.payments = [payment(2, .completed, viewer), payment(3, .pending, viewer),
+                           payment(2, .completed, viewer), payment(7, .completed, UUID()),
+                           payment(1, .completed, viewer)]
+        let model = LibraryViewModel(repository: source)
+        await model.load(for: viewer)
+        XCTAssertEqual(model.failed, [.favorites])
+        XCTAssertEqual(model.purchasedFilms.map(\.id), [2, 1])
+        source.offline = true
+        await model.load(for: viewer)
+        XCTAssertTrue(model.failed.contains(.purchases))
+        XCTAssertEqual(model.purchasedFilms.map(\.id), [2, 1])
+        await model.load(for: UUID())
+        XCTAssertTrue(model.purchasedFilms.isEmpty)
+        XCTAssertTrue(model.purchaseHistory.isEmpty)
+        await model.load(for: nil)
+        XCTAssertTrue(model.failed.isEmpty)
+    }
+}

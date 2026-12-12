@@ -5,7 +5,16 @@ enum FilmsRepositoryError: Error {
     case filmNotFound
 }
 
-protocol FilmsRepositoryProtocol: AnyObject {
+protocol LibraryReading: AnyObject {
+    func fetchWatchlist() async throws -> [Film]
+    func fetchFavorites() async throws -> [Film]
+    /// Completed (and other) payment rows for the signed-in viewer, newest first.
+    func fetchPurchaseHistory() async throws -> [FilmPayment]
+    /// Approved films matching the given ids (order is not guaranteed).
+    func fetchFilms(byIds ids: [Int]) async throws -> [Film]
+}
+
+protocol FilmsRepositoryProtocol: LibraryReading {
     func fetchApprovedFilms() async throws -> [Film]
     func fetchFilm(id: Int) async throws -> Film
     func fetchFilmmakerProfile(filmmakerEmail: String) async throws -> FilmmakerProfile?
@@ -16,12 +25,6 @@ protocol FilmsRepositoryProtocol: AnyObject {
     func fetchTrending() async throws -> [Film]
     func toggleWatchlist(filmId: Int, add: Bool) async throws
     func toggleFavorite(filmId: Int, add: Bool) async throws
-    func fetchWatchlist() async throws -> [Film]
-    func fetchFavorites() async throws -> [Film]
-    /// Completed (and other) payment rows for the signed-in viewer, newest first.
-    func fetchPurchaseHistory() async throws -> [FilmPayment]
-    /// Approved films matching the given ids (order is not guaranteed).
-    func fetchFilms(byIds ids: [Int]) async throws -> [Film]
     func fetchCommentsWithAuthors(filmId: Int) async throws -> [CommentDisplay]
     func fetchFilmRatingsAggregate(filmId: Int) async throws -> (average: Double, count: Int)
     /// Average star value (1…5) per film id for the given ids; films with no ratings are omitted.

@@ -104,6 +104,7 @@ struct MainTabView: View {
                         onCreateAccount: { authSheet = .register },
                         onLogIn: { authSheet = .login }
                     )
+                    .id(auth.session?.user.id)
                 }
             }
             .tabItem {

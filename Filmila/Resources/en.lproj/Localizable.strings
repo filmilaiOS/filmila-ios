@@ -177,7 +177,7 @@
 "tab_menu" = "Menu";
 "tab_profile" = "Profile";
 "tab_search" = "Search";
-"tab_watchlist" = "Watchlist";
+"tab_watchlist" = "My Library";
 "shell_browse_heading" = "Browse";
 "shell_browse_films" = "Films";
 "shell_browse_collections" = "Collections";
@@ -239,3 +239,7 @@
 "detail_comment_options" = "Comment options";
 "detail_comment_delete" = "Delete";
 "detail_comment_delete_warning" = "This comment will be permanently removed.";
+
+"library_failed" = "Some films could not be loaded.";
+
+"library_remove_failed" = "Could not remove the film. Please try again.";

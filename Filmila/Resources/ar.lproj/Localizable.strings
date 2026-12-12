@@ -177,7 +177,7 @@
 "tab_menu" = "القائمة";
 "tab_profile" = "حسابي";
 "tab_search" = "بحث";
-"tab_watchlist" = "قائمة المشاهدة";
+"tab_watchlist" = "مكتبتي";
 "shell_browse_heading" = "تصفح";
 "shell_browse_films" = "أفلام";
 "shell_browse_collections" = "مجموعات";
@@ -239,3 +239,7 @@
 "detail_comment_options" = "خيارات التعليق";
 "detail_comment_delete" = "حذف";
 "detail_comment_delete_warning" = "سيتم حذف هذا التعليق نهائيًا.";
+
+"library_failed" = "تعذّر تحميل بعض الأفلام.";
+
+"library_remove_failed" = "تعذّرت إزالة الفيلم. حاول مرة أخرى.";

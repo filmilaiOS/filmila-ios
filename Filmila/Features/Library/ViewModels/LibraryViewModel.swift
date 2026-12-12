@@ -1,9 +1,9 @@
 import Foundation
 
 enum LibraryTab: String, CaseIterable, Identifiable {
+    case purchases
     case watchlist
     case favorites
-    case purchases
 
     var id: String { rawValue }
 }
@@ -15,42 +15,71 @@ final class LibraryViewModel: ObservableObject {
     @Published private(set) var purchaseHistory: [FilmPayment] = []
     /// Films for purchased titles (order follows first occurrence in `purchaseHistory`).
     @Published private(set) var purchasedFilms: [Film] = []
-    @Published var selectedTab: LibraryTab = .watchlist
-    @Published private(set) var isLoading = false
+    @Published var selectedTab: LibraryTab = .purchases
+    @Published private(set) var loading = Set<LibraryTab>()
+    @Published private(set) var failed = Set<LibraryTab>()
+    private let filmsRepo: LibraryReading
+    private var owner: UUID?
+    private var generation = 0
 
-    private let filmsRepo: FilmsRepositoryProtocol
-
-    init(container: AppContainer) {
-        filmsRepo = container.filmsRepo
+    convenience init(container: AppContainer) {
+        self.init(repository: container.filmsRepo)
     }
 
-    func load() async {
-        isLoading = true
-        defer { isLoading = false }
-        do {
-            async let wl = filmsRepo.fetchWatchlist()
-            async let fav = filmsRepo.fetchFavorites()
-            async let pay = filmsRepo.fetchPurchaseHistory()
-            let (w, f, payments) = try await (wl, fav, pay)
-            watchlist = w
-            favorites = f
-            // Match AccessChecker: only `film_payments.status == completed` counts as a purchase.
-            let completedPayments = payments.filter { $0.status == .completed }
-            purchaseHistory = completedPayments
+    init(repository: LibraryReading) {
+        filmsRepo = repository
+    }
 
-            let orderedUniqueFilmIds = completedPayments.map(\.filmId).reduce(into: [Int]()) { acc, id in
-                if !acc.contains(id) {
-                    acc.append(id)
-                }
-            }
-            let films = try await filmsRepo.fetchFilms(byIds: orderedUniqueFilmIds)
-            let byId = Dictionary(uniqueKeysWithValues: films.map { ($0.id, $0) })
-            purchasedFilms = orderedUniqueFilmIds.compactMap { byId[$0] }
-        } catch {
+    func load(for viewer: UUID?) async {
+        generation += 1
+        if owner != viewer {
+            owner = viewer
+            selectedTab = .purchases
             watchlist = []
             favorites = []
             purchaseHistory = []
             purchasedFilms = []
+        }
+        loading = []
+        failed = []
+        guard let viewer else { return }
+        let request = generation
+        loading = Set(LibraryTab.allCases)
+        async let purchases: Void = refresh(.purchases, viewer, request)
+        async let saved: Void = refresh(.watchlist, viewer, request)
+        async let liked: Void = refresh(.favorites, viewer, request)
+        _ = await (purchases, saved, liked)
+    }
+
+    private func refresh(_ tab: LibraryTab, _ viewer: UUID, _ request: Int) async {
+        defer { if request == generation { loading.remove(tab) } }
+        do {
+            let films: [Film]
+            var payments: [FilmPayment] = []
+            switch tab {
+            case .purchases:
+                payments = try await filmsRepo.fetchPurchaseHistory().filter {
+                    $0.viewerId == viewer && $0.status == .completed
+                }
+                var seen = Set<Int>()
+                let ids = payments.map(\.filmId).filter { seen.insert($0).inserted }
+                let rows = ids.isEmpty ? [] : try await filmsRepo.fetchFilms(byIds: ids)
+                let indexed = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                films = ids.compactMap { indexed[$0] }
+                if films.count != ids.count, request == generation { failed.insert(tab) }
+            case .watchlist: films = try await filmsRepo.fetchWatchlist()
+            case .favorites: films = try await filmsRepo.fetchFavorites()
+            }
+            guard request == generation, !Task.isCancelled else { return }
+            switch tab {
+            case .purchases:
+                purchaseHistory = payments
+                purchasedFilms = films
+            case .watchlist: watchlist = films
+            case .favorites: favorites = films
+            }
+        } catch {
+            if request == generation, !Task.isCancelled { failed.insert(tab) }
         }
     }
 }
