@@ -1,9 +1,5 @@
 import SwiftUI
 
-extension FilmilaColors {
-    static let textInverse = Color.white
-}
-
 struct FilmilaPrimaryButtonStyle: ButtonStyle {
     var cornerRadius: CGFloat = 12
 
@@ -11,7 +7,7 @@ struct FilmilaPrimaryButtonStyle: ButtonStyle {
         configuration.label
             .foregroundStyle(FilmilaColors.textInverse)
             .frame(maxWidth: .infinity)
-            .frame(height: 50)
+            .frame(minHeight: 50)
             .background(FilmilaColors.accent)
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             .scaleEffect(configuration.isPressed ? 0.98 : 1.0)
@@ -27,7 +23,7 @@ struct FilmilaSecondaryButtonStyle: ButtonStyle {
         configuration.label
             .foregroundStyle(FilmilaColors.accent)
             .frame(maxWidth: .infinity)
-            .frame(height: height)
+            .frame(minHeight: max(44, height))
             .background(FilmilaColors.accentSubtle)
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)

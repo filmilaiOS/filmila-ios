@@ -35,7 +35,7 @@ struct CommentCell: View {
         HStack(alignment: .top, spacing: Spacing.md) {
             Text(initials)
                 .font(.filmilaCaptionMd)
-                .foregroundStyle(FilmilaColors.textInverse)
+                .foregroundStyle(FilmilaColors.textPrimary)
                 .frame(width: 40, height: 40)
                 .background(FilmilaColors.surfaceBright)
                 .clipShape(Circle())
