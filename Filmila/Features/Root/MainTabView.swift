@@ -197,6 +197,12 @@ struct MainTabView: View {
     private func consumeRoute() {
         guard authSheet == nil, linkedFilmAuth == nil,
               let route = deepLinkHandler.pendingRoute else { return }
+        switch route {
+        case .paymentCancelled, .paymentCallback, .paymentComplete(nil):
+            deepLinkHandler.pendingRoute = nil
+            return
+        default: break
+        }
         // Dismiss first. The cover's onDismiss consumes the pending destination.
         if presentedFilm != nil {
             presentedFilm = nil

@@ -4,7 +4,11 @@ import XCTest
 private final class StubUserIdProvider: AuthSessionUserIdProviding, @unchecked Sendable {
     var userId: UUID?
     init(userId: UUID?) { self.userId = userId }
-    func currentUserId() async -> UUID? { userId }
+    var fail = false
+    func currentUserId() async throws -> UUID? {
+        if fail { throw URLError(.networkConnectionLost) }
+        return userId
+    }
 }
 
 private final class StubUserEmailProvider: AuthSessionEmailProviding, @unchecked Sendable {
@@ -52,6 +56,15 @@ final class AccessCheckerTests: XCTestCase {
         )
         let access = try await checker.hasAccess(to: free)
         XCTAssertTrue(access)
+    }
+
+    func testSessionReadFailureIsNotAnUnownedFilm() async {
+        let provider = StubUserIdProvider(userId: viewerId)
+        provider.fail = true
+        let checker = AccessChecker(userIdProvider: provider, userEmailProvider: StubUserEmailProvider(email: nil),
+                                    completedPayments: StubCompletedPayments())
+        let state = await AccessState.verify(paidFilm(), with: checker)
+        XCTAssertEqual(state, .verificationFailed)
     }
 
     func testVerificationErrorIsDistinctFromDenialAndRecovers() async {

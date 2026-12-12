@@ -20,7 +20,11 @@ final class SupabaseAuthSessionUserIdProvider: AuthSessionUserIdProviding, @unch
 
     func currentUserId() async throws -> UUID? {
         do { return try await client.auth.session.user.id }
-        catch AuthError.sessionMissing { return nil }
+        catch AuthError.sessionMissing {
+            let signedIn = await MainActor.run { LiveAppContainer.shared?.sharedAuthService.session != nil }
+            if signedIn { throw AuthError.sessionMissing }
+            return nil
+        }
     }
 }
 
@@ -29,7 +33,11 @@ final class SupabaseAuthSessionEmailProvider: AuthSessionEmailProviding, @unchec
 
     func currentUserEmail() async throws -> String? {
         do { return try await client.auth.session.user.email }
-        catch AuthError.sessionMissing { return nil }
+        catch AuthError.sessionMissing {
+            let signedIn = await MainActor.run { LiveAppContainer.shared?.sharedAuthService.session != nil }
+            if signedIn { throw AuthError.sessionMissing }
+            return nil
+        }
     }
 }
 

@@ -11,12 +11,17 @@ final class DeepLinkHandler: DeepLinkHandlerProtocol, ObservableObject {
     @Published var pendingRoute: DeepLinkRoute?
 
     func handle(_ url: URL) {
-        Task {
-            if let route = Self.parseRoute(from: url) {
-                await MainActor.run { self.pendingRoute = route }
-            } else if (try? await SupabaseManager.shared.client.auth.session(from: url)) != nil {
-                await LiveAppContainer.shared?.sharedAuthService.restoreSession()
+        Task { @MainActor in
+            let route = Self.parseRoute(from: url)
+            let fields = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            let hasAuthPayload = fields.contains { ["code", "access_token"].contains($0.name) }
+                || url.fragment?.contains("access_token=") == true
+            if route == nil || hasAuthPayload {
+                if (try? await SupabaseManager.shared.client.auth.session(from: url)) != nil {
+                    await LiveAppContainer.shared?.sharedAuthService.restoreSession()
+                }
             }
+            if let route { self.pendingRoute = route }
         }
     }
 
