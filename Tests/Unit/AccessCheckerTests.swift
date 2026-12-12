@@ -15,7 +15,11 @@ private final class StubUserEmailProvider: AuthSessionEmailProviding, @unchecked
 
 private final class StubCompletedPayments: FilmPaymentCompletedQuerying, @unchecked Sendable {
     var hasPaid = false
-    func hasCompletedPayment(filmId: Int, viewerId: UUID) async throws -> Bool { hasPaid }
+    var offline = false
+    func hasCompletedPayment(filmId: Int, viewerId: UUID) async throws -> Bool {
+        if offline { throw URLError(.timedOut) }
+        return hasPaid
+    }
 }
 
 final class AccessCheckerTests: XCTestCase {
@@ -48,6 +52,22 @@ final class AccessCheckerTests: XCTestCase {
         )
         let access = try await checker.hasAccess(to: free)
         XCTAssertTrue(access)
+    }
+
+    func testVerificationErrorIsDistinctFromDenialAndRecovers() async {
+        let payments = StubCompletedPayments()
+        let checker = AccessChecker(userIdProvider: StubUserIdProvider(userId: viewerId),
+                                    userEmailProvider: StubUserEmailProvider(email: nil),
+                                    completedPayments: payments)
+        payments.offline = true
+        let offline = await AccessState.verify(paidFilm(), with: checker)
+        XCTAssertEqual(offline, .verificationFailed)
+        payments.offline = false
+        let denied = await AccessState.verify(paidFilm(), with: checker)
+        XCTAssertEqual(denied, .locked)
+        payments.hasPaid = true
+        let owned = await AccessState.verify(paidFilm(), with: checker)
+        XCTAssertEqual(owned, .purchased)
     }
 
     func testCompletedPaymentReturnsTrue() async throws {

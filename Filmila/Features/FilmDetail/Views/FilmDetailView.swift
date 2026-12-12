@@ -75,9 +75,6 @@ struct FilmDetailView: View {
                     guard newPhase == .active else { return }
                     Task { await vm.checkAccess() }
                 }
-                .onChange(of: auth.session?.user.id) { _ in
-                    Task { await vm.checkAccess() }
-                }
                 .onReceive(vm.$userRating) { value in
                     userStarBinding = value ?? 0
                 }
@@ -96,6 +93,9 @@ struct FilmDetailView: View {
                     Text(String(localized: "detail_unavailable_title"))
                         .font(.filmilaTitleSm)
                         .foregroundStyle(FilmilaColors.textPrimary)
+                    Button(String(localized: "home_retry")) {
+                        Task { await vm.load(signedIn: auth.session != nil) }
+                    }
                     Text(vm.errorMessage ?? String(localized: "detail_unavailable_body"))
                         .font(.filmilaBody)
                         .foregroundStyle(FilmilaColors.textSecondary)
@@ -108,8 +108,8 @@ struct FilmDetailView: View {
         .background(FilmilaColors.background.ignoresSafeArea())
         .navigationTitle(vm.film?.displayTitle ?? String(localized: "detail_title"))
         .navigationBarTitleDisplayMode(.inline)
-        .task {
-            await vm.load()
+        .task(id: auth.session?.user.id) {
+            await vm.load(signedIn: auth.session != nil)
         }
     }
 
@@ -129,12 +129,19 @@ struct FilmDetailView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(vm.accessState == .checking)
-            } else if vm.accessState != .checking, !film.isFree {
+            } else if vm.accessState == .checking {
+                ProgressView(String(localized: "access_checking")).frame(minHeight: 48)
+            } else if vm.accessState == .verificationFailed {
+                Text(String(localized: "access_failed"))
+                Button(String(localized: "home_retry")) { Task { await vm.checkAccess() } }
+                    .buttonStyle(FilmilaSecondaryButtonStyle())
+            } else if !film.isFree {
                 lockedAccessCard
             }
 
             HStack(alignment: .top, spacing: Spacing.sm) {
                 Button {
+                    guard auth.session != nil else { shellNavigation.presentLogin(); return }
                     Task { await vm.toggleWatchlist() }
                 } label: {
                     detailActionLabel(
@@ -143,9 +150,11 @@ struct FilmDetailView: View {
                     )
                 }
                 .buttonStyle(.plain)
+                .disabled(vm.isLoading || vm.savingWatchlist)
                 .frame(maxWidth: .infinity)
 
                 Button {
+                    guard auth.session != nil else { shellNavigation.presentLogin(); return }
                     showRatingSheet = true
                 } label: {
                     detailActionLabel(
@@ -243,6 +252,7 @@ struct FilmDetailView: View {
                 ),
                 isInteractive: true
             )
+            .disabled(vm.isLoading || vm.savingRating)
 
             Button(String(localized: "common_done")) {
                 showRatingSheet = false
@@ -327,6 +337,7 @@ struct FilmDetailView: View {
                         .foregroundStyle(FilmilaColors.textSecondary)
 
                     Button {
+                        guard auth.session != nil else { shellNavigation.presentLogin(); return }
                         showRatingSheet = true
                     } label: {
                         StarRatingView(
@@ -376,15 +387,18 @@ struct FilmDetailView: View {
                     .lineLimit(1 ... 4)
 
                 Button {
+                    guard auth.session != nil else { shellNavigation.presentLogin(); return }
                     let text = commentDraft
-                    commentDraft = ""
-                    Task { await vm.submitComment(text) }
+                    Task {
+                        if await vm.submitComment(text), commentDraft == text { commentDraft = "" }
+                    }
                 } label: {
                     Image(systemName: "arrow.up.circle.fill")
                         .font(.filmilaIconDetail)
                         .foregroundStyle(FilmilaColors.accent)
                 }
-                .disabled(commentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityLabel(Text(String(localized: "community_send_comment")))
+                .disabled(vm.sendingComment || vm.isLoading || commentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             .padding(.horizontal, Spacing.lg)
         }

@@ -5,6 +5,13 @@ enum AccessState: Equatable {
     case free
     case purchased
     case locked
+    case verificationFailed
+
+    static func verify(_ film: Film, with checker: AccessCheckerProtocol) async -> AccessState {
+        if film.isFree { return .free }
+        do { return try await checker.hasAccess(to: film) ? .purchased : .locked }
+        catch { return .verificationFailed }
+    }
 }
 
 @MainActor
@@ -32,67 +39,75 @@ final class FilmDetailViewModel: ObservableObject {
         accessChecker = container.accessChecker
     }
 
-    func load() async {
-        isLoading = true
+    private var generation = 0
+    private var verification = 0
+    @Published private(set) var sendingComment = false
+    @Published private(set) var savingRating = false
+    @Published private(set) var savingWatchlist = false
+
+    func load(signedIn: Bool) async {
+        generation += 1
+        let request = generation
+        verification += 1
+        accessState = .checking
         errorMessage = nil
-        defer { isLoading = false }
-        do {
-            let fetched = try await filmsRepo.fetchFilm(id: filmId)
-            film = fetched
-        } catch {
-            film = nil
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-            accessState = .checking
-            return
+        userRating = nil
+        ratingFeedbackMessage = nil
+        isInWatchlist = false
+        isInFavorites = false
+        isLoading = true
+        defer { if request == generation { isLoading = false } }
+        if film == nil {
+            do {
+                let fetched = try await filmsRepo.fetchFilm(id: filmId)
+                guard request == generation, !Task.isCancelled else { return }
+                film = fetched
+            } catch {
+                if request == generation { errorMessage = String(localized: "detail_unavailable_body") }
+                return
+            }
         }
-
-        comments = (try? await filmsRepo.fetchCommentsWithAuthors(filmId: filmId)) ?? []
-        if let agg = try? await filmsRepo.fetchFilmRatingsAggregate(filmId: filmId) {
-            averageRating = agg.average
-            ratingCount = agg.count
-        } else {
-            averageRating = 0
-            ratingCount = 0
-        }
-        userRating = try? await filmsRepo.fetchUserFilmRating(filmId: filmId)
-        isInWatchlist = (try? await filmsRepo.isFilmInWatchlist(filmId: filmId)) ?? false
-        isInFavorites = (try? await filmsRepo.isFilmInFavorites(filmId: filmId)) ?? false
-
-        if let email = film?.filmmaker?.trimmingCharacters(in: .whitespacesAndNewlines), !email.isEmpty {
-            filmmakerProfile = try? await filmsRepo.fetchFilmmakerProfile(filmmakerEmail: email)
-        } else {
-            filmmakerProfile = nil
-        }
-
         await checkAccess()
+        guard request == generation, !Task.isCancelled else { return }
+
+        async let commentsResult = try? filmsRepo.fetchCommentsWithAuthors(filmId: filmId)
+        async let aggregate = try? filmsRepo.fetchFilmRatingsAggregate(filmId: filmId)
+        if signedIn {
+            async let rating = try? filmsRepo.fetchUserFilmRating(filmId: filmId)
+            async let saved = try? filmsRepo.isFilmInWatchlist(filmId: filmId)
+            async let liked = try? filmsRepo.isFilmInFavorites(filmId: filmId)
+            let values = await (rating, saved, liked)
+            guard request == generation, !Task.isCancelled else { return }
+            userRating = values.0
+            isInWatchlist = values.1 ?? false
+            isInFavorites = values.2 ?? false
+        }
+        let (rows, stats) = await (commentsResult, aggregate)
+        guard request == generation, !Task.isCancelled else { return }
+        if let rows { comments = rows }
+        if let stats {
+            averageRating = stats.average
+            ratingCount = stats.count
+        }
+        if let email = film?.filmmaker?.trimmingCharacters(in: .whitespacesAndNewlines), !email.isEmpty {
+            let profile = try? await filmsRepo.fetchFilmmakerProfile(filmmakerEmail: email)
+            if request == generation { filmmakerProfile = profile }
+        }
     }
 
     func checkAccess() async {
-        guard let film else {
-            accessState = .checking
-            return
-        }
-
+        guard let film else { return }
+        verification += 1
+        let request = verification
         accessState = .checking
-
-        if film.isFree {
-            accessState = .free
-            return
-        }
-
-        do {
-            if try await accessChecker.hasAccess(to: film) {
-                accessState = .purchased
-                return
-            }
-        } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-        }
-
-        accessState = .locked
+        let result = await AccessState.verify(film, with: accessChecker)
+        if request == verification { accessState = result }
     }
 
     func toggleWatchlist() async {
+        guard !savingWatchlist else { return }
+        savingWatchlist = true
+        defer { savingWatchlist = false }
         guard let film else { return }
         do {
             try await filmsRepo.toggleWatchlist(filmId: film.id, add: !isInWatchlist)
@@ -113,7 +128,9 @@ final class FilmDetailViewModel: ObservableObject {
     }
 
     func submitRating(_ rating: Int) async {
-        guard rating >= 1, rating <= 5 else { return }
+        guard !savingRating, rating >= 1, rating <= 5 else { return }
+        savingRating = true
+        defer { savingRating = false }
         do {
             try await filmsRepo.upsertUserFilmRating(filmId: filmId, rating: rating)
             userRating = rating
@@ -141,14 +158,19 @@ final class FilmDetailViewModel: ObservableObject {
         ratingFeedbackMessage = nil
     }
 
-    func submitComment(_ text: String) async {
+    func submitComment(_ text: String) async -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !sendingComment, !trimmed.isEmpty else { return false }
+        sendingComment = true
+        errorMessage = nil
+        defer { sendingComment = false }
         do {
             try await filmsRepo.insertComment(filmId: filmId, text: trimmed)
             comments = (try? await filmsRepo.fetchCommentsWithAuthors(filmId: filmId)) ?? comments
+            return true
         } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            errorMessage = String(localized: "comment_failed")
+            return false
         }
     }
 

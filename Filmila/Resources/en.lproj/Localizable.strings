@@ -243,3 +243,11 @@
 "library_failed" = "Some films could not be loaded.";
 
 "library_remove_failed" = "Could not remove the film. Please try again.";
+
+"access_checking" = "Checking availability…";
+
+"access_failed" = "Could not verify access to this film.";
+
+"comment_failed" = "Could not send your comment. Your draft is still here.";
+
+"detail_rating_your_stars_format" = "Your rating: %d/5";

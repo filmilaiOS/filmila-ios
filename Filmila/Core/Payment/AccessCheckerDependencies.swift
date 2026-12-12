@@ -4,11 +4,11 @@ import Supabase
 // MARK: - Session + payment queries (injectable for tests)
 
 protocol AuthSessionUserIdProviding: Sendable {
-    func currentUserId() async -> UUID?
+    func currentUserId() async throws -> UUID?
 }
 
 protocol AuthSessionEmailProviding: Sendable {
-    func currentUserEmail() async -> String?
+    func currentUserEmail() async throws -> String?
 }
 
 protocol FilmPaymentCompletedQuerying: Sendable {
@@ -18,16 +18,18 @@ protocol FilmPaymentCompletedQuerying: Sendable {
 final class SupabaseAuthSessionUserIdProvider: AuthSessionUserIdProviding, @unchecked Sendable {
     private var client: SupabaseClient { SupabaseManager.shared.client }
 
-    func currentUserId() async -> UUID? {
-        (try? await client.auth.session)?.user.id
+    func currentUserId() async throws -> UUID? {
+        do { return try await client.auth.session.user.id }
+        catch AuthError.sessionMissing { return nil }
     }
 }
 
 final class SupabaseAuthSessionEmailProvider: AuthSessionEmailProviding, @unchecked Sendable {
     private var client: SupabaseClient { SupabaseManager.shared.client }
 
-    func currentUserEmail() async -> String? {
-        (try? await client.auth.session)?.user.email
+    func currentUserEmail() async throws -> String? {
+        do { return try await client.auth.session.user.email }
+        catch AuthError.sessionMissing { return nil }
     }
 }
 

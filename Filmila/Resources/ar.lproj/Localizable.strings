@@ -243,3 +243,11 @@
 "library_failed" = "تعذّر تحميل بعض الأفلام.";
 
 "library_remove_failed" = "تعذّرت إزالة الفيلم. حاول مرة أخرى.";
+
+"access_checking" = "جارٍ التحقق من الإتاحة…";
+
+"access_failed" = "تعذّر التحقق من إتاحة هذا الفيلم لحسابك.";
+
+"comment_failed" = "تعذّر إرسال تعليقك. ما زالت مسودتك محفوظة هنا.";
+
+"detail_rating_your_stars_format" = "تقييمك: %d من ٥";

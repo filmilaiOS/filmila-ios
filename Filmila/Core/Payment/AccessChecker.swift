@@ -25,10 +25,10 @@ final class AccessChecker: AccessCheckerProtocol {
         if film.isFree {
             return true
         }
-        if Self.isFilmmakerOwner(film: film, userEmail: await userEmailProvider.currentUserEmail()) {
+        if Self.isFilmmakerOwner(film: film, userEmail: try await userEmailProvider.currentUserEmail()) {
             return true
         }
-        guard let viewerId = await userIdProvider.currentUserId() else {
+        guard let viewerId = try await userIdProvider.currentUserId() else {
             return false
         }
         return try await completedPayments.hasCompletedPayment(filmId: film.id, viewerId: viewerId)
