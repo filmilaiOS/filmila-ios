@@ -273,3 +273,5 @@
 "notifications_update_failed" = "Could not mark as read. Tap the notification again.";
 
 "post_actions" = "Post actions";
+
+"rating_value" = "%d out of %d stars";

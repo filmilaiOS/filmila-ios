@@ -5,6 +5,7 @@ struct FeaturedHeroSection: View {
     var averageRating: Double?
     var onWatchlistAuthRequired: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.locale) private var locale
     @Environment(\.container) private var container
     @EnvironmentObject private var auth: AuthService
@@ -18,6 +19,7 @@ struct FeaturedHeroSection: View {
     }
 
     private var heroHeight: CGFloat {
+        if typeSize.isAccessibilitySize { return 580 }
         let screenHeight = UIScreen.main.bounds.height
         let proposed = screenHeight * 0.52
         if isCompactHero {
@@ -56,7 +58,7 @@ struct FeaturedHeroSection: View {
 
                     metadataRow
 
-                    if let description = film.displayDescription?.trimmingCharacters(in: .whitespacesAndNewlines),
+                    if !typeSize.isAccessibilitySize, let description = film.displayDescription?.trimmingCharacters(in: .whitespacesAndNewlines),
                        !description.isEmpty {
                         Text(description)
                             .font(.filmilaBody)
@@ -109,7 +111,7 @@ struct FeaturedHeroSection: View {
             Label(locale.identifier.hasPrefix("ar") ? "تفاصيل الفيلم" : "Film details", systemImage: "play.fill")
                 .font(.filmilaBodyMedium)
                 .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
+                .minimumScaleFactor(0.8)
                 .padding(.horizontal, 20)
                 .frame(minHeight: 44)
                 .foregroundStyle(FilmilaColors.background)

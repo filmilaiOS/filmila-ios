@@ -2,9 +2,9 @@ import SwiftUI
 import UIKit
 
 struct LibraryView: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scenePhase
     @State private var removalFailed = false
-    @Environment(\.locale) private var locale
     @StateObject private var vm: LibraryViewModel
     @StateObject private var homeVM: HomeViewModel
     @EnvironmentObject private var auth: AuthService
@@ -79,7 +79,7 @@ struct LibraryView: View {
     private var watchlistHeader: some View {
         HStack(alignment: .top, spacing: Spacing.md) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(locale.identifier.hasPrefix("ar") ? "مكتبتي" : "My library")
+                Text(String(localized: "library_title"))
                     .font(.filmilaDisplayMd)
                     .foregroundStyle(FilmilaColors.textPrimary)
 
@@ -117,7 +117,8 @@ struct LibraryView: View {
     }
 
     private var librarySegmentedControl: some View {
-        HStack(spacing: 6) {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 6))
+        return layout {
             ForEach(LibraryTab.allCases) { tab in
                 tabButton(tab)
             }

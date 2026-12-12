@@ -129,6 +129,7 @@ final class FilmDetailViewModel: ObservableObject {
 
     func submitRating(_ rating: Int) async {
         guard !savingRating, rating >= 1, rating <= 5 else { return }
+        errorMessage = nil
         savingRating = true
         defer { savingRating = false }
         do {
@@ -150,7 +151,8 @@ final class FilmDetailViewModel: ObservableObject {
                 )
             }
         } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            ratingFeedbackMessage = nil
+            errorMessage = String(localized: "auth_error_request_failed")
         }
     }
 

@@ -6,20 +6,33 @@ struct StarRatingView: View {
     var isInteractive: Bool = false
 
     var body: some View {
-        HStack(spacing: 4) {
-            ForEach(1...maxStars, id: \.self) { star in
-                Image(systemName: star <= rating ? "star.fill" : "star")
-                    .font(.filmilaIconRating)
-                    .foregroundStyle(star <= rating ? FilmilaColors.accent : FilmilaColors.textMuted)
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        guard isInteractive else { return }
-                        rating = star
+        if isInteractive {
+            HStack(spacing: 4) {
+                ForEach(1...maxStars, id: \.self) { star in
+                    Button { rating = star } label: {
+                        icon(star)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(String(format: String(localized: "rating_value"), star, maxStars)))
+                    .accessibilityAddTraits(star == rating ? .isSelected : [])
+                }
             }
+        } else {
+            HStack(spacing: 4) {
+                ForEach(1...maxStars, id: \.self) { star in icon(star) }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(String(localized: "detail_rating_accessibility")))
+            .accessibilityValue(Text(String(format: String(localized: "rating_value"), rating, maxStars)))
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text(String(localized: "detail_rating_accessibility")))
+    }
+
+    private func icon(_ star: Int) -> some View {
+        Image(systemName: star <= rating ? "star.fill" : "star")
+            .font(.filmilaIconRating)
+            .foregroundStyle(star <= rating ? FilmilaColors.accent : FilmilaColors.textMuted)
     }
 }
 

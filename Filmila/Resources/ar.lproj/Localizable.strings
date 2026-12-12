@@ -273,3 +273,5 @@
 "notifications_update_failed" = "تعذّر تحديد الإشعار كمقروء. اضغط عليه مرة أخرى.";
 
 "post_actions" = "خيارات المنشور";
+
+"rating_value" = "%d من %d نجوم";

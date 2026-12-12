@@ -2,6 +2,7 @@ import SwiftUI
 
 struct HomeView: View {
     @EnvironmentObject private var auth: AuthService
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @GestureState private var isDraggingHero = false
@@ -108,7 +109,7 @@ struct HomeView: View {
                 .simultaneousGesture(DragGesture(minimumDistance: 10).updating($isDraggingHero) { _, state, _ in
                     state = true
                 })
-                .frame(height: min(UIScreen.main.bounds.height * 0.52, UIScreen.main.bounds.height < 720 ? 340 : 480))
+                .frame(height: typeSize.isAccessibilitySize ? 580 : min(UIScreen.main.bounds.height * 0.52, UIScreen.main.bounds.height < 720 ? 340 : 480))
 
                 if vm.featured.count > 1 {
                     HStack(spacing: 7) {

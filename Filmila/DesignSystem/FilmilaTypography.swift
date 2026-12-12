@@ -1,16 +1,16 @@
 import SwiftUI
 
 extension Font {
-    static let filmilaDisplay = Font.system(size: 32, weight: .bold, design: .default)
-    static let filmilaDisplayMd = Font.system(size: 28, weight: .bold, design: .default)
-    static let filmilaTitle = Font.system(size: 20, weight: .semibold, design: .default)
-    static let filmilaTitleSm = Font.system(size: 17, weight: .semibold, design: .default)
-    static let filmilaBody = Font.system(size: 16, weight: .regular, design: .default)
-    static let filmilaBodyMedium = Font.system(size: 16, weight: .medium, design: .default)
-    static let filmilaCaption = Font.system(size: 13, weight: .regular, design: .default)
-    static let filmilaCaptionMd = Font.system(size: 13, weight: .medium, design: .default)
-    static let filmilaLabel = Font.system(size: 13, weight: .semibold, design: .default)
-    static let filmilaPrice = Font.system(size: 16, weight: .semibold, design: .rounded)
+    static let filmilaDisplay = Font.largeTitle.bold()
+    static let filmilaDisplayMd = Font.title.bold()
+    static let filmilaTitle = Font.title3.weight(.semibold)
+    static let filmilaTitleSm = Font.headline
+    static let filmilaBody = Font.callout
+    static let filmilaBodyMedium = Font.callout.weight(.medium)
+    static let filmilaCaption = Font.footnote
+    static let filmilaCaptionMd = Font.footnote.weight(.medium)
+    static let filmilaLabel = Font.footnote.weight(.semibold)
+    static let filmilaPrice = Font.system(.callout, design: .rounded).weight(.semibold)
 
     static let filmilaIconEmptyState = Font.system(size: 44, weight: .regular)
     static let filmilaIconNotification = Font.system(size: 22, weight: .regular)
@@ -20,7 +20,7 @@ extension Font {
     static let filmilaIconRating = Font.system(size: 18, weight: .medium)
     static let filmilaIconPlaceholder = Font.system(size: 28, weight: .medium)
     static let filmilaAvatarInitial = Font.system(size: 28, weight: .semibold, design: .rounded)
-    static let filmilaCapsBadge = Font.system(size: 11, weight: .semibold)
+    static let filmilaCapsBadge = Font.caption2.weight(.semibold)
 }
 
 /// Brand mark locked to LTR.

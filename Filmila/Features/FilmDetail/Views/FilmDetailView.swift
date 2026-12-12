@@ -3,6 +3,7 @@ import SwiftUI
 struct FilmDetailView: View {
     private let container: AppContainer
 
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var networkMonitor: NetworkMonitor
     @EnvironmentObject private var auth: AuthService
@@ -224,6 +225,13 @@ struct FilmDetailView: View {
     }
 
     private var ratingSheet: some View {
+        ScrollView { ratingControls }
+            .background(FilmilaColors.background.ignoresSafeArea())
+            .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.height(300), .large])
+            .presentationDragIndicator(.visible)
+    }
+
+    private var ratingControls: some View {
         VStack(spacing: Spacing.lg) {
             Text(String(localized: "detail_rate"))
                 .font(.filmilaTitleSm)
@@ -246,13 +254,20 @@ struct FilmDetailView: View {
                     set: { newValue in
                         userStarBinding = newValue
                         if newValue >= 1, newValue <= 5 {
-                            Task { await vm.submitRating(newValue) }
+                            Task {
+                                await vm.submitRating(newValue)
+                                userStarBinding = vm.userRating ?? 0
+                            }
                         }
                     }
                 ),
                 isInteractive: true
             )
             .disabled(vm.isLoading || vm.savingRating)
+            if vm.savingRating { ProgressView() }
+            if let error = vm.errorMessage {
+                Text(error).font(.filmilaCaption).foregroundStyle(FilmilaColors.destructive)
+            }
 
             Button(String(localized: "common_done")) {
                 showRatingSheet = false
@@ -263,8 +278,6 @@ struct FilmDetailView: View {
         .padding(Spacing.lg)
         .frame(maxWidth: .infinity)
         .background(FilmilaColors.background.ignoresSafeArea())
-        .presentationDetents([.height(260)])
-        .presentationDragIndicator(.visible)
     }
 
     private func descriptionSection(film: Film) -> some View {
@@ -395,6 +408,7 @@ struct FilmDetailView: View {
                 } label: {
                     Image(systemName: "arrow.up.circle.fill")
                         .font(.filmilaIconDetail)
+                        .frame(width: 44, height: 44)
                         .foregroundStyle(FilmilaColors.accent)
                 }
                 .accessibilityLabel(Text(String(localized: "community_send_comment")))

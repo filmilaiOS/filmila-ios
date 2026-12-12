@@ -277,39 +277,41 @@ private struct ProfileLoggedOutView: View {
     var onCreateAccount: () -> Void
 
     var body: some View {
-        VStack(spacing: Spacing.lg) {
-            Spacer(minLength: 0)
+        ScrollView {
+            VStack(spacing: Spacing.lg) {
+                Spacer(minLength: 0)
 
-            Image(systemName: "person.crop.circle")
-                .font(.system(size: 64, weight: .light))
-                .foregroundStyle(FilmilaColors.accent)
+                Image(systemName: "person.crop.circle")
+                    .font(.system(size: 64, weight: .light))
+                    .foregroundStyle(FilmilaColors.accent)
 
-            Text(String(localized: "profile_logged_out_title"))
-                .font(.filmilaTitle)
-                .foregroundStyle(FilmilaColors.textPrimary)
-                .multilineTextAlignment(.center)
+                Text(String(localized: "profile_logged_out_title"))
+                    .font(.filmilaTitle)
+                    .foregroundStyle(FilmilaColors.textPrimary)
+                    .multilineTextAlignment(.center)
 
-            Text(String(localized: "profile_logged_out_body"))
-                .font(.filmilaBody)
-                .foregroundStyle(FilmilaColors.textSecondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, Spacing.xl)
+                Text(String(localized: "profile_logged_out_body"))
+                    .font(.filmilaBody)
+                    .foregroundStyle(FilmilaColors.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, Spacing.xl)
 
-            Button(String(localized: "auth_sign_in"), action: onLogIn)
-                .buttonStyle(FilmilaPrimaryButtonStyle())
-                .padding(.horizontal, Spacing.lg)
+                Button(String(localized: "auth_sign_in"), action: onLogIn)
+                    .buttonStyle(FilmilaPrimaryButtonStyle())
+                    .padding(.horizontal, Spacing.lg)
 
+                GuestLanguagePicker()
 
-            GuestLanguagePicker()
+                Button(String(localized: "auth_create_account"), action: onCreateAccount)
+                    .font(.filmilaBodyMedium)
+                    .foregroundStyle(FilmilaColors.textPrimary)
+                    .frame(minHeight: 44)
 
-            Button(String(localized: "auth_create_account"), action: onCreateAccount)
-                .font(.filmilaBodyMedium)
-                .foregroundStyle(FilmilaColors.textPrimary)
-                .frame(minHeight: 44)
-
-            Spacer(minLength: 0)
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.vertical, Spacing.xl)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(FilmilaColors.background.ignoresSafeArea())
     }
 }
