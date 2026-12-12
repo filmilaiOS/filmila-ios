@@ -147,7 +147,7 @@ struct CommunityFeedView: View {
             HStack(spacing: 8) {
                 shortcut(tr("استكشف", "Explore"), icon: "magnifyingglass") { section = .explore }
                 shortcut(tr("الأفلام", "Films"), icon: "film") { section = .cinema }
-                shortcut(tr("النادي", "Film club"), icon: "clapperboard") { section = .films }
+                shortcut(tr("النادي", "Film club"), icon: "person.3.fill") { section = .films }
                 shortcut(tr("النقاشات", "Discussions"), icon: "bubble.left.and.bubble.right") { section = .discussions }
             }
             socialSpace
@@ -180,7 +180,7 @@ struct CommunityFeedView: View {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 11), GridItem(.flexible(), spacing: 11)], spacing: 11) {
                 hubTile(tr("سوشل", "Social"), subtitle: tr("منشورات ومتابعات", "Posts and following"), icon: "bubble.left.and.bubble.right", target: .social)
                 hubTile(tr("الأفلام", "Films"), subtitle: tr("اكتشف وشارك انطباعك", "Discover and discuss"), icon: "film", target: .cinema)
-                hubTile(tr("نادي الأفلام", "Film Club"), subtitle: tr("انطباعات المشاهدين", "Viewer impressions"), icon: "clapperboard", target: .films)
+                hubTile(tr("نادي الأفلام", "Film Club"), subtitle: tr("انطباعات المشاهدين", "Viewer impressions"), icon: "person.3.fill", target: .films)
                 hubTile(tr("النقاشات", "Discussions"), subtitle: tr("ساحات المجتمع", "Community rooms"), icon: "person.2", target: .discussions)
             }
             if !featuredMovies.isEmpty {

@@ -187,7 +187,7 @@ struct MainTabView: View {
                         authSheet = nil
                         linkedFilmAuth = nil
                     }
-                    .foregroundStyle(FilmilaColors.textSecondary)
+                    .foregroundStyle(FilmilaColors.textPrimary)
                 }
             }
         }

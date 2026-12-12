@@ -84,7 +84,17 @@ struct ProfileView: View {
         .background(FilmilaColors.background.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .task(id: auth.session?.user.id) {
+            guard let viewerID = auth.session?.user.id else { return }
+            if auth.profile?.id != viewerID {
+                await auth.refreshProfile()
+            }
+            guard !Task.isCancelled, auth.session?.user.id == viewerID else { return }
+            await loadActivityData()
+        }
+        .refreshable {
+            guard let viewerID = auth.session?.user.id else { return }
             await auth.refreshProfile()
+            guard !Task.isCancelled, auth.session?.user.id == viewerID else { return }
             await loadActivityData()
         }
         .onChange(of: selectedTab) { _ in
