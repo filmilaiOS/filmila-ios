@@ -255,3 +255,11 @@
 "sign_out_failed" = "Could not sign out. Please try again.";
 
 "session_retry" = "Could not restore your session. Tap to retry.";
+
+"film_position" = "Film %d of %d";
+
+"catalog_retry" = "Some films could not be loaded.";
+
+"catalog_empty" = "No films are available yet.";
+
+"genres_empty" = "No genres available.";

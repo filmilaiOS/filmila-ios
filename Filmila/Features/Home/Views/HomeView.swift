@@ -5,6 +5,7 @@ struct HomeView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @GestureState private var isDraggingHero = false
+    @State private var selectedGenre: String?
     @State private var featuredIndex = 0
     @StateObject private var vm: HomeViewModel
     @Binding private var selectedBrowseTab: HomeBrowseTab
@@ -32,7 +33,7 @@ struct HomeView: View {
                             .foregroundStyle(FilmilaColors.destructive)
                             .multilineTextAlignment(.center)
                         Button(String(localized: "home_retry")) {
-                            Task { await vm.loadAll() }
+                            Task { await vm.loadAll(viewer: auth.session?.user.id) }
                         }
                         .font(.filmilaBodyMedium)
                         .foregroundStyle(FilmilaColors.accent)
@@ -46,8 +47,8 @@ struct HomeView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(FilmilaColors.background.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
-        .task {
-            await vm.loadAll()
+        .task(id: auth.session?.user.id) {
+            await vm.loadAll(viewer: auth.session?.user.id)
         }
         .task(id: "\(scenePhase == .active)-\(selectedBrowseTab == .films)-\(vm.featured.count)-\(featuredIndex)-\(isDraggingHero)-\(reduceMotion)") {
             guard scenePhase == .active, selectedBrowseTab == .films,
@@ -110,7 +111,8 @@ struct HomeView: View {
                         }
                     }
                     .frame(maxWidth: .infinity)
-                    .accessibilityLabel("Film \(featuredIndex + 1) of \(vm.featured.count)")
+                    .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(String(format: String(localized: "film_position"), featuredIndex + 1, vm.featured.count)))
                 }
             }
         }
@@ -122,14 +124,20 @@ struct HomeView: View {
             )
         }
 
+        if !vm.isLoading && vm.error == nil && vm.featured.isEmpty && vm.recentlyAdded.isEmpty && vm.trending.isEmpty {
+            Text(String(localized: "catalog_empty")).padding(Spacing.lg)
+            Button(String(localized: "home_retry")) { Task { await vm.loadAll(viewer: auth.session?.user.id) } }
+                .frame(minHeight: 44).padding(.horizontal, Spacing.lg)
+        }
+
         RecentReleasesRow(
-            films: vm.recentlyAdded,
+            films: vm.releases,
             averageRatingByFilmId: vm.averageRatingByFilmId
         )
 
         FilmRowSection(
             title: String(localized: "home_trending"),
-            films: vm.trending,
+            films: vm.popular,
             averageRatingByFilmId: vm.averageRatingByFilmId
         )
     }
@@ -144,7 +152,7 @@ struct HomeView: View {
             ).sorted()
 
             if genres.isEmpty, !vm.isLoading {
-                Text(String(localized: "shell_coming_soon_body"))
+                Text(String(localized: "genres_empty"))
                     .font(.filmilaBody)
                     .foregroundStyle(FilmilaColors.textSecondary)
                     .padding(.horizontal, Spacing.lg)
@@ -152,13 +160,20 @@ struct HomeView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: Spacing.sm) {
                         ForEach(genres, id: \.self) { genre in
-                            Text(Film.localizedGenreName(genre))
-                                .font(.filmilaCaptionMd)
-                                .foregroundStyle(FilmilaColors.textSecondary)
-                                .padding(.horizontal, Spacing.md)
-                                .padding(.vertical, Spacing.sm)
-                                .background(FilmilaColors.surfaceElevated)
-                                .clipShape(Capsule())
+                            let selected = selectedGenre == genre
+                            Button {
+                                selectedGenre = selected ? nil : genre
+                            } label: {
+                                Text(Film.localizedGenreName(genre))
+                                    .font(.filmilaBodyMedium)
+                                    .foregroundStyle(selected ? FilmilaColors.background : FilmilaColors.textPrimary)
+                                    .padding(.horizontal, Spacing.md)
+                                    .frame(minHeight: 44)
+                                    .background(selected ? FilmilaColors.textPrimary : FilmilaColors.surfaceElevated)
+                                    .clipShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(selected ? .isSelected : [])
                         }
                     }
                     .padding(.horizontal, Spacing.lg)
@@ -166,7 +181,10 @@ struct HomeView: View {
             }
 
             RecentReleasesRow(
-                films: vm.recentlyAdded,
+                films: vm.recentlyAdded.filter { film in
+                    guard let selectedGenre, genres.contains(selectedGenre) else { return true }
+                    return film.genre?.trimmingCharacters(in: .whitespacesAndNewlines) == selectedGenre
+                },
                 averageRatingByFilmId: vm.averageRatingByFilmId
             )
         }

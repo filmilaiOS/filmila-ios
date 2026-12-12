@@ -121,6 +121,7 @@ final class LiveFilmsRepository: FilmsRepositoryProtocol {
         try await client.from("films")
             .select(filmSelectColumns)
             .eq("status", value: "approved")
+            .order("view_count", ascending: false, nullsFirst: false)
             .order("updated_at", ascending: false)
             .limit(20)
             .execute()

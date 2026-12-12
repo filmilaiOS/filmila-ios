@@ -39,6 +39,7 @@ struct ProfileView: View {
     @State private var historyItems: [ContinueWatchingItem] = []
     @State private var watchlistFilms: [Film] = []
     @State private var isLoadingActivity = false
+    @State private var activityFailed = false
     @State private var signOutFailed = false
     @State private var showDeleteAccountConfirm = false
     @State private var isDeletingAccount = false
@@ -236,22 +237,32 @@ struct ProfileView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, Spacing.xl)
         } else {
-            switch selectedTab {
-            case .history:
-                historyList
-            case .watchlist:
-                watchlistList
-            case .ratings:
-                profileEmptyState(
-                    icon: "star",
-                    message: String(localized: "profile_ratings_empty")
-                )
-            case .comments:
-                profileEmptyState(
-                    icon: "bubble.left",
-                    message: String(localized: "profile_comments_empty")
-                )
+            if activityFailed {
+                Button(String(localized: "home_retry")) { Task { await loadActivityData() } }
+                    .frame(minHeight: 44)
+            } else {
+                activityResults
             }
+        }
+    }
+
+    @ViewBuilder
+    private var activityResults: some View {
+        switch selectedTab {
+        case .history:
+            historyList
+        case .watchlist:
+            watchlistList
+        case .ratings:
+            profileEmptyState(
+                icon: "star",
+                message: String(localized: "profile_ratings_empty")
+            )
+        case .comments:
+            profileEmptyState(
+                icon: "bubble.left",
+                message: String(localized: "profile_comments_empty")
+            )
         }
     }
 
@@ -560,16 +571,19 @@ struct ProfileView: View {
         isLoadingActivity = true
         defer { isLoadingActivity = false }
 
-        watchlistFilms = (try? await container.filmsRepo.fetchWatchlist()) ?? []
-
-        let progressRows = (try? await container.progressRepo.fetchContinueWatching()) ?? []
-        var resolved: [ContinueWatchingItem] = []
-        for progress in progressRows where !progress.isCompleted {
-            if let film = try? await container.filmsRepo.fetchFilm(id: progress.filmId) {
-                resolved.append(ContinueWatchingItem(film: film, progress: progress))
+        do {
+            if selectedTab == .watchlist {
+                watchlistFilms = try await container.filmsRepo.fetchWatchlist()
+            } else {
+                let rows = try await container.progressRepo.fetchContinueWatching().filter { !$0.isCompleted }
+                let films = rows.isEmpty ? [] : try await container.filmsRepo.fetchFilms(byIds: rows.map(\.filmId))
+                let index = Dictionary(films.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                historyItems = rows.compactMap { row in
+                    index[row.filmId].map { ContinueWatchingItem(film: $0, progress: row) }
+                }
             }
-        }
-        historyItems = resolved
+            activityFailed = false
+        } catch { activityFailed = true }
     }
 
     private func performDeleteAccount() async {
