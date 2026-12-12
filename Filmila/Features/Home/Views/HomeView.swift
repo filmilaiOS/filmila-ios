@@ -73,6 +73,14 @@ struct HomeView: View {
         case .collections:
             ComingSoonView(title: String(localized: "shell_browse_collections"))
         case .genres:
+            Button {
+                selectedGenre = nil
+                selectedBrowseTab = .films
+            } label: {
+                Label(String(localized: "tab_home"), systemImage: "chevron.backward")
+                    .frame(minHeight: 44)
+            }
+            .padding(.horizontal, Spacing.lg)
             genresBrowseContent
         case .moods:
             ComingSoonView(title: String(localized: "shell_browse_moods"))

@@ -263,3 +263,5 @@
 "catalog_empty" = "No films are available yet.";
 
 "genres_empty" = "No genres available.";
+
+"library_title" = "My Library";

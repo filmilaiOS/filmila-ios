@@ -26,7 +26,8 @@ struct AppHeaderView: View {
                 .environment(\.layoutDirection, .leftToRight)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(Text(String(localized: "app_name")))
+            .frame(minHeight: 44)
+            .accessibilityLabel(Text(String(localized: "shell_menu_open")))
 
             Spacer(minLength: 0)
 
@@ -58,7 +59,7 @@ struct AppHeaderView: View {
             Image(systemName: systemName)
                 .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(FilmilaColors.textPrimary)
-                .frame(width: 40, height: 40)
+                .frame(width: 44, height: 44)
                 .background(FilmilaColors.surfaceElevated)
                 .clipShape(Circle())
                 .overlay(
@@ -74,7 +75,7 @@ struct AppHeaderView: View {
         let trimmedAvatar = auth.profile?.avatarUrl?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !trimmedAvatar.isEmpty {
             CachedAsyncImage(url: trimmedAvatar)
-                .frame(width: 40, height: 40)
+                .frame(width: 44, height: 44)
                 .clipShape(Circle())
                 .overlay(
                     Circle()
@@ -83,7 +84,7 @@ struct AppHeaderView: View {
         } else {
             Circle()
                 .fill(FilmilaColors.surfaceElevated)
-                .frame(width: 40, height: 40)
+                .frame(width: 44, height: 44)
                 .overlay {
                     Text(profileInitials)
                         .font(.system(size: 14, weight: .semibold, design: .rounded))

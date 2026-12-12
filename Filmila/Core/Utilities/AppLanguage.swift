@@ -6,10 +6,19 @@ enum LanguageBundleOverride {
     static let storageKey = "app_preferred_language"
 
     private static let lock = NSLock()
-    private static var _code: String = {
-        let stored = UserDefaults.standard.string(forKey: storageKey) ?? "en"
-        return stored == "ar" ? "ar" : "en"
-    }()
+    static func initialCode(stored: String?, preferred: [String]) -> String {
+        if let stored, ["ar", "en"].contains(stored) { return stored }
+        for identifier in preferred {
+            if let code = Locale(identifier: identifier).language.languageCode?.identifier,
+               code == "ar" || code == "en" { return code }
+        }
+        return "en"
+    }
+
+    private static var _code = initialCode(
+        stored: UserDefaults.standard.string(forKey: storageKey),
+        preferred: Locale.preferredLanguages
+    )
 
     static var activeCode: String {
         get {
@@ -58,18 +67,13 @@ final class AppLanguageController: ObservableObject {
 
     private init() {
         LanguageBundleOverride.install()
-        let stored = UserDefaults.standard.string(forKey: LanguageBundleOverride.storageKey) ?? "en"
-        let normalized = stored == "ar" ? "ar" : "en"
-        LanguageBundleOverride.activeCode = normalized
-        UserDefaults.standard.set([normalized], forKey: "AppleLanguages")
-        code = normalized
+        code = LanguageBundleOverride.activeCode
     }
 
     func select(_ raw: String) {
         let normalized = raw == "ar" ? "ar" : "en"
         guard normalized != code else { return }
         UserDefaults.standard.set(normalized, forKey: LanguageBundleOverride.storageKey)
-        UserDefaults.standard.set([normalized], forKey: "AppleLanguages")
         LanguageBundleOverride.activeCode = normalized
         code = normalized
     }
@@ -92,5 +96,21 @@ enum AppLanguage {
 
     static var layoutDirection: LayoutDirection {
         prefersArabic ? .rightToLeft : .leftToRight
+    }
+}
+
+struct GuestLanguagePicker: View {
+    @ObservedObject private var language = AppLanguageController.shared
+
+    var body: some View {
+        Picker(String(localized: "profile_language"), selection: Binding(
+            get: { language.code }, set: { language.select($0) }
+        )) {
+            Text("العربية").tag("ar")
+            Text("English").tag("en")
+        }
+        .pickerStyle(.menu)
+        .frame(minHeight: 44)
+        .tint(FilmilaColors.textPrimary)
     }
 }

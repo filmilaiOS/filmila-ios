@@ -27,6 +27,8 @@ struct MyListLoggedOutView: View {
                             .font(.filmilaBodyMedium)
                     }
                     .buttonStyle(FilmilaWhiteOutlineButtonStyle())
+                    Button(String(localized: "auth_create_account"), action: onCreateAccount)
+                        .frame(minHeight: 44)
                 }
             }
             .padding(.horizontal, Spacing.lg)

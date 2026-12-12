@@ -18,6 +18,12 @@ final class AuthServiceTests: XCTestCase {
         XCTAssertFalse(isTransientNetworkFailure(AuthServiceError.profileNotFound))
     }
 
+    func testLanguageRespectsPreferenceBeforeDeviceRegion() {
+        XCTAssertEqual(LanguageBundleOverride.initialCode(stored: nil, preferred: ["ar-SA"]), "ar")
+        XCTAssertEqual(LanguageBundleOverride.initialCode(stored: "en", preferred: ["ar-SA"]), "en")
+        XCTAssertEqual(LanguageBundleOverride.initialCode(stored: nil, preferred: ["fr", "en-US"]), "en")
+    }
+
     func testInvalidRoleThrowsViewerRoleRequired() {
         XCTAssertThrowsError(try AuthViewerRoleValidator.requireAllowedProfileRole("ADMIN")) { error in
             XCTAssertEqual(error as? AuthServiceError, .viewerRoleRequired)
