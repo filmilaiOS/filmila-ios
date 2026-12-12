@@ -41,11 +41,13 @@ final class FilmDetailViewModel: ObservableObject {
 
     private var generation = 0
     private var verification = 0
+    @Published private(set) var viewerID: UUID?
     @Published private(set) var sendingComment = false
     @Published private(set) var savingRating = false
     @Published private(set) var savingWatchlist = false
 
-    func load(signedIn: Bool) async {
+    func load(viewer: UUID?) async {
+        viewerID = viewer
         generation += 1
         let request = generation
         verification += 1
@@ -72,7 +74,7 @@ final class FilmDetailViewModel: ObservableObject {
 
         async let commentsResult = try? filmsRepo.fetchCommentsWithAuthors(filmId: filmId)
         async let aggregate = try? filmsRepo.fetchFilmRatingsAggregate(filmId: filmId)
-        if signedIn {
+        if viewer != nil {
             async let rating = try? filmsRepo.fetchUserFilmRating(filmId: filmId)
             async let saved = try? filmsRepo.isFilmInWatchlist(filmId: filmId)
             async let liked = try? filmsRepo.isFilmInFavorites(filmId: filmId)
@@ -100,17 +102,23 @@ final class FilmDetailViewModel: ObservableObject {
         verification += 1
         let request = verification
         accessState = .checking
+        guard film.isFree || viewerID != nil else {
+            accessState = .locked
+            return
+        }
         let result = await AccessState.verify(film, with: accessChecker)
         if request == verification { accessState = result }
     }
 
     func toggleWatchlist() async {
         guard !savingWatchlist else { return }
+        let request = generation
         savingWatchlist = true
         defer { savingWatchlist = false }
         guard let film else { return }
         do {
             try await filmsRepo.toggleWatchlist(filmId: film.id, add: !isInWatchlist)
+            guard request == generation else { return }
             isInWatchlist.toggle()
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
@@ -130,12 +138,15 @@ final class FilmDetailViewModel: ObservableObject {
     func submitRating(_ rating: Int) async {
         guard !savingRating, rating >= 1, rating <= 5 else { return }
         errorMessage = nil
+        let request = generation
         savingRating = true
         defer { savingRating = false }
         do {
             try await filmsRepo.upsertUserFilmRating(filmId: filmId, rating: rating)
+            guard request == generation else { return }
             userRating = rating
             if let agg = try? await filmsRepo.fetchFilmRatingsAggregate(filmId: filmId) {
+                guard request == generation else { return }
                 averageRating = agg.average
                 ratingCount = agg.count
             }
@@ -163,12 +174,15 @@ final class FilmDetailViewModel: ObservableObject {
     func submitComment(_ text: String) async -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !sendingComment, !trimmed.isEmpty else { return false }
+        let request = generation
         sendingComment = true
         errorMessage = nil
         defer { sendingComment = false }
         do {
             try await filmsRepo.insertComment(filmId: filmId, text: trimmed)
-            comments = (try? await filmsRepo.fetchCommentsWithAuthors(filmId: filmId)) ?? comments
+            let refreshed = try? await filmsRepo.fetchCommentsWithAuthors(filmId: filmId)
+            guard request == generation else { return false }
+            if let refreshed { comments = refreshed }
             return true
         } catch {
             errorMessage = String(localized: "comment_failed")

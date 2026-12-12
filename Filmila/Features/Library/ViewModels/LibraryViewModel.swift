@@ -63,6 +63,8 @@ final class LibraryViewModel: ObservableObject {
                 }
                 var seen = Set<Int>()
                 let ids = payments.map(\.filmId).filter { seen.insert($0).inserted }
+                guard request == generation, !Task.isCancelled else { return }
+                purchaseHistory = payments
                 let rows = ids.isEmpty ? [] : try await filmsRepo.fetchFilms(byIds: ids)
                 let indexed = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
                 films = ids.compactMap { indexed[$0] }
@@ -73,7 +75,6 @@ final class LibraryViewModel: ObservableObject {
             guard request == generation, !Task.isCancelled else { return }
             switch tab {
             case .purchases:
-                purchaseHistory = payments
                 purchasedFilms = films
             case .watchlist: watchlist = films
             case .favorites: favorites = films

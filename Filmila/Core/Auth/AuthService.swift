@@ -34,6 +34,10 @@ enum AuthServiceError: LocalizedError, Equatable {
 }
 
 enum AuthViewerRoleValidator {
+    static func matchesAccount(candidate: UUID, profile: UUID, current: UUID?) -> Bool {
+        candidate == profile && profile == current
+    }
+
     /// Throws `AuthServiceError.viewerRoleRequired` when the profile role is not allowed for this app.
     static func requireAllowedProfileRole(_ rawRole: String) throws {
         let normalized = rawRole.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
@@ -117,10 +121,10 @@ final class AuthService: AuthServiceProtocol, ObservableObject {
 #if DEBUG
         await MainActor.run { self.previewUserEmailOverride = nil }
 #endif
-        await invalidateRestore()
+        let request = await startAuthentication()
         let newSession = try await supabaseManager.client.auth.signIn(email: email, password: password)
         do {
-            try await publishValidated(newSession)
+            try await publishValidated(newSession, request: request)
 #if DEBUG
             let publishedSession = await MainActor.run { self.session }
             let role = await MainActor.run { self.profile?.role ?? "(no profile yet)" }
@@ -128,6 +132,7 @@ final class AuthService: AuthServiceProtocol, ObservableObject {
 #endif
         } catch {
             await MainActor.run {
+                guard request == self.restoreGeneration else { return }
                 self.clearPublishedAuthState(reason: "login loadProfile failed")
             }
             throw error
@@ -138,7 +143,7 @@ final class AuthService: AuthServiceProtocol, ObservableObject {
 #if DEBUG
         await MainActor.run { self.previewUserEmailOverride = nil }
 #endif
-        await invalidateRestore()
+        let request = await startAuthentication()
         let response = try await supabaseManager.client.auth.signUp(
             email: email,
             password: password,
@@ -146,15 +151,17 @@ final class AuthService: AuthServiceProtocol, ObservableObject {
         )
         if let newSession = response.session {
             do {
-                try await publishValidated(newSession)
+                try await publishValidated(newSession, request: request)
             } catch {
                 await MainActor.run {
+                    guard request == self.restoreGeneration else { return }
                     self.clearPublishedAuthState(reason: "register loadProfile failed")
                 }
                 throw error
             }
         } else {
             await MainActor.run {
+                guard request == self.restoreGeneration else { return }
                 self.clearPublishedAuthState(reason: "register pending email verification (no session)")
             }
         }
@@ -167,11 +174,19 @@ final class AuthService: AuthServiceProtocol, ObservableObject {
     }
 
     @MainActor
-    private func publishValidated(_ candidate: Session, request: Int? = nil) async throws {
+    private func startAuthentication() -> Int {
+        invalidateRestore()
+        return restoreGeneration
+    }
+
+    @MainActor
+    private func publishValidated(_ candidate: Session, request: Int) async throws {
+        guard request == restoreGeneration else { throw CancellationError() }
         let loaded = try await loadProfile(userId: candidate.user.id)
-        guard request == nil || request == restoreGeneration,
+        guard request == restoreGeneration,
               let current = supabaseManager.client.auth.currentSession,
-              current.user.id == loaded.id else { throw CancellationError() }
+              AuthViewerRoleValidator.matchesAccount(candidate: candidate.user.id, profile: loaded.id,
+                                                      current: current.user.id) else { throw CancellationError() }
         profile = loaded
         session = current
     }

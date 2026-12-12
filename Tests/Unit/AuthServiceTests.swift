@@ -24,6 +24,14 @@ final class AuthServiceTests: XCTestCase {
         XCTAssertEqual(LanguageBundleOverride.initialCode(stored: nil, preferred: ["fr", "en-US"]), "en")
     }
 
+    func testLateProfileCannotPublishAfterSignOutOrViewerChange() {
+        let a = UUID(), b = UUID()
+        XCTAssertTrue(AuthViewerRoleValidator.matchesAccount(candidate: a, profile: a, current: a))
+        XCTAssertFalse(AuthViewerRoleValidator.matchesAccount(candidate: a, profile: a, current: nil))
+        XCTAssertFalse(AuthViewerRoleValidator.matchesAccount(candidate: a, profile: a, current: b))
+        XCTAssertFalse(AuthViewerRoleValidator.matchesAccount(candidate: a, profile: b, current: b))
+    }
+
     func testInvalidRoleThrowsViewerRoleRequired() {
         XCTAssertThrowsError(try AuthViewerRoleValidator.requireAllowedProfileRole("ADMIN")) { error in
             XCTAssertEqual(error as? AuthServiceError, .viewerRoleRequired)

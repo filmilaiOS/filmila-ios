@@ -95,7 +95,7 @@ struct FilmDetailView: View {
                         .font(.filmilaTitleSm)
                         .foregroundStyle(FilmilaColors.textPrimary)
                     Button(String(localized: "home_retry")) {
-                        Task { await vm.load(signedIn: auth.session != nil) }
+                        Task { await vm.load(viewer: auth.session?.user.id) }
                     }
                     Text(vm.errorMessage ?? String(localized: "detail_unavailable_body"))
                         .font(.filmilaBody)
@@ -109,15 +109,18 @@ struct FilmDetailView: View {
         .background(FilmilaColors.background.ignoresSafeArea())
         .navigationTitle(vm.film?.displayTitle ?? String(localized: "detail_title"))
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: auth.session?.user.id) { viewer in
+            if viewer == nil { commentDraft = "" }
+        }
         .task(id: auth.session?.user.id) {
-            await vm.load(signedIn: auth.session != nil)
+            await vm.load(viewer: auth.session?.user.id)
         }
     }
 
     @ViewBuilder
     private func actionButtons(film: Film) -> some View {
         VStack(alignment: .leading, spacing: Spacing.md) {
-            let canWatch = vm.accessState == .free || vm.accessState == .purchased
+            let canWatch = vm.accessState == .free || (vm.accessState == .purchased && vm.viewerID == auth.session?.user.id)
             if canWatch {
                 Button {
                     playbackFilm = film
@@ -130,7 +133,7 @@ struct FilmDetailView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(vm.accessState == .checking)
-            } else if vm.accessState == .checking {
+            } else if vm.accessState == .checking || vm.viewerID != auth.session?.user.id {
                 ProgressView(String(localized: "access_checking")).frame(minHeight: 48)
             } else if vm.accessState == .verificationFailed {
                 Text(String(localized: "access_failed"))

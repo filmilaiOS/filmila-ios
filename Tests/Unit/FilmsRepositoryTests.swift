@@ -38,6 +38,7 @@ final class FilmsRepositoryTests: XCTestCase {
 private final class LibraryFixture: LibraryReading {
     var payments: [FilmPayment] = []
     var offline = false
+    var catalogUnavailable = false
 
     func fetchFavorites() async throws -> [Film] { throw URLError(.timedOut) }
     func fetchWatchlist() async throws -> [Film] { [] }
@@ -46,7 +47,8 @@ private final class LibraryFixture: LibraryReading {
         return payments
     }
     func fetchFilms(byIds ids: [Int]) async throws -> [Film] {
-        ids.reversed().map { Film(id: $0, title: "Film", price: 5, status: .approved, viewCount: 0, createdAt: Date()) }
+        if catalogUnavailable { throw URLError(.timedOut) }
+        return ids.reversed().map { Film(id: $0, title: "Film", price: 5, status: .approved, viewCount: 0, createdAt: Date()) }
     }
 }
 
@@ -66,6 +68,11 @@ extension FilmsRepositoryTests {
         await model.load(for: viewer)
         XCTAssertEqual(model.failed, [.favorites])
         XCTAssertEqual(model.purchasedFilms.map(\.id), [2, 1])
+        source.catalogUnavailable = true
+        await model.load(for: viewer)
+        XCTAssertEqual(model.purchaseHistory.count, 3)
+        XCTAssertEqual(model.purchasedFilms.map(\.id), [2, 1])
+        XCTAssertTrue(model.failed.contains(.purchases))
         source.offline = true
         await model.load(for: viewer)
         XCTAssertTrue(model.failed.contains(.purchases))
