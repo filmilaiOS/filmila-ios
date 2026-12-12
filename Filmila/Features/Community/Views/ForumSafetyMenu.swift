@@ -30,6 +30,7 @@ struct ForumSafetyMenu: View {
                 .frame(width: 44, height: 44)
                 .foregroundStyle(FilmilaColors.textSecondary)
         }
+        .accessibilityLabel(Text(String(localized: "post_actions")))
         .confirmationDialog(String(localized: "safety_report_reason"), isPresented: $showReasons) {
             Button(String(localized: "safety_reason_harassment")) { submit("harassment") }
             Button(String(localized: "safety_reason_hate")) { submit("hate") }

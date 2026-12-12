@@ -94,6 +94,7 @@ struct MainTabView: View {
 
             NavigationStack {
                 CommunityFeedView(container: container, embeddedInTab: true)
+                    .id(auth.session?.user.id)
                     .toolbar(.hidden, for: .navigationBar)
             }
             .tabItem {

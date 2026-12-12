@@ -38,6 +38,18 @@ final class ForumSafetyService {
         return Set(rows.map(\.blocked_id))
     }
 
+    /// Read both existing block lists for content visibility. Unblocking stays source-specific.
+    func hiddenAuthors() async throws -> Set<UUID> {
+        guard let viewer = client.auth.currentSession?.user.id else { return [] }
+        struct Row: Decodable { let blocked_id: UUID }
+        async let forum = blockedIds()
+        let rows: [Row] = try await client.from("social_user_blocks")
+            .select("blocked_id")
+            .eq("blocker_id", value: viewer.uuidString)
+            .execute().value
+        return try await forum.union(rows.map(\.blocked_id))
+    }
+
     func blockedUsers() async throws -> [ForumBlockedUser] {
         let ids = try await blockedIds()
         guard !ids.isEmpty else { return [] }

@@ -271,3 +271,5 @@
 "notifications_failed" = "تعذّر تحميل الإشعارات.";
 
 "notifications_update_failed" = "تعذّر تحديد الإشعار كمقروء. اضغط عليه مرة أخرى.";
+
+"post_actions" = "خيارات المنشور";

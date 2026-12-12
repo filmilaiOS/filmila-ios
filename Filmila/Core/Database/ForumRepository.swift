@@ -39,7 +39,7 @@ final class LiveForumRepository: ForumRepositoryProtocol {
         }
 
         let posts: [ForumPost] = try await q.order("created_at", ascending: false).execute().value
-        let blocked = (try? await ForumSafetyService.shared.blockedIds()) ?? []
+        let blocked = try await ForumSafetyService.shared.hiddenAuthors()
         return posts.filter { $0.authorId.map { !blocked.contains($0) } ?? true }
     }
 
@@ -57,7 +57,7 @@ final class LiveForumRepository: ForumRepositoryProtocol {
         guard let post = rows.first else {
             throw ForumRepositoryError.postNotFound
         }
-        let blocked = (try? await ForumSafetyService.shared.blockedIds()) ?? []
+        let blocked = try await ForumSafetyService.shared.hiddenAuthors()
         guard post.authorId.map({ !blocked.contains($0) }) ?? true else { throw ForumRepositoryError.postNotFound }
         return post
     }
@@ -119,7 +119,7 @@ final class LiveForumRepository: ForumRepositoryProtocol {
             .order("created_at", ascending: true)
             .execute()
             .value
-        let blocked = (try? await ForumSafetyService.shared.blockedIds()) ?? []
+        let blocked = try await ForumSafetyService.shared.hiddenAuthors()
         return comments.filter { $0.authorId.map { !blocked.contains($0) } ?? true }
     }
 }

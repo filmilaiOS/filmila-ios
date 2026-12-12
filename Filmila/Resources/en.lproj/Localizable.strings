@@ -271,3 +271,5 @@
 "notifications_failed" = "Could not load notifications.";
 
 "notifications_update_failed" = "Could not mark as read. Tap the notification again.";
+
+"post_actions" = "Post actions";

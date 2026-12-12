@@ -10,7 +10,7 @@ struct CommunityFeedView: View {
     @State private var section: Section?
     @State private var categoryID: Int?
     private enum Section { case social, explore, cinema, films, discussions }
-    private let lavender = Color(red: 0.72, green: 0.19, blue: 0.18)
+    private let lavender = FilmilaColors.accentBright
     @State private var newestFirst = true
     @State private var exploreQuery = ""
     @State private var visibleLimit = 15
@@ -91,7 +91,11 @@ struct CommunityFeedView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(embeddedInTab ? .visible : .hidden, for: .tabBar)
         .tint(lavender)
-        .task { await loadSocial(); await vm.load(); await loadFeatured() }
+        .task(id: auth.session?.user.id) {
+            await loadSocial()
+            await vm.load()
+            await loadFeatured()
+        }
         .refreshable { await loadSocial(); await vm.load(); await loadFeatured(); if followingOnly { await loadFollowing() } }
         .sheet(isPresented: $composing) { composer }
         .sheet(item: $selectedSocialProfile, onDismiss: {
@@ -296,11 +300,16 @@ struct CommunityFeedView: View {
             Text(query.isEmpty ? tr("أحدث المنشورات", "Recent posts") : tr("نتائج المنشورات", "Matching posts")).font(.headline)
             let posts = socialPosts.filter { query.isEmpty || $0.content.localizedCaseInsensitiveContains(query) }
             if posts.isEmpty { Text(tr("لا توجد منشورات مطابقة", "No matching posts")).foregroundStyle(FilmilaColors.textSecondary) }
+            if let socialActionError { Text(socialActionError).font(.caption) }
             ForEach(Array(posts.prefix(15))) { post in
                 VStack(alignment: .leading, spacing: 10) {
-                    Button { selectedSocialProfile = SocialProfileRoute(id: post.user_id) } label: {
-                        Text(socialMembers.first { $0.user_id == post.user_id }?.display_name ?? tr("عضو فلميلا", "Filmila member")).font(.subheadline.bold())
-                    }.buttonStyle(.plain)
+                    HStack {
+                        Button { selectedSocialProfile = SocialProfileRoute(id: post.user_id) } label: {
+                            Text(socialMembers.first { $0.user_id == post.user_id }?.display_name ?? tr("عضو فلميلا", "Filmila member")).font(.subheadline.bold())
+                        }.buttonStyle(.plain)
+                        Spacer()
+                        postMenu(post)
+                    }
                     Text(post.content).font(.body)
                     ForEach(Array((post.image_keys ?? []).enumerated()), id: \.offset) { entry in
                         CachedAsyncImage(url: imageURL(entry.element), contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 10))
@@ -377,8 +386,7 @@ struct CommunityFeedView: View {
         guard let id = auth.session?.user.id else { return }
         do {
             let rows: [FollowRow] = try await client.from("social_follows").select("following_id").eq("follower_id", value: id.uuidString).execute().value
-            let blocks: [NativeSocialBlock] = try await client.from("social_user_blocks").select("blocked_id").eq("blocker_id", value: id.uuidString).execute().value
-            let blocked = Set(blocks.map { $0.blocked_id })
+            let blocked = try await ForumSafetyService.shared.hiddenAuthors()
             followingIDs = Set(rows.map { $0.following_id }).subtracting(blocked)
             if !followingIDs.isEmpty {
                 followedMembers = try await client.from("social_profiles").select("user_id,username,display_name,avatar_url").in("user_id", values: followingIDs.map { $0.uuidString }).order("display_name", ascending: true).execute().value
@@ -420,12 +428,10 @@ struct CommunityFeedView: View {
         do {
             let rows: [SocialPost] = try await client.from("social_posts")
                 .select("id,user_id,content,created_at,image_keys,movie_id,film_id").order("created_at", ascending: false).limit(50).execute().value
-            let blocked = (try? await ForumSafetyService.shared.blockedIds()) ?? []
-            if let uid = auth.session?.user.id {
-                let blocks: [NativeSocialBlock] = try await client.from("social_user_blocks").select("blocked_id").eq("blocker_id", value: uid.uuidString).execute().value
-                socialBlocked = Set(blocks.map { $0.blocked_id })
-            } else { socialBlocked = [] }
-            let visible = rows.filter { !blocked.contains($0.user_id) && !socialBlocked.contains($0.user_id) }
+            let hidden = try await ForumSafetyService.shared.hiddenAuthors()
+            guard !Task.isCancelled else { return }
+            socialBlocked = hidden
+            let visible = rows.filter { !hidden.contains($0.user_id) }
             let ids = Array(Set(visible.map { $0.user_id.uuidString }))
             let members: [SocialMember] = ids.isEmpty ? [] : try await client.from("social_profiles")
                 .select("user_id,username,display_name,avatar_url").in("user_id", values: ids).execute().value
@@ -435,8 +441,9 @@ struct CommunityFeedView: View {
                     .select("id,title,title_en,poster_key,release_year,synopsis,director,genre,discussion_prompt,is_featured")
                     .eq("is_published", value: true).in("id", values: movieIDs).execute().value) ?? []
             } else { linkedMovies = [] }
-            socialMembers = members
-            socialPosts = visible
+            guard !Task.isCancelled else { return }
+            socialMembers = members.filter { !socialBlocked.contains($0.user_id) }
+            socialPosts = visible.filter { !socialBlocked.contains($0.user_id) }
             socialError = nil
         } catch { socialError = tr("تعذر تحميل منشورات سوشل", "Could not load Social posts") }
     }
@@ -453,7 +460,7 @@ struct CommunityFeedView: View {
                 Text(followError ? tr("تعذر تحميل المتابعات", "Could not load following") : auth.session == nil ? tr("سجل دخولك لعرض المتابعات", "Sign in to see following") : tr("لا توجد منشورات للحسابات التي تتابعها", "No posts from accounts you follow"))
                     .font(.subheadline).foregroundStyle(FilmilaColors.textSecondary).padding()
             }
-            if let socialActionError { Text(socialActionError).font(.caption).foregroundStyle(FilmilaColors.destructive) }
+            if let socialActionError { Text(socialActionError).font(.caption).foregroundStyle(FilmilaColors.textSecondary) }
             ForEach(Array(visibleSocialPosts.prefix(visibleLimit))) { post in
                 let member = socialMembers.first { $0.user_id == post.user_id }
                 VStack(alignment: .leading, spacing: 12) {
@@ -475,20 +482,7 @@ struct CommunityFeedView: View {
                             }.font(.caption).foregroundStyle(FilmilaColors.textSecondary)
                         }
                         Spacer()
-                        Menu {
-                            if let uid = auth.session?.user.id, uid != post.user_id {
-                                Menu(tr("إبلاغ", "Report")) {
-                                    ForEach(["spam", "abuse", "harassment", "copyright", "other"], id: \.self) { reason in
-                                        Button(reportTitle(reason)) { Task { await reportSocial(post.id, reason: reason) } }
-                                    }
-                                }
-                                Button(role: .destructive) { Task { await blockSocial(post.user_id) } } label: {
-                                    Label(tr("حظر الحساب", "Block account"), systemImage: "hand.raised")
-                                }
-                            }
-                            Button { UIPasteboard.general.string = post.content } label: { Label(tr("نسخ النص", "Copy text"), systemImage: "doc.on.doc") }
-                            ShareLink(item: post.content) { Label(tr("مشاركة", "Share"), systemImage: "square.and.arrow.up") }
-                        } label: { Image(systemName: "ellipsis").foregroundStyle(FilmilaColors.textSecondary).frame(width: 44, height: 44) }
+                        postMenu(post)
                     }
                     if let movie = linkedMovies.first(where: { $0.id == post.movie_id }) {
                         NavigationLink {
@@ -529,6 +523,24 @@ struct CommunityFeedView: View {
             }
         }
     }
+    private func postMenu(_ post: SocialPost) -> some View {
+        Menu {
+            if let uid = auth.session?.user.id, uid != post.user_id {
+                Menu(tr("إبلاغ", "Report")) {
+                    ForEach(["spam", "abuse", "harassment", "copyright", "other"], id: \.self) { reason in
+                        Button(reportTitle(reason)) { Task { await reportSocial(post.id, reason: reason) } }
+                    }
+                }
+                Button(role: .destructive) { Task { await blockSocial(post.user_id) } } label: {
+                    Label(tr("حظر الحساب", "Block account"), systemImage: "hand.raised")
+                }
+            }
+            Button { UIPasteboard.general.string = post.content } label: { Label(tr("نسخ النص", "Copy text"), systemImage: "doc.on.doc") }
+            ShareLink(item: post.content) { Label(tr("مشاركة", "Share"), systemImage: "square.and.arrow.up") }
+        } label: { Image(systemName: "ellipsis").foregroundStyle(FilmilaColors.textSecondary).frame(width: 44, height: 44) }
+        .accessibilityLabel(Text(String(localized: "post_actions")))
+    }
+
     private func reportTitle(_ reason: String) -> String {
         switch reason {
         case "spam": return tr("محتوى مزعج", "Spam")
@@ -551,7 +563,12 @@ struct CommunityFeedView: View {
         struct Block: Encodable { let blocker_id: UUID; let blocked_id: UUID }
         do {
             try await client.from("social_user_blocks").insert(Block(blocker_id: uid, blocked_id: user)).execute()
-            await loadSocial()
+            socialBlocked.insert(user)
+            socialPosts.removeAll { $0.user_id == user }
+            socialMembers.removeAll { $0.user_id == user }
+            followedMembers.removeAll { $0.user_id == user }
+            followingIDs.remove(user)
+            await vm.reloadPosts()
         } catch { socialActionError = tr("تعذر حظر الحساب", "Could not block account") }
     }
     private func openComposer() {
@@ -618,7 +635,10 @@ struct CommunityFeedView: View {
             }
             var keys: [String] = []
             if let photoData {
-                guard let data = UIImage(data: photoData)?.jpegData(compressionQuality: 0.7), data.count <= 3_500_000 else {
+                let compressed = await Task.detached(priority: .userInitiated) {
+                    UIImage(data: photoData)?.jpegData(compressionQuality: 0.7)
+                }.value
+                guard let data = compressed, data.count <= 3_500_000 else {
                     publishError = tr("الصورة كبيرة أو غير صالحة", "Image too large or invalid"); return
                 }
                 let boundary = UUID().uuidString
@@ -770,7 +790,7 @@ struct CommunityFeedView: View {
 
     private func safety(_ post: ForumPost) -> some View {
         ForumSafetyMenu(postId: post.id, commentId: nil, authorId: post.authorId) {
-            Task { await vm.load() }
+            Task { await vm.load(); await loadSocial() }
         }
         .background(FilmilaColors.surface, in: Circle())
         .padding(6)
@@ -1109,16 +1129,16 @@ private struct SocialCuratedMovieDetailView: View {
             let client = SupabaseManager.shared.client
             reactions = try await client.from("social_movie_reactions")
                 .select("user_id,reaction").eq("movie_id", value: movie.id.uuidString).execute().value
-            posts = try await client.from("social_posts")
+            let loadedPosts: [MoviePost] = try await client.from("social_posts")
                 .select("id,user_id,content").eq("movie_id", value: movie.id.uuidString)
                 .order("created_at", ascending: false).limit(50).execute().value
-            let blocked = (try? await ForumSafetyService.shared.blockedIds()) ?? []
-            posts = posts.filter { !blocked.contains($0.user_id) }
+            let blocked = try await ForumSafetyService.shared.hiddenAuthors()
+            posts = loadedPosts.filter { !blocked.contains($0.user_id) }
             let ids = Array(Set(posts.map { $0.user_id.uuidString }))
             if !ids.isEmpty {
                 let rows: [Author] = try await client.from("social_profiles")
                     .select("user_id,display_name").in("user_id", values: ids).execute().value
-                authors = Dictionary(uniqueKeysWithValues: rows.map { ($0.user_id, $0.display_name) })
+                authors = Dictionary(rows.map { ($0.user_id, $0.display_name) }, uniquingKeysWith: { first, _ in first })
             } else { authors = [:] }
             message = nil
         } catch { message = tr("تعذر تحميل الانطباعات والتفاعلات", "Could not load reactions or impressions") }
@@ -1180,6 +1200,7 @@ private struct NativeSocialEngagement: View {
     private struct NewLike: Encodable { let post_id: UUID; let user_id: UUID }
     private struct NewReply: Encodable { let post_id: UUID; let user_id: UUID; let content: String }
     private var client: SupabaseClient { SupabaseManager.shared.client }
+    private var visibleReplies: [Reply] { replies.filter { !blocked.contains($0.user_id) } }
     private var liked: Bool { likes.contains { $0.user_id == auth.session?.user.id } }
     private func tr(_ ar: String, _ en: String) -> String { locale.language.languageCode?.identifier == "ar" ? ar : en }
     var body: some View {
@@ -1189,14 +1210,18 @@ private struct NativeSocialEngagement: View {
                     HStack { Image(systemName: liked ? "heart.fill" : "heart"); if !likes.isEmpty { Text(String(likes.count)) } }
                 }.foregroundStyle(liked ? FilmilaColors.accent : FilmilaColors.textSecondary)
                     .disabled(busy || auth.session == nil)
+                    .frame(minWidth: 44, minHeight: 44)
                     .accessibilityLabel(tr("إعجاب", "Like"))
+                    .accessibilityValue(Text(String(likes.count)))
                 Button { expanded.toggle() } label: {
-                    HStack { Image(systemName: "bubble"); if !replies.isEmpty { Text(String(replies.count)) } }
-                }.accessibilityLabel(tr("الردود", "Replies"))
+                    HStack { Image(systemName: "bubble"); if !visibleReplies.isEmpty { Text(String(visibleReplies.count)) } }
+                }.frame(minWidth: 44, minHeight: 44)
+                    .accessibilityLabel(tr("الردود", "Replies"))
+                    .accessibilityValue(Text(String(visibleReplies.count)))
                 Spacer()
             }.buttonStyle(.plain)
             if expanded {
-                ForEach(replies.filter { !blocked.contains($0.user_id) }) { reply in
+                ForEach(visibleReplies) { reply in
                     Text(reply.content).font(.subheadline).padding(8)
                 }
                 if auth.session != nil {
@@ -1207,7 +1232,11 @@ private struct NativeSocialEngagement: View {
                     }
                 }
             }
-            if let error { Text(error).font(.caption).foregroundStyle(FilmilaColors.destructive) }
+            if let error {
+                Text(error).font(.caption).foregroundStyle(FilmilaColors.destructive)
+                Button(String(localized: "home_retry")) { Task { await load() } }
+                    .frame(minHeight: 44)
+            }
         }.task(id: postID) { await load() }
     }
     @MainActor private func load() async {
@@ -1221,9 +1250,12 @@ private struct NativeSocialEngagement: View {
         guard let uid = auth.session?.user.id, !busy else { return }
         busy = true; defer { busy = false }
         do {
-            if liked { try await client.from("social_post_likes").delete().eq("post_id", value: postID.uuidString).eq("user_id", value: uid.uuidString).execute() }
+            let removing = liked
+            if removing { try await client.from("social_post_likes").delete().eq("post_id", value: postID.uuidString).eq("user_id", value: uid.uuidString).execute() }
             else { try await client.from("social_post_likes").insert(NewLike(post_id: postID, user_id: uid)).execute() }
-            await load()
+            if removing { likes.removeAll { $0.user_id == uid } }
+            else { likes.append(Like(user_id: uid)) }
+            self.error = nil
         } catch { self.error = tr("تعذر حفظ الإعجاب", "Could not save like") }
     }
     @MainActor private func send() async {
@@ -1233,7 +1265,8 @@ private struct NativeSocialEngagement: View {
         busy = true; defer { busy = false }
         do {
             try await client.from("social_post_replies").insert(NewReply(post_id: postID, user_id: uid, content: content)).execute()
-            draft = ""; await load()
+            if draft.trimmingCharacters(in: .whitespacesAndNewlines) == content { draft = "" }
+            await load()
         } catch { self.error = tr("تعذر إرسال الرد", "Could not send reply") }
     }
 }
@@ -1501,8 +1534,7 @@ private struct NativePublicCinemaProfile: View {
         let c = SupabaseManager.shared.client
         do {
             if let uid = auth.session?.user.id {
-                let blocks: [NativeSocialBlock] = try await c.from("social_user_blocks").select("blocked_id").eq("blocker_id", value: uid.uuidString).execute().value
-                blockedIDs = Set(blocks.map { $0.blocked_id })
+                blockedIDs = try await ForumSafetyService.shared.hiddenAuthors()
                 blocked = blockedIDs.contains(userID)
                 if blocked { return }
                 let follows: [Follow] = try await c.from("social_follows").select("follower_id,following_id").eq("follower_id", value: uid.uuidString).eq("following_id", value: userID.uuidString).execute().value
