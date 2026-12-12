@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import ImageIO
 
 // MARK: - Memory cache (serialized access around NSCache for explicit thread safety)
 
@@ -59,6 +60,40 @@ enum FilmilaImageURLSession {
     }()
 }
 
+// Share in-flight work for identical renditions. Decode away from the UI actor.
+actor FilmImageLoader {
+    static let shared = FilmImageLoader()
+    private var pending: [String: Task<UIImage, Error>] = [:]
+
+    func image(url: URL, pixels: Int) async throws -> UIImage {
+        let key = "\(pixels):\(url.absoluteString)"
+        if let cached = FilmilaImageMemoryCache.shared.image(forKey: key) { return cached }
+        if let task = pending[key] { return try await task.value }
+        let task = Task<UIImage, Error> {
+            let (data, response) = try await FilmilaImageURLSession.shared.data(from: url)
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                  let source = CGImageSourceCreateWithData(data as CFData, nil) else {
+                throw URLError(.badServerResponse)
+            }
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceShouldCacheImmediately: true,
+                kCGImageSourceThumbnailMaxPixelSize: pixels
+            ]
+            guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+                throw URLError(.cannotDecodeContentData)
+            }
+            let image = UIImage(cgImage: thumbnail)
+            FilmilaImageMemoryCache.shared.insert(image, forKey: key)
+            return image
+        }
+        pending[key] = task
+        defer { pending[key] = nil }
+        return try await task.value
+    }
+}
+
 // MARK: - View
 
 struct CachedAsyncImage: View {
@@ -66,6 +101,7 @@ struct CachedAsyncImage: View {
     let url: String?
     var contentMode: ContentMode = .fill
 
+    @Environment(\.displayScale) private var scale
     @State private var loadedImage: UIImage?
     @State private var didFail = false
 
@@ -95,6 +131,8 @@ struct CachedAsyncImage: View {
 
     var body: some View {
         GeometryReader { geo in
+            let target = max(geo.size.width, geo.size.height) * scale
+            let pixels = target <= 192 ? 256 : (target <= 640 ? 768 : 2048)
             ZStack {
                 if let loadedImage {
                     Image(uiImage: loadedImage)
@@ -107,9 +145,9 @@ struct CachedAsyncImage: View {
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
-        }
-        .task(id: normalizedURLString) {
-            await loadIfNeeded()
+            .task(id: "\(pixels):\(normalizedURLString ?? "")") {
+                await loadIfNeeded(pixels: pixels)
+            }
         }
     }
 
@@ -122,48 +160,18 @@ struct CachedAsyncImage: View {
         }
     }
 
-    private func loadIfNeeded() async {
-        await MainActor.run {
-            loadedImage = nil
-            didFail = false
-        }
-
-        guard let key = normalizedURLString else {
-            return
-        }
-        guard let remoteURL = Self.remoteHTTPURL(from: key) else {
-            await MainActor.run { didFail = true }
-            return
-        }
-
-        if let memoryHit = FilmilaImageMemoryCache.shared.image(forKey: key) {
-            await MainActor.run { loadedImage = memoryHit }
-            return
-        }
-
+    @MainActor
+    private func loadIfNeeded(pixels: Int) async {
+        loadedImage = nil
+        didFail = false
+        guard let remoteURL else { return }
         do {
-            let (data, _) = try await FilmilaImageURLSession.shared.data(from: remoteURL)
+            let image = try await FilmImageLoader.shared.image(url: remoteURL, pixels: pixels)
             try Task.checkCancellation()
-            guard let image = UIImage(data: data) else {
-                await MainActor.run { didFail = true }
-                return
-            }
-            FilmilaImageMemoryCache.shared.insert(image, forKey: key)
-            await MainActor.run { loadedImage = image }
-        } catch is CancellationError {
-            return
+            loadedImage = image
         } catch {
-            await MainActor.run { didFail = true }
+            if !Task.isCancelled { didFail = true }
         }
-    }
-
-    /// Same rules as `remoteURL` for use from `loadIfNeeded` without capturing changing view state mid-flight.
-    private static func remoteHTTPURL(from string: String) -> URL? {
-        guard let u = URL(string: string),
-              let scheme = u.scheme?.lowercased(),
-              scheme == "http" || scheme == "https"
-        else { return nil }
-        return u
     }
 }
 

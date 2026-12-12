@@ -226,36 +226,17 @@ private struct DirectorAvatarView: View {
             }
     }
 
+    @MainActor
     private func loadImageIfNeeded() async {
-        await MainActor.run {
-            loadedImage = nil
-            didFail = false
-        }
-
-        guard let key = normalizedURLString, let remoteURL else { return }
-
-        if let memoryHit = FilmilaImageMemoryCache.shared.image(forKey: key) {
-            await MainActor.run { loadedImage = memoryHit }
-            return
-        }
-
+        loadedImage = nil
+        didFail = false
+        guard let remoteURL else { return }
         do {
-            let (data, response) = try await FilmilaImageURLSession.shared.data(from: remoteURL)
+            let image = try await FilmImageLoader.shared.image(url: remoteURL, pixels: 256)
             try Task.checkCancellation()
-            guard let http = response as? HTTPURLResponse, (200 ..< 300).contains(http.statusCode) else {
-                await MainActor.run { didFail = true }
-                return
-            }
-            guard let image = UIImage(data: data) else {
-                await MainActor.run { didFail = true }
-                return
-            }
-            FilmilaImageMemoryCache.shared.insert(image, forKey: key)
-            await MainActor.run { loadedImage = image }
-        } catch is CancellationError {
-            return
+            loadedImage = image
         } catch {
-            await MainActor.run { didFail = true }
+            if !Task.isCancelled { didFail = true }
         }
     }
 }
