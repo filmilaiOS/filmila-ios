@@ -68,12 +68,40 @@ struct SearchView: View {
     @Binding private var externalSearchQuery: String?
 
     @AppStorage("filmila.recentSearches") private var recentSearchesStorage = ""
+    @State private var browseFailed = false
+    @State private var loadingBrowse = false
     @State private var popularFilms: [Film] = []
     @State private var catalog: [Film] = []
     @FocusState private var searchFocused: Bool
 
     private var availableGenres: [String] {
         Array(Set(catalog.compactMap { $0.genre }.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })).sorted()
+    }
+
+    private func applyExternalQuery(_ value: String) {
+        externalSearchQuery = nil
+        if vm.query == value && vm.selectedGenre == nil {
+            vm.onSearchControlsChanged()
+        } else {
+            vm.selectedGenre = nil
+            vm.query = value
+        }
+    }
+
+    @MainActor
+    private func loadBrowse() async {
+        guard !loadingBrowse else { return }
+        loadingBrowse = true
+        browseFailed = false
+        defer { loadingBrowse = false }
+        let repo = container.filmsRepo
+        async let all = try? repo.fetchApprovedFilms()
+        async let top = try? repo.fetchTrending()
+        let (films, ranked) = await (all, top)
+        guard !Task.isCancelled else { return }
+        if let films { catalog = films }
+        if let ranked { popularFilms = ranked }
+        browseFailed = films == nil || ranked == nil
     }
 
     private func genreArtwork(_ genre: String) -> String? {
@@ -138,7 +166,15 @@ struct SearchView: View {
                 } else if !vm.results.isEmpty {
                     resultsList
                 } else {
-                    if !searchFocused { genreGrid }
+                    if !searchFocused {
+                        genreGrid
+                        if loadingBrowse && catalog.isEmpty { ProgressView() }
+                        if browseFailed {
+                            Text(String(localized: "catalog_retry"))
+                            Button(String(localized: "home_retry")) { Task { await loadBrowse() } }
+                                .frame(minHeight: 44)
+                        }
+                    }
                     browseContent
                 }
             }
@@ -148,17 +184,12 @@ struct SearchView: View {
         .background(FilmilaColors.background.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .task {
-            if let films = try? await container.filmsRepo.fetchApprovedFilms() {
-                catalog = films
+            if let value = externalSearchQuery {
+                applyExternalQuery(value)
+            } else if (vm.selectedGenre != nil || trimmedQuery.count >= 2), vm.results.isEmpty {
+                vm.onSearchControlsChanged()
             }
-            if let films = try? await container.filmsRepo.fetchTrending() {
-                popularFilms = films
-            }
-            if let value = externalSearchQuery, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                vm.query = value
-                externalSearchQuery = nil
-            }
-            if (vm.selectedGenre != nil || trimmedQuery.count >= 2), vm.results.isEmpty { vm.onSearchControlsChanged() }
+            if catalog.isEmpty || browseFailed { await loadBrowse() }
         }
         .onChange(of: vm.query) { _ in
             vm.onSearchControlsChanged()
@@ -167,10 +198,7 @@ struct SearchView: View {
             vm.onSearchControlsChanged()
         }
         .onChange(of: externalSearchQuery) { value in
-            guard let value, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-            vm.query = value
-            externalSearchQuery = nil
-            vm.onSearchControlsChanged()
+            if let value { applyExternalQuery(value) }
         }
         .onChange(of: vm.isLoading) { loading in
             if !loading, !vm.results.isEmpty, trimmedQuery.count >= 2 {
