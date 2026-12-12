@@ -12,10 +12,10 @@ final class DeepLinkHandler: DeepLinkHandlerProtocol, ObservableObject {
 
     func handle(_ url: URL) {
         Task {
-            _ = try? await SupabaseManager.shared.client.auth.session(from: url)
-            let route = Self.parseRoute(from: url)
-            await MainActor.run {
-                self.pendingRoute = route
+            if let route = Self.parseRoute(from: url) {
+                await MainActor.run { self.pendingRoute = route }
+            } else if (try? await SupabaseManager.shared.client.auth.session(from: url)) != nil {
+                await LiveAppContainer.shared?.sharedAuthService.restoreSession()
             }
         }
     }

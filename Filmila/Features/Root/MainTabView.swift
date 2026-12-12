@@ -21,6 +21,7 @@ struct MainTabView: View {
 
     @State private var selectedTab = MainTabTag.home
     @State private var isDrawerOpen = false
+    @State private var linkedFilmAuth: AuthSheetDestination?
     @State private var authSheet: AuthSheetDestination?
     @State private var homeBrowseTab: HomeBrowseTab = .films
     @State private var comingSoonTitle: String?
@@ -50,7 +51,10 @@ struct MainTabView: View {
                     isDrawerOpen = false
                 }
             },
-            presentLogin: { authSheet = .login },
+            presentLogin: {
+                if presentedFilm != nil { linkedFilmAuth = .login }
+                else { authSheet = .login }
+            },
             presentRegister: { authSheet = .register },
             navigateBrowse: handleBrowseDestination
         )
@@ -131,64 +135,26 @@ struct MainTabView: View {
         .onChange(of: auth.session?.user.id) { userId in
             if userId != nil {
                 authSheet = nil
+                linkedFilmAuth = nil
             } else {
                 selectedTab = MainTabTag.home
             }
         }
-        .onChange(of: deepLinkHandler.pendingRoute) { route in
-            guard let route else { return }
-            switch route {
-            case let .filmDetail(filmId):
-                selectedTab = MainTabTag.home
-                presentedFilm = PresentedFilm(id: filmId)
-                deepLinkHandler.pendingRoute = nil
-            case let .paymentComplete(filmId):
-                deepLinkHandler.pendingRoute = nil
-                if let filmId {
-                    selectedTab = MainTabTag.home
-                    presentedFilm = PresentedFilm(id: filmId)
-                }
-            case .paymentCancelled:
-                deepLinkHandler.pendingRoute = nil
-            case .paymentCallback:
-                deepLinkHandler.pendingRoute = nil
-            case .profile:
-                selectedTab = MainTabTag.profile
-                deepLinkHandler.pendingRoute = nil
-            case let .search(query):
-                selectedTab = MainTabTag.search
-                externalSearchQuery = query ?? ""
-                deepLinkHandler.pendingRoute = nil
-            }
-        }
-        .fullScreenCover(item: $presentedFilm) { film in
+        .onAppear { consumeRoute() }
+        .onChange(of: deepLinkHandler.pendingRoute) { _ in consumeRoute() }
+        .fullScreenCover(item: $presentedFilm, onDismiss: consumeRoute) { film in
             NavigationStack {
                 FilmDetailView(filmId: film.id, container: container)
-                    .environmentObject(networkMonitor)
-                    .environmentObject(deepLinkHandler)
-            }
-        }
-        .sheet(item: $authSheet) { destination in
-            NavigationStack {
-                Group {
-                    switch destination {
-                    case .login:
-                        LoginView(authService: auth)
-                    case .register:
-                        RegisterView(authService: auth)
-                    }
-                }
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(String(localized: "common_cancel")) {
-                            authSheet = nil
+                    .environment(\.shellNavigation, shellNavigation)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(String(localized: "common_done")) { presentedFilm = nil }
                         }
-                        .foregroundStyle(FilmilaColors.textSecondary)
                     }
-                }
             }
-            .presentationDetents([.large])
+            .sheet(item: $linkedFilmAuth, onDismiss: consumeRoute, content: authContent)
         }
+        .sheet(item: $authSheet, onDismiss: consumeRoute, content: authContent)
         .alert(
             comingSoonTitle ?? "",
             isPresented: Binding(
@@ -201,6 +167,53 @@ struct MainTabView: View {
             }
         } message: {
             Text(String(localized: "shell_coming_soon_body"))
+        }
+    }
+
+    private func authContent(_ destination: AuthSheetDestination) -> some View {
+        NavigationStack {
+            Group {
+                switch destination {
+                case .login:
+                    LoginView(authService: auth)
+                case .register:
+                    RegisterView(authService: auth)
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(String(localized: "common_cancel")) {
+                        authSheet = nil
+                        linkedFilmAuth = nil
+                    }
+                    .foregroundStyle(FilmilaColors.textSecondary)
+                }
+            }
+        }
+        .presentationDetents([.large])
+    }
+
+    private func consumeRoute() {
+        guard authSheet == nil, linkedFilmAuth == nil,
+              let route = deepLinkHandler.pendingRoute else { return }
+        // Dismiss first. The cover's onDismiss consumes the pending destination.
+        if presentedFilm != nil {
+            presentedFilm = nil
+            return
+        }
+        deepLinkHandler.pendingRoute = nil
+        isDrawerOpen = false
+        switch route {
+        case let .filmDetail(id), let .paymentComplete(.some(id)):
+            selectedTab = MainTabTag.home
+            presentedFilm = PresentedFilm(id: id)
+        case .paymentCancelled, .paymentCallback, .paymentComplete(nil):
+            break
+        case .profile:
+            selectedTab = MainTabTag.profile
+        case let .search(query):
+            selectedTab = MainTabTag.search
+            externalSearchQuery = query ?? ""
         }
     }
 
