@@ -4,7 +4,8 @@ struct RootView: View {
     @EnvironmentObject private var auth: AuthService
     @EnvironmentObject private var language: AppLanguageController
     @Environment(\.container) private var container
-    /// Ensures `restoreSession()` runs at most once for this `RootView` lifetime, even if SwiftUI restarts `.task`.
+    @EnvironmentObject private var network: NetworkMonitor
+    @Environment(\.scenePhase) private var phase
     @State private var didRunAuthBootstrap = false
 
     var body: some View {
@@ -18,10 +19,18 @@ struct RootView: View {
                     .id(language.code)
             }
         }
-        .onChange(of: auth.session?.user.id.uuidString) { newValue in
-#if DEBUG
-            print("[FilmilaAuth] RootView session user id changed → \(newValue ?? "nil") (session is \(newValue == nil ? "nil" : "non-nil"))")
-#endif
+        .safeAreaInset(edge: .top) {
+            if auth.needsRestoreRetry {
+                Button(String(localized: "session_retry")) { Task { await auth.restoreSession() } }
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(FilmilaColors.surface)
+            }
+        }
+        .onChange(of: network.isConnected) { connected in
+            if connected && auth.needsRestoreRetry { Task { await auth.restoreSession() } }
+        }
+        .onChange(of: phase) { value in
+            if value == .active && auth.needsRestoreRetry { Task { await auth.restoreSession() } }
         }
         .task {
             let shouldBootstrap = await MainActor.run {

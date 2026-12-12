@@ -9,6 +9,15 @@ final class AuthServiceTests: XCTestCase {
         XCTAssertNil(DeepLinkHandler.parseRoute(from: URL(string: "filmila://films/missing")!))
     }
 
+    func testRestorationRetriesNetworkErrorsButNotRejectedRoles() {
+        let offline = URLError(.notConnectedToInternet)
+        XCTAssertTrue(isTransientNetworkFailure(offline))
+        XCTAssertTrue(isTransientNetworkFailure(NSError(domain: "wrapped", code: 1,
+                                                       userInfo: [NSUnderlyingErrorKey: offline])))
+        XCTAssertFalse(isTransientNetworkFailure(AuthServiceError.viewerRoleRequired))
+        XCTAssertFalse(isTransientNetworkFailure(AuthServiceError.profileNotFound))
+    }
+
     func testInvalidRoleThrowsViewerRoleRequired() {
         XCTAssertThrowsError(try AuthViewerRoleValidator.requireAllowedProfileRole("ADMIN")) { error in
             XCTAssertEqual(error as? AuthServiceError, .viewerRoleRequired)

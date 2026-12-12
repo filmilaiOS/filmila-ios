@@ -251,3 +251,7 @@
 "comment_failed" = "Could not send your comment. Your draft is still here.";
 
 "detail_rating_your_stars_format" = "Your rating: %d/5";
+
+"sign_out_failed" = "Could not sign out. Please try again.";
+
+"session_retry" = "Could not restore your session. Tap to retry.";

@@ -39,6 +39,7 @@ struct ProfileView: View {
     @State private var historyItems: [ContinueWatchingItem] = []
     @State private var watchlistFilms: [Film] = []
     @State private var isLoadingActivity = false
+    @State private var signOutFailed = false
     @State private var showDeleteAccountConfirm = false
     @State private var isDeletingAccount = false
     @State private var deleteAccountErrorMessage: String?
@@ -101,6 +102,9 @@ struct ProfileView: View {
                     .padding(Spacing.lg)
                 }
                 .background(FilmilaColors.background.ignoresSafeArea())
+                .alert(String(localized: "sign_out_failed"), isPresented: $signOutFailed) {
+                    Button(String(localized: "profile_ok")) {}
+                }
                 .navigationTitle(String(localized: "profile_account_management"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -504,7 +508,10 @@ struct ProfileView: View {
             settingsDivider
 
             Button {
-                Task { try? await auth.signOut() }
+                Task {
+                    do { try await auth.signOut() }
+                    catch { signOutFailed = true }
+                }
             } label: {
                 Text(String(localized: "profile_sign_out"))
                     .font(.filmilaBodyMedium)

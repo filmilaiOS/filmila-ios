@@ -2,7 +2,7 @@ import Combine
 import Foundation
 import Supabase
 
-private func isTransientNetworkFailure(_ error: Error) -> Bool {
+func isTransientNetworkFailure(_ error: Error) -> Bool {
     if error is CancellationError { return true }
     if error is URLError { return true }
     let ns = error as NSError
@@ -64,6 +64,8 @@ final class AuthService: AuthServiceProtocol, ObservableObject {
     @Published private(set) var session: Session?
     @Published private(set) var profile: Profile?
     @Published private(set) var isLoading: Bool = true
+    @Published private(set) var needsRestoreRetry = false
+    @MainActor private var restoreGeneration = 0
 
     private let supabaseManager: SupabaseManager
 
@@ -83,6 +85,7 @@ final class AuthService: AuthServiceProtocol, ObservableObject {
     /// Updates the published session after a Supabase SDK refresh triggered outside AuthService (e.g. APIClient).
     @MainActor
     func syncPublishedSession(_ session: Session) {
+        guard self.session?.user.id == session.user.id else { return }
 #if DEBUG
         print("[FilmilaAuth] session synced from external refresh (APIClient) userId=\(session.user.id.uuidString)")
 #endif
@@ -114,10 +117,10 @@ final class AuthService: AuthServiceProtocol, ObservableObject {
 #if DEBUG
         await MainActor.run { self.previewUserEmailOverride = nil }
 #endif
+        await invalidateRestore()
         let newSession = try await supabaseManager.client.auth.signIn(email: email, password: password)
-        await MainActor.run { self.session = newSession }
         do {
-            try await loadProfile(userId: newSession.user.id)
+            try await publishValidated(newSession)
 #if DEBUG
             let publishedSession = await MainActor.run { self.session }
             let role = await MainActor.run { self.profile?.role ?? "(no profile yet)" }
@@ -135,15 +138,15 @@ final class AuthService: AuthServiceProtocol, ObservableObject {
 #if DEBUG
         await MainActor.run { self.previewUserEmailOverride = nil }
 #endif
+        await invalidateRestore()
         let response = try await supabaseManager.client.auth.signUp(
             email: email,
             password: password,
             data: ["full_name": AnyJSON.string(fullName)]
         )
         if let newSession = response.session {
-            await MainActor.run { self.session = newSession }
             do {
-                try await loadProfile(userId: newSession.user.id)
+                try await publishValidated(newSession)
             } catch {
                 await MainActor.run {
                     self.clearPublishedAuthState(reason: "register loadProfile failed")
@@ -157,82 +160,46 @@ final class AuthService: AuthServiceProtocol, ObservableObject {
         }
     }
 
+    @MainActor
+    private func invalidateRestore() {
+        restoreGeneration += 1
+        needsRestoreRetry = false
+    }
+
+    @MainActor
+    private func publishValidated(_ candidate: Session, request: Int? = nil) async throws {
+        let loaded = try await loadProfile(userId: candidate.user.id)
+        guard request == nil || request == restoreGeneration,
+              let current = supabaseManager.client.auth.currentSession,
+              current.user.id == loaded.id else { throw CancellationError() }
+        profile = loaded
+        session = current
+    }
+
+    @MainActor
     func restoreSession() async {
-#if DEBUG
-        print("[FilmilaAuth] restoreSession ENTER instance=\(ObjectIdentifier(self))")
-#endif
-        await MainActor.run { isLoading = true }
-        defer {
-            Task { @MainActor in
-                self.isLoading = false
-#if DEBUG
-                print("[FilmilaAuth] restoreSession EXIT instance=\(ObjectIdentifier(self)) sessionNil=\(self.session == nil)")
-#endif
-            }
-        }
-
-        let current: Session
+        invalidateRestore()
+        let request = restoreGeneration
+        defer { if request == restoreGeneration { isLoading = false } }
         do {
-            var session = try await supabaseManager.client.auth.session
-            if session.isExpired {
-                do {
-                    session = try await supabaseManager.client.auth.refreshSession()
-                } catch {
-#if DEBUG
-                    print("[FilmilaAuth] restoreSession refresh failed (expired session): \(error)")
-#endif
-                    await MainActor.run {
-                        self.clearPublishedAuthState(reason: "restoreSession token refresh failed")
-                    }
-                    return
-                }
+            let current = try await supabaseManager.client.auth.session
+            guard request == restoreGeneration else { return }
+            if session?.user.id != current.user.id {
+                clearPublishedAuthState(reason: "account transition")
             }
-            current = session
-        } catch is CancellationError {
-#if DEBUG
-            print("[FilmilaAuth] restoreSession cancelled while reading client.session")
-#endif
-            return
+            try await publishValidated(current, request: request)
         } catch {
-#if DEBUG
-            print("[FilmilaAuth] restoreSession no stored session / error: \(error) — clearing local session state")
-#endif
-            await MainActor.run {
-                self.clearPublishedAuthState(reason: "restoreSession no stored client.session")
-            }
-            return
-        }
-
-        await MainActor.run { self.session = current }
-#if DEBUG
-        print("[FilmilaAuth] restoreSession loaded client.session userId=\(current.user.id.uuidString)")
-#endif
-
-        do {
-            try await loadProfile(userId: current.user.id)
-        } catch is CancellationError {
-#if DEBUG
-            print("[FilmilaAuth] restoreSession cancelled during loadProfile")
-#endif
-            return
-        } catch {
-            // Keep the Supabase session on flaky networks so a successful sign-in is not wiped.
+            guard request == restoreGeneration else { return }
             if isTransientNetworkFailure(error) {
-#if DEBUG
-                print("[FilmilaAuth] restoreSession loadProfile transient error, keeping session: \(error)")
-#endif
-                return
-            }
-#if DEBUG
-            print("[FilmilaAuth] restoreSession loadProfile failed — clearing session: \(error)")
-#endif
-            await MainActor.run {
-                self.clearPublishedAuthState(reason: "restoreSession loadProfile failed (non-transient)")
+                needsRestoreRetry = true
+            } else {
+                clearPublishedAuthState(reason: "session unavailable")
             }
         }
     }
 
     func signOut() async throws {
+        await invalidateRestore()
 #if DEBUG
         await MainActor.run { self.previewUserEmailOverride = nil }
 #endif
@@ -275,7 +242,10 @@ final class AuthService: AuthServiceProtocol, ObservableObject {
         let userId = await MainActor.run { session?.user.id }
         guard let userId else { return }
         do {
-            try await loadProfile(userId: userId)
+            let refreshed = try await loadProfile(userId: userId)
+            await MainActor.run {
+                if self.session?.user.id == userId { self.profile = refreshed }
+            }
         } catch {
 #if DEBUG
             print("[FilmilaAuth] refreshProfile failed (session kept): \(error)")
@@ -292,7 +262,7 @@ final class AuthService: AuthServiceProtocol, ObservableObject {
         profile = nil
     }
 
-    private func loadProfile(userId: UUID) async throws {
+    private func loadProfile(userId: UUID) async throws -> Profile {
         let loaded: Profile
         do {
             loaded = try await supabaseManager.client
@@ -314,6 +284,7 @@ final class AuthService: AuthServiceProtocol, ObservableObject {
         do {
             try AuthViewerRoleValidator.requireAllowedProfileRole(loaded.role)
         } catch {
+            guard supabaseManager.client.auth.currentSession?.user.id == userId else { throw CancellationError() }
             try? await supabaseManager.client.auth.signOut()
             await MainActor.run {
                 self.clearPublishedAuthState(reason: "loadProfile disallowed role")
@@ -321,6 +292,6 @@ final class AuthService: AuthServiceProtocol, ObservableObject {
             throw error
         }
 
-        await MainActor.run { self.profile = loaded }
+        return loaded
     }
 }
