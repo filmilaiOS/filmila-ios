@@ -24,7 +24,11 @@ struct DirectorProfileView: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         shareButton(profile)
-                        filmsSection
+                        if vm.errorMessage != nil {
+                            retryLoad
+                        } else {
+                            filmsSection
+                        }
                     }
                     .padding(.horizontal, Spacing.lg)
                     .padding(.bottom, Spacing.xxl)
@@ -34,7 +38,7 @@ struct DirectorProfileView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .tint(FilmilaColors.accent)
             } else {
-                unavailableState
+                VStack { unavailableState; retryLoad }
             }
         }
         .background(FilmilaColors.background.ignoresSafeArea())
@@ -176,6 +180,12 @@ struct DirectorProfileView: View {
                 }
             }
         }
+    }
+
+    private var retryLoad: some View {
+        Button(String(localized: "home_retry")) { Task { await vm.load() } }
+            .frame(minHeight: 44)
+            .disabled(vm.isLoading)
     }
 
     private var unavailableState: some View {

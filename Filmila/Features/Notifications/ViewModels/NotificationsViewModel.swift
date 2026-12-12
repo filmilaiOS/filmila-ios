@@ -19,8 +19,7 @@ final class NotificationsViewModel: ObservableObject {
         do {
             items = try await repo.fetchNotifications()
         } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-            items = []
+            if !Task.isCancelled { errorMessage = String(localized: "notifications_failed") }
         }
     }
 
@@ -34,8 +33,10 @@ final class NotificationsViewModel: ObservableObject {
         do {
             try await repo.markRead(notificationId: notification.id)
         } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-            await load()
+            if let index = items.firstIndex(where: { $0.id == notification.id }) {
+                items[index] = notification
+            }
+            errorMessage = String(localized: "notifications_update_failed")
         }
     }
 }

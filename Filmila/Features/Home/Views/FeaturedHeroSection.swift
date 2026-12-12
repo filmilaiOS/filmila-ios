@@ -10,6 +10,7 @@ struct FeaturedHeroSection: View {
     @EnvironmentObject private var auth: AuthService
 
     @State private var isInWatchlist = false
+    @State private var saveFailed = false
     @State private var isTogglingWatchlist = false
 
     private var isCompactHero: Bool {
@@ -74,6 +75,9 @@ struct FeaturedHeroSection: View {
             .frame(height: heroHeight)
             .frame(maxWidth: .infinity)
             .clipped()
+        }
+        .alert(String(localized: "auth_error_request_failed"), isPresented: $saveFailed) {
+            Button(String(localized: "profile_ok")) {}
         }
         .task(id: auth.session?.user.id) {
             await refreshWatchlistState()
@@ -215,7 +219,7 @@ struct FeaturedHeroSection: View {
             try await container.filmsRepo.toggleWatchlist(filmId: film.id, add: !isInWatchlist)
             isInWatchlist.toggle()
         } catch {
-            // User can retry from detail screen.
+            saveFailed = true
         }
     }
 }

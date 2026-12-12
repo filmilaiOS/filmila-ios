@@ -265,3 +265,9 @@
 "genres_empty" = "No genres available.";
 
 "library_title" = "My Library";
+
+"posted_refresh_failed" = "Comment sent. Reopen the discussion to refresh.";
+
+"notifications_failed" = "Could not load notifications.";
+
+"notifications_update_failed" = "Could not mark as read. Tap the notification again.";

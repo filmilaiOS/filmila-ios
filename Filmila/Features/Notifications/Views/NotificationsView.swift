@@ -19,7 +19,7 @@ struct NotificationsView: View {
                 ProgressView()
                     .tint(FilmilaColors.accent)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if vm.items.isEmpty {
+            } else if vm.items.isEmpty && vm.errorMessage == nil {
                 emptyState
             } else {
                 List {
@@ -38,6 +38,16 @@ struct NotificationsView: View {
             }
         }
         .background(FilmilaColors.background.ignoresSafeArea())
+        .safeAreaInset(edge: .top) {
+            if let message = vm.errorMessage {
+                VStack {
+                    Text(message).multilineTextAlignment(.center)
+                    Button(String(localized: "home_retry")) { Task { await vm.load() } }
+                        .frame(minHeight: 44)
+                }
+            }
+        }
+        .refreshable { await vm.load() }
         .navigationTitle(String(localized: "notifications_title"))
         .navigationBarTitleDisplayMode(.inline)
         .task {

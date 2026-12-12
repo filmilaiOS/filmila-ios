@@ -48,6 +48,8 @@ struct PostDetailView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 VStack(spacing: Spacing.md) {
+                    Button(String(localized: "home_retry")) { Task { await vm.load() } }
+                        .frame(minHeight: 44)
                     Image(systemName: "doc.text")
                         .font(.filmilaIconEmptyState)
                         .foregroundStyle(FilmilaColors.textMuted.opacity(0.3))

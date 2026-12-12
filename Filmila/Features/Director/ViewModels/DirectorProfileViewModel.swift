@@ -48,9 +48,7 @@ final class DirectorProfileViewModel: ObservableObject {
                 films = []
             }
         } catch {
-            profile = nil
-            films = []
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            errorMessage = String(localized: "auth_error_request_failed")
         }
     }
 }

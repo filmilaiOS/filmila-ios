@@ -265,3 +265,9 @@
 "genres_empty" = "لا تتوفر تصنيفات حاليًا.";
 
 "library_title" = "مكتبتي";
+
+"posted_refresh_failed" = "أُرسل التعليق. افتح النقاش مجددًا لتحديثه.";
+
+"notifications_failed" = "تعذّر تحميل الإشعارات.";
+
+"notifications_update_failed" = "تعذّر تحديد الإشعار كمقروء. اضغط عليه مرة أخرى.";

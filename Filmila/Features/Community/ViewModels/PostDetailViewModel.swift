@@ -24,7 +24,9 @@ final class PostDetailViewModel: ObservableObject {
         defer { isSubmittingComment = false }
         do {
             try await repo.createComment(postId: postId, content: content)
-            comments = try await repo.fetchComments(postId: postId)
+            // A successful write must not be retried because a subsequent read failed.
+            do { comments = try await repo.fetchComments(postId: postId) }
+            catch { commentError = String(localized: "posted_refresh_failed") }
             return true
         } catch {
             commentError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
