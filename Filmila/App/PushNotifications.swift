@@ -105,14 +105,31 @@ final class PushNotifications: ObservableObject {
     func setConsent(_ enabled: Bool) {
         consent = enabled
         UserDefaults.standard.set(enabled, forKey: "push.marketing.v1")
-        refresh()
+        if enabled {
+            Task {
+                let status = await center.notificationSettings().authorizationStatus
+                if consent && status == .notDetermined {
+                    await authorize()
+                } else {
+                    refresh()
+                }
+            }
+        } else {
+            refresh()
+        }
     }
 
     func authorize() async {
         do {
-            _ = try await center.requestAuthorization(options: [.alert, .sound])
+            print("[FilmilaPush] requesting system notification permission")
+            let granted = try await center.requestAuthorization(options: [.alert, .sound])
+            print("[FilmilaPush] system permission granted=\(granted)")
             refresh()
-        } catch { failed = true }
+        } catch {
+            let e = error as NSError
+            print("[FilmilaPush] permission request failed: domain=\(e.domain) code=\(e.code)")
+            failed = true
+        }
     }
 
     func registered(_ data: Data) {
