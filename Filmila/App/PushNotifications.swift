@@ -1,0 +1,235 @@
+import Security
+import Supabase
+import SwiftUI
+import UIKit
+import UserNotifications
+
+private extension Data {
+    var pushHex: String { map { String(format: "%02x", $0) }.joined() }
+}
+
+private enum PushFailure: Error { case storage, signing, registration, session }
+
+enum PushRouting {
+    static func filmID(_ payload: [AnyHashable: Any]) -> Int? {
+        guard let value = payload["film_id"] as? String,
+              let id = Int(value), id > 0 else { return nil }
+        return id
+    }
+
+    // Development and ad-hoc builds carry the signing profile. Store and
+    // TestFlight distributions may be re-signed without an embedded profile.
+    static func environment() throws -> String {
+        let receipt = Bundle.main.appStoreReceiptURL
+        return try environment(profile: Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+                               hasReceipt: receipt.map { FileManager.default.fileExists(atPath: $0.path) } ?? false)
+    }
+
+    static func environment(profile: URL?, hasReceipt: Bool) throws -> String {
+        if let url = profile {
+            let bytes = try Data(contentsOf: url)
+            guard let start = bytes.range(of: Data("<?xml".utf8)),
+                  let end = bytes.range(of: Data("</plist>".utf8), in: start.lowerBound..<bytes.endIndex),
+                  let profile = try PropertyListSerialization.propertyList(
+                    from: bytes.subdata(in: start.lowerBound..<end.upperBound), format: nil
+                  ) as? [String: Any],
+                  let rights = profile["Entitlements"] as? [String: Any],
+                  rights["com.apple.developer.team-identifier"] as? String == "ZD8RM2PXDL",
+                  let identifier = rights["application-identifier"] as? String,
+                  identifier.split(separator: ".", maxSplits: 1).last == "com.filmila.app",
+                  let aps = rights["aps-environment"] as? String,
+                  ["development", "production"].contains(aps) else { throw PushFailure.signing }
+            return aps == "development" ? "sandbox" : "production"
+        }
+        guard hasReceipt else { throw PushFailure.signing }
+        return "production"
+    }
+}
+
+private struct PushIdentity: Codable {
+    let id: UUID
+    let secret: String
+
+    static func load(environment: String) throws -> Self {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "com.filmila.app.apns",
+            kSecAttrAccount as String: environment
+        ]
+        var lookup = query
+        lookup[kSecReturnData as String] = true
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(lookup as CFDictionary, &item)
+        if status == errSecSuccess, let data = item as? Data {
+            return try JSONDecoder().decode(Self.self, from: data)
+        }
+        guard status == errSecItemNotFound else { throw PushFailure.storage }
+        var bytes = [UInt8](repeating: 0, count: 32)
+        guard SecRandomCopyBytes(kSecRandomDefault, 32, &bytes) == errSecSuccess else { throw PushFailure.storage }
+        let identity = Self(id: UUID(), secret: Data(bytes).pushHex)
+        var insert = query
+        insert[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        insert[kSecValueData as String] = try JSONEncoder().encode(identity)
+        guard SecItemAdd(insert as CFDictionary, nil) == errSecSuccess else { throw PushFailure.storage }
+        return identity
+    }
+}
+
+private final class PushTransport: NSObject, URLSessionTaskDelegate {
+    // Never forward a credential-bearing registration to a redirect target.
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+@MainActor
+final class PushNotifications: ObservableObject {
+    static let shared = PushNotifications()
+    @Published private(set) var permission = UNAuthorizationStatus.notDetermined
+    @Published private(set) var consent = UserDefaults.standard.bool(forKey: "push.marketing.v1")
+    @Published private(set) var installation: String?
+    @Published private(set) var failed = false
+    @Published private(set) var synced = false
+
+    private let center = UNUserNotificationCenter.current()
+    private let client = URLSession(configuration: .ephemeral, delegate: PushTransport(), delegateQueue: nil)
+    private var token: String?
+    private var active = false
+    private var pending = false
+    private var wantsRegistration = false
+    private var registering = false
+    private var registrationFailed = false
+
+    func setConsent(_ enabled: Bool) {
+        consent = enabled
+        UserDefaults.standard.set(enabled, forKey: "push.marketing.v1")
+        refresh()
+    }
+
+    func authorize() async {
+        do {
+            _ = try await center.requestAuthorization(options: [.alert, .sound])
+            refresh()
+        } catch { failed = true }
+    }
+
+    func registered(_ data: Data) {
+        registering = false
+        registrationFailed = false
+        let value = data.pushHex
+        guard token != value || failed else { return }
+        token = value
+        refresh(register: false)
+    }
+
+    func registrationError() {
+        registering = false
+        registrationFailed = true
+        failed = true
+    }
+
+    // Serialize writes so an old account or consent value cannot finish last.
+    func refresh(register: Bool = true) {
+        pending = true
+        if register { wantsRegistration = true }
+        guard !active else { return }
+        active = true
+        Task {
+            defer { active = false }
+            while pending {
+                pending = false
+                synced = false
+                permission = await center.notificationSettings().authorizationStatus
+                let allowed = [.authorized, .provisional, .ephemeral].contains(permission)
+                if !allowed { registrationFailed = false }
+                if wantsRegistration && allowed && !registering {
+                    registering = true
+                    UIApplication.shared.registerForRemoteNotifications()
+                }
+                wantsRegistration = false
+                guard let auth = LiveAppContainer.shared?.sharedAuthService, !auth.isLoading else { continue }
+                guard permission != .notDetermined || UserDefaults.standard.bool(forKey: "push.attempted") else { continue }
+                do {
+                    let environment = try PushRouting.environment()
+                    let identity = try PushIdentity.load(environment: environment)
+                    installation = environment == "sandbox" ? identity.id.uuidString : nil
+                    guard token != nil || UserDefaults.standard.bool(forKey: "push.attempted") else { continue }
+                    var request = URLRequest(url: URL(string: "https://www.filmila.com/api/push-register")!)
+                    request.timeoutInterval = 12
+                    request.httpMethod = "POST"
+                    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                    if let user = auth.session?.user.id {
+                        let session = try await SupabaseManager.shared.client.auth.session
+                        guard session.user.id == user else { throw PushFailure.session }
+                        request.setValue("Bearer " + session.accessToken, forHTTPHeaderField: "Authorization")
+                    } else if auth.needsRestoreRetry && consent && allowed {
+                        throw PushFailure.session
+                    }
+                    if pending { continue }
+                    var fields: [String: Any] = [
+                        "id": identity.id.uuidString, "secret": identity.secret,
+                        "environment": environment, "permission": allowed, "consent": consent,
+                        "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+                    ]
+                    fields["token"] = token
+                    request.httpBody = try JSONSerialization.data(withJSONObject: fields)
+                    UserDefaults.standard.set(true, forKey: "push.attempted")
+                    let (_, response) = try await client.data(for: request)
+                    guard (response as? HTTPURLResponse)?.statusCode == 204 else { throw PushFailure.registration }
+                    synced = token != nil || !allowed
+                    failed = registrationFailed
+                } catch { failed = true }
+            }
+        }
+    }
+
+}
+
+struct PushPreferences: View {
+    @ObservedObject private var push = PushNotifications.shared
+    @Environment(\.openURL) private var openURL
+    @Environment(\.locale) private var locale
+    private var ar: Bool { locale.language.languageCode?.identifier == "ar" }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label(ar ? "إشعارات الجهاز" : "Push notifications", systemImage: "bell")
+                .font(.headline)
+            if push.permission == .notDetermined {
+                Button(ar ? "طلب إذن الإشعارات" : "Allow notifications") { Task { await push.authorize() } }
+                    .frame(minHeight: 44)
+            } else {
+                Button(push.permission == .denied
+                       ? (ar ? "الإشعارات متوقفة في إعدادات الجهاز" : "Notifications disabled in Settings")
+                       : (ar ? "إعدادات إشعارات الجهاز" : "System notification settings")) {
+                    if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+                }.frame(minHeight: 44)
+            }
+            Toggle(ar ? "أوافق على إشعارات الأفلام الجديدة والعروض التسويقية" : "I agree to new film alerts and marketing offers",
+                   isOn: Binding(get: { push.consent }, set: { push.setConsent($0) }))
+                .tint(FilmilaColors.accent)
+            Text(ar ? "اختياري لهذا الجهاز. يمكنك إلغاء الموافقة هنا في أي وقت." : "Optional on this device. You can opt out here at any time.")
+                .font(.footnote)
+            if let installation = push.installation {
+                Text("Sandbox").font(.caption.bold())
+                Text(installation).font(.caption.monospaced()).textSelection(.enabled)
+                    .environment(\.layoutDirection, .leftToRight)
+                Button(ar ? "نسخ معرّف التثبيت" : "Copy installation ID") {
+                    UIPasteboard.general.string = installation
+                }
+                .frame(minHeight: 44)
+            }
+            if push.failed {
+                Button(ar ? "لم تتزامن الإعدادات. أعد المحاولة" : "Settings not synced. Retry") { push.refresh() }
+                    .frame(minHeight: 44)
+            } else if push.synced {
+                Text(ar ? "تمت المزامنة" : "Synced").font(.caption)
+            }
+        }
+        .foregroundStyle(FilmilaColors.textPrimary)
+        .padding(.horizontal)
+        .onAppear { push.refresh() }
+    }
+}

@@ -37,12 +37,15 @@ targets:
       base:
         INFOPLIST_KEY_CFBundleDisplayName: Filmila
         PRODUCT_BUNDLE_IDENTIFIER: com.filmila.app
+        DEVELOPMENT_TEAM: ZD8RM2PXDL
         INFOPLIST_KEY_UILaunchStoryboardName: LaunchScreen
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_UIRequiresFullScreen: YES
         ENABLE_TESTABILITY: YES
     entitlements:
       path: Filmila/Supporting/Filmila.entitlements
+      properties:
+        aps-environment: development
     info:
       path: Filmila/Supporting/Info.plist
       properties:

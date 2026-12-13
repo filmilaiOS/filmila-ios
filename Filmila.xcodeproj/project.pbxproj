@@ -58,6 +58,7 @@
 		50032C8857C3B878586ECDFF /* ForgotPasswordView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7129DFEE78D488823BEB3CFD /* ForgotPasswordView.swift */; };
 		5013629EC17DB006FB0831D0 /* CachedAsyncImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3EBB5FA93D074C0EEAFA4BE /* CachedAsyncImage.swift */; };
 		52FF647019EAA7F9CF8B2BAB /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA9FDE3832CD3BA9AA5EF168 /* AppDelegate.swift */; };
+		D21FA78B6CEAD314187FAA01 /* PushNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = D21FA78B6CEAD314187FAA02 /* PushNotifications.swift */; };
 		53047A5519AC375779328F13 /* MenuTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EDF3A1B22BB692402B046A9 /* MenuTabView.swift */; };
 		5412B4249E0E320E724F4300 /* FilmHeroView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C9191D31F664BA1833D0A96 /* FilmHeroView.swift */; };
 		54CFA714B90A84D71DA556D2 /* AuthServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1E92627E694DF566441D989 /* AuthServiceTests.swift */; };
@@ -269,6 +270,7 @@
 		A3F15F672E99FEFDCA3DBC60 /* ForumPost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForumPost.swift; sourceTree = "<group>"; };
 		A76DA5CAD63C65C4D1D81860 /* NetworkStatusBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkStatusBanner.swift; sourceTree = "<group>"; };
 		AA9FDE3832CD3BA9AA5EF168 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		D21FA78B6CEAD314187FAA02 /* PushNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushNotifications.swift; sourceTree = "<group>"; };
 		AB44D6BE98241F65FD1AA012 /* AppLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLanguage.swift; sourceTree = "<group>"; };
 		AF6C454A8FAC3BE213E8CEBB /* FeaturedHeroSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeaturedHeroSection.swift; sourceTree = "<group>"; };
 		AF979D4C8B82AB222B8FF649 /* FilmsRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmsRepository.swift; sourceTree = "<group>"; };
@@ -347,6 +349,7 @@
 			children = (
 				576842CB1A23D831CD7AA469 /* AppConfiguration.swift */,
 				AA9FDE3832CD3BA9AA5EF168 /* AppDelegate.swift */,
+				D21FA78B6CEAD314187FAA02 /* PushNotifications.swift */,
 				5385438E125483231DEE3FC6 /* FilmCatalogFactory.swift */,
 				869401654B91E049ED8B14D0 /* FilmilaApp.swift */,
 			);
@@ -1017,6 +1020,7 @@
 				0D5834149776237A36EE2CD5 /* AppContainer.swift in Sources */,
 				F970EB5FE258797963E20798 /* AppContainerKey.swift in Sources */,
 				52FF647019EAA7F9CF8B2BAB /* AppDelegate.swift in Sources */,
+				D21FA78B6CEAD314187FAA01 /* PushNotifications.swift in Sources */,
 				74E3D92AF73D3B41866E583E /* AppHeaderView.swift in Sources */,
 				BEB7A3842E55577D2C411B2F /* AppLanguage.swift in Sources */,
 				DAFD53C0B7AED1B114CAB878 /* AppNotification.swift in Sources */,
@@ -1187,7 +1191,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Filmila/Supporting/Filmila.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				DEVELOPMENT_TEAM = SR4R969C56;
+				DEVELOPMENT_TEAM = ZD8RM2PXDL;
 				ENABLE_TESTABILITY = YES;
 				INFOPLIST_FILE = Filmila/Supporting/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Filmila;
@@ -1212,7 +1216,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Filmila/Supporting/Filmila.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				DEVELOPMENT_TEAM = SR4R969C56;
+				DEVELOPMENT_TEAM = ZD8RM2PXDL;
 				ENABLE_TESTABILITY = YES;
 				INFOPLIST_FILE = Filmila/Supporting/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Filmila;

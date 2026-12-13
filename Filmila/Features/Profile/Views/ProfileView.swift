@@ -377,6 +377,7 @@ struct ProfileView: View {
                 .tracking(1.5)
 
             settingsCard
+            PushPreferences()
         }
         .padding(.top, Spacing.sm)
     }

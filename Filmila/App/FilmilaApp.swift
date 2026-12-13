@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct FilmilaApp: App {
+    @Environment(\.scenePhase) private var phase
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     @ObservedObject private var language = AppLanguageController.shared
@@ -30,6 +31,9 @@ struct FilmilaApp: App {
                 .environmentObject(networkMonitor)
                 .environmentObject(container.deepLinkHandler)
                 .preferredColorScheme(.dark)
+                .onChange(of: phase) { if $0 == .active { PushNotifications.shared.refresh() } }
+                .onChange(of: auth.isLoading) { if !$0 { PushNotifications.shared.refresh() } }
+                .onChange(of: auth.session?.user.id) { _ in PushNotifications.shared.refresh() }
                 .onOpenURL { url in
                     container.deepLinkHandler.handle(url)
                 }

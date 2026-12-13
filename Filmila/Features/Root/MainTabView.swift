@@ -307,6 +307,7 @@ private struct ProfileLoggedOutView: View {
                     .padding(.horizontal, Spacing.lg)
 
                 GuestLanguagePicker()
+                PushPreferences()
 
                 Button(String(localized: "auth_create_account"), action: onCreateAccount)
                     .font(.filmilaBodyMedium)
