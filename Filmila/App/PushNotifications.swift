@@ -116,6 +116,7 @@ final class PushNotifications: ObservableObject {
     }
 
     func registered(_ data: Data) {
+        print("[FilmilaPush] APNs registration succeeded")
         registering = false
         registrationFailed = false
         let value = data.pushHex
@@ -124,7 +125,11 @@ final class PushNotifications: ObservableObject {
         refresh(register: false)
     }
 
-    func registrationError() {
+    func registrationError(_ error: Error? = nil) {
+        if let error {
+            let e = error as NSError
+            print("[FilmilaPush] APNs registration failed: domain=\(e.domain) code=\(e.code)")
+        } else { print("[FilmilaPush] APNs registration failed") }
         registering = false
         registrationFailed = true
         failed = true
@@ -142,20 +147,27 @@ final class PushNotifications: ObservableObject {
                 pending = false
                 synced = false
                 permission = await center.notificationSettings().authorizationStatus
+                print("[FilmilaPush] permission=\(permission.rawValue) consent=\(consent)")
                 let allowed = [.authorized, .provisional, .ephemeral].contains(permission)
                 if !allowed { registrationFailed = false }
                 if wantsRegistration && allowed && !registering {
                     registering = true
+                    print("[FilmilaPush] requesting APNs registration")
                     UIApplication.shared.registerForRemoteNotifications()
                 }
                 wantsRegistration = false
-                guard let auth = LiveAppContainer.shared?.sharedAuthService, !auth.isLoading else { continue }
+                guard let auth = LiveAppContainer.shared?.sharedAuthService, !auth.isLoading else { print("[FilmilaPush] waiting for auth bootstrap"); continue }
                 guard permission != .notDetermined || UserDefaults.standard.bool(forKey: "push.attempted") else { continue }
+                var stage = "environment"
                 do {
                     let environment = try PushRouting.environment()
+                    print("[FilmilaPush] environment=\(environment)")
+                    stage = "identity"
                     let identity = try PushIdentity.load(environment: environment)
+                    print("[FilmilaPush] identity ready")
                     installation = environment == "sandbox" ? identity.id.uuidString : nil
-                    guard token != nil || UserDefaults.standard.bool(forKey: "push.attempted") else { continue }
+                    guard token != nil || UserDefaults.standard.bool(forKey: "push.attempted") else { print("[FilmilaPush] waiting for APNs token"); continue }
+                    stage = "session"
                     var request = URLRequest(url: URL(string: "https://www.filmila.com/api/push-register")!)
                     request.timeoutInterval = 12
                     request.httpMethod = "POST"
@@ -176,11 +188,18 @@ final class PushNotifications: ObservableObject {
                     fields["token"] = token
                     request.httpBody = try JSONSerialization.data(withJSONObject: fields)
                     UserDefaults.standard.set(true, forKey: "push.attempted")
+                    stage = "http"
+                    print("[FilmilaPush] POST push-register tokenPresent=\(token != nil)")
                     let (_, response) = try await client.data(for: request)
+                    print("[FilmilaPush] HTTP status=\((response as? HTTPURLResponse)?.statusCode ?? -1)")
                     guard (response as? HTTPURLResponse)?.statusCode == 204 else { throw PushFailure.registration }
                     synced = token != nil || !allowed
                     failed = registrationFailed
-                } catch { failed = true }
+                } catch {
+                    let e = error as NSError
+                    print("[FilmilaPush] failed stage=\(stage) domain=\(e.domain) code=\(e.code)")
+                    failed = true
+                }
             }
         }
     }
