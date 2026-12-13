@@ -233,36 +233,56 @@ struct PushPreferences: View {
         VStack(alignment: .leading, spacing: 12) {
             Label(ar ? "إشعارات الجهاز" : "Push notifications", systemImage: "bell")
                 .font(.headline)
-            if push.permission == .notDetermined {
-                Button(ar ? "طلب إذن الإشعارات" : "Allow notifications") { Task { await push.authorize() } }
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle(ar ? "الأفلام الجديدة والعروض" : "New films and offers",
+                       isOn: Binding(get: { push.consent }, set: { push.setConsent($0) }))
+                    .tint(FilmilaColors.accent)
                     .frame(minHeight: 44)
-            } else {
-                Button(push.permission == .denied
-                       ? (ar ? "الإشعارات متوقفة في إعدادات الجهاز" : "Notifications disabled in Settings")
-                       : (ar ? "إعدادات إشعارات الجهاز" : "System notification settings")) {
-                    if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
-                }.frame(minHeight: 44)
-            }
-            Toggle(ar ? "أوافق على إشعارات الأفلام الجديدة والعروض التسويقية" : "I agree to new film alerts and marketing offers",
-                   isOn: Binding(get: { push.consent }, set: { push.setConsent($0) }))
-                .tint(FilmilaColors.accent)
-            Text(ar ? "اختياري لهذا الجهاز. يمكنك إلغاء الموافقة هنا في أي وقت." : "Optional on this device. You can opt out here at any time.")
-                .font(.footnote)
-            if let installation = push.installation {
-                Text("Sandbox").font(.caption.bold())
-                Text(installation).font(.caption.monospaced()).textSelection(.enabled)
-                    .environment(\.layoutDirection, .leftToRight)
-                Button(ar ? "نسخ معرّف التثبيت" : "Copy installation ID") {
-                    UIPasteboard.general.string = installation
+                Text(ar ? "أوافق على تلقي إشعارات الأفلام الجديدة والعروض التسويقية. يمكنك إيقافها في أي وقت." : "I agree to receive new film alerts and marketing offers. You can opt out at any time.")
+                    .font(.footnote)
+                    .foregroundStyle(FilmilaColors.textSecondary)
+                Divider()
+                if push.permission == .notDetermined {
+                    Button(ar ? "السماح بالإشعارات" : "Allow notifications") { Task { await push.authorize() } }
+                        .frame(minHeight: 44)
+                } else {
+                    Button {
+                        if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+                    } label: {
+                        HStack {
+                            Text(push.permission == .denied
+                                 ? (ar ? "الإشعارات متوقفة في إعدادات الجهاز" : "Notifications disabled in Settings")
+                                 : (ar ? "إعدادات إشعارات الجهاز" : "System notification settings"))
+                            Spacer()
+                            Image(systemName: ar ? "chevron.left" : "chevron.right")
+                                .font(.caption)
+                                .foregroundStyle(FilmilaColors.textSecondary)
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
-                .frame(minHeight: 44)
+                if push.failed {
+                    Button(ar ? "تعذر حفظ الإعدادات، أعد المحاولة" : "Could not save settings. Retry") { push.refresh() }
+                        .font(.footnote)
+                        .frame(minHeight: 44)
+                }
             }
-            if push.failed {
-                Button(ar ? "لم تتزامن الإعدادات. أعد المحاولة" : "Settings not synced. Retry") { push.refresh() }
+            .padding(16)
+            .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 14))
+#if DEBUG
+            if let installation = push.installation {
+                DisclosureGroup(ar ? "معلومات المطور" : "Developer information") {
+                    Button(ar ? "نسخ معرّف التثبيت" : "Copy installation ID") {
+                        UIPasteboard.general.string = installation
+                    }
                     .frame(minHeight: 44)
-            } else if push.synced {
-                Text(ar ? "تمت المزامنة" : "Synced").font(.caption)
+                }
+                .font(.caption)
+                .foregroundStyle(FilmilaColors.textSecondary)
             }
+#endif
         }
         .foregroundStyle(FilmilaColors.textPrimary)
         .padding(.horizontal)
