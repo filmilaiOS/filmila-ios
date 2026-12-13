@@ -23,17 +23,21 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
-        willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        await MainActor.run { PushNotifications.shared.consent ? [.banner, .list, .sound] : [] }
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        DispatchQueue.main.async {
+            completionHandler(PushNotifications.shared.consent ? [.banner, .list, .sound] : [])
+        }
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse) async {
-        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-              let id = PushRouting.filmID(response.notification.request.content.userInfo) else { return }
-        await MainActor.run {
-            // Queue routing independently of the notification delegate completion.
-            Task { @MainActor in
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void) {
+        let id = response.actionIdentifier == UNNotificationDefaultActionIdentifier
+            ? PushRouting.filmID(response.notification.request.content.userInfo) : nil
+        DispatchQueue.main.async {
+            defer { completionHandler() }
+            if let id {
                 LiveAppContainer.shared?.deepLinkHandler.pendingRoute = .filmDetail(filmId: id)
             }
         }
