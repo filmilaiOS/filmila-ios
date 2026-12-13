@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct PostDetailView: View {
+    @Environment(\.locale) private var locale
     @StateObject private var vm: PostDetailViewModel
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var auth: AuthService
@@ -16,31 +17,45 @@ struct PostDetailView: View {
     var body: some View {
         Group {
             if let post = vm.post {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: Spacing.lg) {
-                        HStack(alignment: .top) {
-                            postHeader(post)
-                            Spacer(minLength: 0)
-                            ForumSafetyMenu(postId: post.id, commentId: nil, authorId: post.authorId) {
-                                dismiss()
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            VStack(alignment: .leading, spacing: 22) {
+                                HStack(alignment: .top) {
+                                    postHeader(post, proxy: proxy)
+                                    Spacer(minLength: 0)
+                                    ForumSafetyMenu(postId: post.id, commentId: nil, authorId: post.authorId) {
+                                        dismiss()
+                                    }
+                                }
+                                Text(post.title)
+                                    .font(.title.bold())
+                                    .accessibilityAddTraits(.isHeader)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                if let image = post.imageUrl, !image.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                    CachedAsyncImage(url: image, contentMode: .fit)
+                                        .frame(height: 320)
+                                        .frame(maxWidth: .infinity)
+                                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                                }
+                                postBody(post)
                             }
-                        }
-                        Text(post.title)
-                            .font(.title.weight(.bold))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        if let image = post.imageUrl, !image.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            CachedAsyncImage(url: image, contentMode: .fit)
-                                .frame(height: 260)
+                            .padding(.horizontal, 22)
+                            .padding(.bottom, 36)
+                            .frame(maxWidth: 680)
+
+                            commentsSection
+                                .padding(.horizontal, 22)
+                                .padding(.top, 24)
+                                .padding(.bottom, 88)
+                                .frame(maxWidth: 680)
                                 .frame(maxWidth: .infinity)
-                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                                .background(FilmilaColors.surfaceElevated)
+                                .overlay(alignment: .top) { Divider() }
+                                .id("comments")
                         }
-                        postBody(post)
-                        Divider()
-                        commentComposer
-                        commentsSection
                     }
-                    .padding(.horizontal, Spacing.lg)
-                    .padding(.bottom, Spacing.xxl)
+                    .scrollDismissesKeyboard(.interactively)
                 }
             } else if vm.isLoading {
                 ProgressView()
@@ -62,8 +77,10 @@ struct PostDetailView: View {
                 .padding(.horizontal, Spacing.lg)
             }
         }
-        .background(FilmilaColors.background.ignoresSafeArea())
-        .navigationTitle(String(localized: "community_post_title"))
+        .background(FilmilaColors.surface.ignoresSafeArea())
+        .navigationTitle(vm.post?.isFilmClub == true ? Text("community_film_club_title") : Text("community_discussion_title"))
+        .toolbar(.visible, for: .navigationBar)
+        .toolbar(.hidden, for: .tabBar)
         .navigationBarTitleDisplayMode(.inline)
         .task {
             await vm.load()
@@ -99,12 +116,13 @@ struct PostDetailView: View {
         }
     }
 
-    private func postHeader(_ post: ForumPost) -> some View {
+    private func postHeader(_ post: ForumPost, proxy: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
-            Text(post.displayCategoryName.uppercased())
-                .font(.filmilaLabel)
-                .foregroundStyle(FilmilaColors.accent)
-                .tracking(1.2)
+            if !post.isFilmClub {
+                Text(CommunityCategory.name(post.displayCategoryName, locale: locale))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(FilmilaColors.accentBright)
+            }
 
             HStack(spacing: Spacing.sm) {
                 Text(post.displayAuthorName)
@@ -122,7 +140,16 @@ struct PostDetailView: View {
 
             HStack(spacing: Spacing.md) {
                 if post.displayLikeCount > 0 { Label("\(post.displayLikeCount)", systemImage: "heart") }
-                if !vm.comments.isEmpty { Label("\(vm.comments.count)", systemImage: "bubble.right") }
+                Button {
+                    proxy.scrollTo("comments", anchor: .top)
+                } label: {
+                    HStack(spacing: 6) {
+                        Label("community_comments_heading", systemImage: "bubble.left.and.bubble.right")
+                        Text("\(vm.comments.count)")
+                    }
+                    .frame(minHeight: 44)
+                }
+                .foregroundStyle(FilmilaColors.accentBright)
             }
             .font(.filmilaCaptionMd)
             .foregroundStyle(FilmilaColors.textMuted)
@@ -131,13 +158,38 @@ struct PostDetailView: View {
     }
 
     private func postBody(_ post: ForumPost) -> some View {
-        Text(post.content?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
-             ? (post.content ?? "")
-             : String(localized: "community_post_no_content"))
-            .font(.body)
-            .foregroundStyle(FilmilaColors.textPrimary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .lineSpacing(8)
+        let content = post.content?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let paragraphs = content.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n\n")
+        return VStack(alignment: .leading, spacing: 20) {
+            if content.isEmpty {
+                Text("community_post_no_content")
+            } else {
+                ForEach(paragraphs.indices, id: \.self) { index in
+                    let paragraph = paragraphs[index].trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !paragraph.isEmpty {
+                        paragraphText(paragraph)
+                    }
+                }
+            }
+        }
+        .font(.body)
+        .lineSpacing(6)
+        .foregroundStyle(FilmilaColors.textPrimary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .textSelection(.enabled)
+    }
+
+    @ViewBuilder private func paragraphText(_ paragraph: String) -> some View {
+        let lines = paragraph.split(separator: "\n", maxSplits: 1)
+        if lines.count == 2, lines[0].count < 90,
+           lines[0].range(of: #"^\p{Nd}{1,3}[.)-]\s+"#, options: .regularExpression) != nil {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(String(lines[0])).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Text(String(lines[1]))
+            }
+        } else {
+            Text(paragraph)
+        }
     }
 
     private var commentComposer: some View {
@@ -196,9 +248,18 @@ struct PostDetailView: View {
 
     private var commentsSection: some View {
         VStack(alignment: .leading, spacing: Spacing.md) {
-            Text(String(localized: "community_comments_heading"))
-                .font(.filmilaTitleSm)
-                .foregroundStyle(FilmilaColors.textPrimary)
+            HStack(spacing: 10) {
+                Image(systemName: "bubble.left.and.bubble.right.fill")
+                    .foregroundStyle(FilmilaColors.accentBright)
+                Text("community_comments_heading")
+                Text("\(vm.comments.count)").foregroundStyle(FilmilaColors.textSecondary)
+            }
+            .font(.title3.bold())
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+
+            commentComposer
+            Divider()
 
             if vm.comments.isEmpty {
                 Text(String(localized: "community_comments_empty"))
@@ -230,11 +291,7 @@ private struct ForumCommentRow: View {
                         .font(.filmilaCaption)
                         .foregroundStyle(FilmilaColors.textMuted)
                 }
-            }
-
-            HStack(alignment: .top) {
-                Text(comment.content)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                Spacer(minLength: 0)
                 if let currentUserId, comment.authorId == currentUserId {
                     Menu {
                         Button(role: .destructive, action: onDelete) {
@@ -249,8 +306,10 @@ private struct ForumCommentRow: View {
                     ForumSafetyMenu(postId: nil, commentId: comment.id, authorId: comment.authorId)
                 }
             }
-                .font(.filmilaBody)
-                .foregroundStyle(FilmilaColors.textSecondary)
+            Text(comment.content)
+                .font(.body)
+                .lineSpacing(4)
+                .foregroundStyle(FilmilaColors.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

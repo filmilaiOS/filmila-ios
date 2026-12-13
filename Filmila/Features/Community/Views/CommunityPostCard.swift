@@ -4,12 +4,8 @@ struct CommunityPostCard: View {
     let post: ForumPost
     let badgeColor: Color
 
-    private static let dateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .none
-        return formatter
-    }()
+    @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var hasImage: Bool {
         guard let imageUrl = post.imageUrl?.trimmingCharacters(in: .whitespacesAndNewlines) else {
@@ -32,11 +28,14 @@ struct CommunityPostCard: View {
                 }
                 Spacer(minLength: 44)
             }
-            HStack(alignment: .top, spacing: 12) {
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+            layout {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(post.title).font(.headline).foregroundStyle(FilmilaColors.textPrimary).lineLimit(3)
                     if let content = post.content, !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        Text(content).font(.subheadline).foregroundStyle(FilmilaColors.textSecondary).lineLimit(4)
+                        Text(content).font(.subheadline).foregroundStyle(FilmilaColors.textSecondary).lineSpacing(3).lineLimit(3)
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 if hasImage {
@@ -46,7 +45,7 @@ struct CommunityPostCard: View {
                 }
             }
             HStack(spacing: 14) {
-                Text(post.displayCategoryName).font(.caption.weight(.medium))
+                Text(CommunityCategory.name(post.displayCategoryName, locale: locale)).font(.caption.weight(.medium))
                     .foregroundStyle(badgeColor).padding(.horizontal, 10).padding(.vertical, 5)
                     .background(badgeColor.opacity(0.14), in: Capsule())
                 Spacer(minLength: 0)
@@ -58,7 +57,14 @@ struct CommunityPostCard: View {
         .multilineTextAlignment(.leading)
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 16))
+        .background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(FilmilaColors.cardBorder))
+    }
+}
+
+enum CommunityCategory {
+    static func name(_ name: String, locale: Locale) -> String {
+        guard locale.language.languageCode?.identifier == "ar" else { return name }
+        return ["General": "نقاش عام", "Filmmaking": "صناعة الأفلام", "Film Ideas": "أفكار الأفلام", "Screenwriting": "كتابة السيناريو", "Film Analysis": "تحليل الأفلام", "Acting & Casting": "التمثيل", "Announcements": "الإعلانات", "Collaborations": "التعاون", "Reviews": "المراجعات"][name] ?? name
     }
 }

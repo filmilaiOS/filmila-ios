@@ -202,6 +202,8 @@
 "community_empty_posts" = "لا توجد منشورات بعد.";
 "community_author_anonymous" = "مجهول";
 "community_category_general" = "عام";
+"community_film_club_title" = "نادي الأفلام";
+"community_discussion_title" = "نقاش";
 "community_post_title" = "منشور";
 "community_post_unavailable" = "هذا المنشور غير متاح.";
 "community_post_no_content" = "لا يوجد محتوى.";

@@ -7,6 +7,7 @@ struct CommunityFeedView: View {
     @StateObject private var vm: CommunityFeedViewModel
     @Environment(\.container) private var container
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var section: Section?
     @State private var categoryID: Int?
     private enum Section { case social, explore, cinema, films, discussions }
@@ -74,7 +75,14 @@ struct CommunityFeedView: View {
                     case .films, .discussions:
                         Text(section == .films ? tr("نادي الأفلام", "Film Club") : tr("ساحات النقاش", "Discussions"))
                             .font(.largeTitle.bold())
-                        if section == .discussions { filters }
+                        if section == .discussions {
+                            filters
+                        } else {
+                            Text(tr("اختر فيلمًا واقرأ آراء المشاهدين وشارك برأيك.", "Choose a film to read and join the conversation."))
+                                .font(.subheadline)
+                                .foregroundStyle(FilmilaColors.textSecondary)
+                                .padding(.bottom, 8)
+                        }
                         content(section)
                     }
                 } else {
@@ -87,9 +95,9 @@ struct CommunityFeedView: View {
             .frame(maxWidth: 650)
             .frame(maxWidth: .infinity)
         }
-        .background(FilmilaColors.background.ignoresSafeArea())
+        .background((section == .films || section == .discussions ? FilmilaColors.surface : FilmilaColors.background).ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(embeddedInTab ? .visible : .hidden, for: .tabBar)
+        .toolbar(embeddedInTab ? .automatic : .hidden, for: .tabBar)
         .tint(lavender)
         .task(id: auth.session?.user.id) {
             await loadSocial()
@@ -707,7 +715,7 @@ struct CommunityFeedView: View {
             HStack(spacing: 8) {
                 filter(nil, tr("الكل", "All"))
                 ForEach(vm.categories) { category in
-                    filter(category.id, categoryName(category.name))
+                    filter(category.id, CommunityCategory.name(category.name, locale: locale))
                 }
             }
         }
@@ -720,14 +728,10 @@ struct CommunityFeedView: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
                 .foregroundStyle(categoryID == id ? Color.black : FilmilaColors.textPrimary)
-                .background(categoryID == id ? lavender : FilmilaColors.surface, in: Capsule())
+                .background(categoryID == id ? lavender : FilmilaColors.surfaceBright, in: Capsule())
         }
         .buttonStyle(.plain)
-    }
-
-    private func categoryName(_ name: String) -> String {
-        guard ar else { return name }
-        return ["General": "نقاش عام", "Filmmaking": "صناعة الأفلام", "Film Ideas": "أفكار الأفلام", "Screenwriting": "كتابة السيناريو", "Film Analysis": "تحليل الأفلام", "Acting & Casting": "التمثيل", "Announcements": "الإعلانات", "Collaborations": "التعاون", "Reviews": "المراجعات"][name] ?? name
+        .accessibilityAddTraits(categoryID == id ? .isSelected : [])
     }
 
     @ViewBuilder private func content(_ section: Section) -> some View {
@@ -750,9 +754,9 @@ struct CommunityFeedView: View {
                 .foregroundStyle(FilmilaColors.textSecondary)
                 .frame(maxWidth: .infinity).padding(32)
         } else if section == .films {
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], alignment: .leading, spacing: 20) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: typeSize.isAccessibilitySize ? 1 : 2), alignment: .leading, spacing: 20) {
                 ForEach(posts) { post in
-                    ZStack(alignment: .topTrailing) {
+                    VStack(alignment: .leading, spacing: 0) {
                         NavigationLink {
                             PostDetailView(postId: post.id, container: container)
                                 .toolbar(.hidden, for: .tabBar)
@@ -760,14 +764,28 @@ struct CommunityFeedView: View {
                             VStack(alignment: .leading, spacing: 8) {
                                 Color.clear.aspectRatio(2.0 / 3.0, contentMode: .fit)
                                     .overlay { CachedAsyncImage(url: post.imageUrl, contentMode: .fit) }
-                                    .background(FilmilaColors.surface)
+                                    .background(FilmilaColors.surfaceElevated)
                                     .clipShape(RoundedRectangle(cornerRadius: 10))
-                                Text(post.title).font(.subheadline.weight(.semibold))
+                                Text(post.title).font(.headline).multilineTextAlignment(.leading)
                                     .foregroundStyle(FilmilaColors.textPrimary)
-                                    .lineLimit(3)
+                                    .lineLimit(typeSize.isAccessibilitySize ? nil : 3)
                             }.frame(maxWidth: .infinity, alignment: .leading)
                         }.buttonStyle(.plain)
-                        safety(post)
+                        HStack(spacing: 4) {
+                            Group {
+                                if let count = post.commentCount {
+                                    Label("\(count)", systemImage: "bubble.right")
+                                        .accessibilityLabel(Text("community_comments_heading"))
+                                        .accessibilityValue(Text("\(count)"))
+                                } else {
+                                    Text(post.displayAuthorName).lineLimit(1)
+                                }
+                            }
+                            .font(.subheadline)
+                            .foregroundStyle(FilmilaColors.textSecondary)
+                            Spacer(minLength: 0)
+                            safety(post)
+                        }
                     }
                 }
             }

@@ -202,6 +202,8 @@
 "community_empty_posts" = "No posts yet.";
 "community_author_anonymous" = "Anonymous";
 "community_category_general" = "General";
+"community_film_club_title" = "Film Club";
+"community_discussion_title" = "Discussion";
 "community_post_title" = "Post";
 "community_post_unavailable" = "This post is unavailable.";
 "community_post_no_content" = "No content.";
