@@ -19,7 +19,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     }
 
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
-        PushNotifications.shared.registrationError()
+        PushNotifications.shared.registrationError(error)
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
