@@ -70,6 +70,7 @@ final class AuthService: AuthServiceProtocol, ObservableObject {
     @Published private(set) var isLoading: Bool = true
     @Published private(set) var needsRestoreRetry = false
     @MainActor private var restoreGeneration = 0
+    @MainActor private var restoring = false
 
     private let supabaseManager: SupabaseManager
 
@@ -193,9 +194,24 @@ final class AuthService: AuthServiceProtocol, ObservableObject {
 
     @MainActor
     func restoreSession() async {
+        guard !restoring else { return }
+        restoring = true
         invalidateRestore()
         let request = restoreGeneration
-        defer { if request == restoreGeneration { isLoading = false } }
+        // Release the splash if the SDK is stalled during a notification cold launch.
+        // Do not publish an unvalidated session or cancel the underlying SDK request.
+        let watchdog = Task { @MainActor [weak self] in
+            do { try await Task.sleep(nanoseconds: 8_000_000_000) } catch { return }
+            guard let self, self.restoreGeneration == request, self.isLoading else { return }
+            self.needsRestoreRetry = true
+            self.isLoading = false
+            print("[FilmilaAuth] startup watchdog released splash")
+        }
+        defer {
+            watchdog.cancel()
+            restoring = false
+            if request == restoreGeneration { isLoading = false }
+        }
         do {
             let current = try await supabaseManager.client.auth.session
             guard request == restoreGeneration else { return }
@@ -203,11 +219,13 @@ final class AuthService: AuthServiceProtocol, ObservableObject {
                 clearPublishedAuthState(reason: "account transition")
             }
             try await publishValidated(current, request: request)
+            if request == restoreGeneration { needsRestoreRetry = false }
         } catch {
             guard request == restoreGeneration else { return }
             if isTransientNetworkFailure(error) {
                 needsRestoreRetry = true
             } else {
+                needsRestoreRetry = false
                 clearPublishedAuthState(reason: "session unavailable")
             }
         }

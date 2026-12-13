@@ -32,7 +32,10 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
               let id = PushRouting.filmID(response.notification.request.content.userInfo) else { return }
         await MainActor.run {
-            LiveAppContainer.shared?.deepLinkHandler.pendingRoute = .filmDetail(filmId: id)
+            // Queue routing independently of the notification delegate completion.
+            Task { @MainActor in
+                LiveAppContainer.shared?.deepLinkHandler.pendingRoute = .filmDetail(filmId: id)
+            }
         }
     }
 }

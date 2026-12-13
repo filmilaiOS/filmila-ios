@@ -6,7 +6,7 @@ struct RootView: View {
     @Environment(\.container) private var container
     @EnvironmentObject private var network: NetworkMonitor
     @Environment(\.scenePhase) private var phase
-    @State private var didRunAuthBootstrap = false
+    @State private var bootstrapTask: Task<Void, Never>?
 
     var body: some View {
         Group {
@@ -32,22 +32,18 @@ struct RootView: View {
         .onChange(of: phase) { value in
             if value == .active && auth.needsRestoreRetry { Task { await auth.restoreSession() } }
         }
-        .task {
-            let shouldBootstrap = await MainActor.run {
-                if didRunAuthBootstrap { return false }
-                didRunAuthBootstrap = true
-                return true
-            }
-            guard shouldBootstrap else {
-#if DEBUG
-                print("[FilmilaAuth] RootView bootstrap skipped (already ran)")
-#endif
-                return
-            }
-#if DEBUG
-            print("[FilmilaAuth] RootView starting one-shot auth bootstrap instance=\(ObjectIdentifier(auth))")
-#endif
+        .onAppear { startBootstrap() }
+        .onChange(of: phase) { value in
+            if value == .active && auth.isLoading { startBootstrap() }
+        }
+    }
+
+    private func startBootstrap() {
+        guard auth.isLoading, bootstrapTask == nil else { return }
+        // A view-scoped .task can be cancelled during cold-launch scene transitions.
+        bootstrapTask = Task { @MainActor in
             await auth.restoreSession()
+            bootstrapTask = nil
         }
     }
 }
