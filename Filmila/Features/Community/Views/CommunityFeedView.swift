@@ -1596,6 +1596,8 @@ private struct NativeSocialEngagement: View {
     @FocusState private var replyFocused: Bool
     @EnvironmentObject private var auth: AuthService
     @Environment(\.locale) private var locale
+    @State private var likesReady = false
+    @State private var loadGeneration = 0
     @State private var likes: [Like] = []
     @State private var replies: [Reply] = []
     @State private var expanded = false
@@ -1645,7 +1647,7 @@ private struct NativeSocialEngagement: View {
             Button { Task { await toggleLike() } } label: {
                 HStack { Image(systemName: liked ? "heart.fill" : "heart"); if !likes.isEmpty { Text(String(likes.count)) } }
             }.foregroundStyle(liked ? FilmilaColors.accent : FilmilaColors.textSecondary)
-                .disabled(busy || auth.session == nil)
+                .disabled(busy || !likesReady || auth.session == nil)
                 .frame(minWidth: 44, minHeight: 44)
                 .accessibilityLabel(tr("إعجاب", "Like"))
                 .accessibilityValue(Text(String(likes.count)))
@@ -1720,18 +1722,29 @@ private struct NativeSocialEngagement: View {
     @ViewBuilder private var errorView: some View {
         if let error {
             Text(error).font(.caption).foregroundStyle(FilmilaColors.destructive)
-            Button(String(localized: "home_retry")) { Task { await load() } }.frame(minHeight: 44)
+            Button(String(localized: "home_retry")) { Task { if !busy { await load() } } }.disabled(busy).frame(minHeight: 44)
         }
     }
     @MainActor private func load() async {
+        loadGeneration += 1
+        let request = loadGeneration
+        likesReady = false
         do {
-            likes = try await client.from("social_post_likes").select("user_id").eq("post_id", value: postID.uuidString).execute().value
-            replies = try await client.from("social_post_replies").select("id,user_id,content,created_at").eq("post_id", value: postID.uuidString).order("created_at", ascending: true).limit(100).execute().value
+            let loadedLikes: [Like] = try await client.from("social_post_likes").select("user_id").eq("post_id", value: postID.uuidString).execute().value
+            guard request == loadGeneration, !Task.isCancelled else { return }
+            likes = loadedLikes
+            let loadedReplies: [Reply] = try await client.from("social_post_replies").select("id,user_id,content,created_at").eq("post_id", value: postID.uuidString).order("created_at", ascending: true).limit(100).execute().value
+            guard request == loadGeneration, !Task.isCancelled else { return }
+            replies = loadedReplies
+            likesReady = true
             error = nil
-        } catch { self.error = tr("تعذر تحميل التفاعلات", "Could not load interactions") }
+        } catch {
+            guard request == loadGeneration, !Task.isCancelled else { return }
+            self.error = tr("تعذر تحميل التفاعلات", "Could not load interactions")
+        }
     }
     @MainActor private func toggleLike() async {
-        guard let uid = auth.session?.user.id, !busy else { return }
+        guard let uid = auth.session?.user.id, !busy, likesReady else { return }
         busy = true; defer { busy = false }
         do {
             let removing = liked
@@ -1748,10 +1761,15 @@ private struct NativeSocialEngagement: View {
         guard !content.isEmpty, content.count <= 1000 else { return }
         busy = true; defer { busy = false }
         do {
+            loadGeneration += 1
+            likesReady = false
             try await client.from("social_post_replies").insert(NewReply(post_id: postID, user_id: uid, content: content)).execute()
             if draft.trimmingCharacters(in: .whitespacesAndNewlines) == content { draft = "" }
             await load()
-        } catch { self.error = tr("تعذر إرسال الرد", "Could not send reply") }
+        } catch {
+            await load()
+            self.error = tr("تعذر إرسال الرد", "Could not send reply")
+        }
     }
 }
 
