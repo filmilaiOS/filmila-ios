@@ -1,4 +1,5 @@
 import SwiftUI
+import Supabase
 
 struct PostDetailView: View {
     @Environment(\.locale) private var locale
@@ -10,6 +11,10 @@ struct PostDetailView: View {
     @FocusState private var isCommentFocused: Bool
     @State private var commentToDelete: Int?
     @State private var deleteError: String?
+    @State private var avatars: [UUID: String] = [:]
+    @State private var newestFirst = false
+
+    private func tr(_ ar: String, _ en: String) -> String { locale.identifier.hasPrefix("ar") ? ar : en }
 
     init(postId: Int, container: AppContainer) {
         _vm = StateObject(wrappedValue: PostDetailViewModel(postId: postId, container: container))
@@ -21,6 +26,9 @@ struct PostDetailView: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         VStack(spacing: 0) {
+                            if post.isFilmClub {
+                                clubCard(post, proxy: proxy).padding(12).frame(maxWidth: 680)
+                            } else {
                             VStack(alignment: .leading, spacing: 16) {
                                 HStack(alignment: .top) {
                                     postHeader(post, proxy: proxy)
@@ -53,6 +61,7 @@ struct PostDetailView: View {
                             .padding(.horizontal, 22)
                             .padding(.bottom, 20)
                             .frame(maxWidth: 680)
+                            }
 
                             commentsSection
                                 .padding(.horizontal, 22)
@@ -60,8 +69,7 @@ struct PostDetailView: View {
                                 .padding(.bottom, 16)
                                 .frame(maxWidth: 680)
                                 .frame(maxWidth: .infinity)
-                                .background(FilmilaColors.surfaceElevated)
-                                .overlay(alignment: .top) { Divider() }
+                                .background(FilmilaColors.background)
                                 .id("comments")
                         }
                     }
@@ -94,7 +102,8 @@ struct PostDetailView: View {
                 .padding(.horizontal, Spacing.lg)
             }
         }
-        .background(FilmilaColors.surface.ignoresSafeArea())
+        .background(FilmilaColors.background.ignoresSafeArea())
+        .task(id: vm.comments.compactMap(\.authorId)) { await loadAvatars() }
         .navigationTitle(vm.post?.isFilmClub == true ? Text("community_film_club_title") : Text("community_discussion_title"))
         .toolbar(.visible, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
@@ -131,6 +140,64 @@ struct PostDetailView: View {
         } message: {
             Text(deleteError ?? "")
         }
+    }
+
+    private func loadAvatars() async {
+        let ids = Set(vm.comments.compactMap(\.authorId) + [vm.post?.authorId].compactMap { $0 })
+        guard !ids.isEmpty else { return }
+        struct Avatar: Decodable { let id: UUID; let avatar_url: String? }
+        do {
+            let rows: [Avatar] = try await SupabaseManager.shared.client.from("profiles")
+                .select("id,avatar_url").in("id", values: ids.map { $0.uuidString }).execute().value
+            guard !Task.isCancelled else { return }
+            avatars = Dictionary(rows.compactMap { row in row.avatar_url.map { (row.id, $0) } }, uniquingKeysWith: { first, _ in first })
+        } catch { /* Avatar lookup must not prevent reading comments. */ }
+    }
+
+    private func clubCard(_ post: ForumPost, proxy: ScrollViewProxy) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let image = post.imageUrl, !image.isEmpty {
+                CachedAsyncImage(url: image, contentMode: .fit)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 220)
+                    .background(FilmilaColors.background)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                let parts = post.title.components(separatedBy: " (")
+                Text(parts.first ?? post.title).font(.title2.bold())
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if parts.count == 2 {
+                    Text(parts[1].hasSuffix(")") ? String(parts[1].dropLast()) : parts[1])
+                        .font(.headline).foregroundStyle(FilmilaColors.textSecondary)
+                }
+                postBody(post)
+                HStack(spacing: 10) {
+                    ForumDiscussionAvatar(url: post.authorId.flatMap { avatars[$0] }, name: post.displayAuthorName)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(post.displayAuthorName).font(.subheadline.bold())
+                        if let date = post.createdAt {
+                            Text(CommunityDateFormatting.relativeDate(date)).font(.caption).foregroundStyle(FilmilaColors.textSecondary)
+                        }
+                    }
+                    Spacer()
+                    ForumSafetyMenu(postId: post.id, commentId: nil, authorId: post.authorId) { dismiss() }
+                }
+                Divider()
+                HStack(spacing: 20) {
+                    Button { withAnimation { proxy.scrollTo("comments", anchor: .top) } } label: {
+                        Label(String(vm.comments.count), systemImage: "bubble.left")
+                    }.frame(minHeight: 44)
+                    if post.displayLikeCount > 0 { Label(String(post.displayLikeCount), systemImage: "heart") }
+                    Spacer()
+                    ShareLink(item: post.title + "\n" + (post.content ?? "")) {
+                        Image(systemName: "square.and.arrow.up").frame(width: 44, height: 44)
+                    }
+                }.foregroundStyle(FilmilaColors.textSecondary).buttonStyle(.plain)
+            }.padding(.horizontal, 12).padding(.bottom, 8)
+        }
+        .background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 16))
+        .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(FilmilaColors.textMuted.opacity(0.18)) }
     }
 
     private func postHeader(_ post: ForumPost, proxy: ScrollViewProxy) -> some View {
@@ -217,7 +284,7 @@ struct PostDetailView: View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
             if auth.session != nil {
                 HStack(alignment: .bottom, spacing: 10) {
-                    TextField(language.localized("community_write_comment"), text: $commentDraft, axis: .vertical)
+                    TextField(vm.post?.isFilmClub == true ? tr("شارك برأيك في الفيلم...", "Share your thoughts...") : language.localized("community_write_comment"), text: $commentDraft, axis: .vertical)
                         .lineLimit(1...4)
                         .padding(12)
                         .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 20))
@@ -240,6 +307,7 @@ struct PostDetailView: View {
                         }
                     }
                     .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.circle)
                     .tint(FilmilaColors.accent)
                     .disabled(vm.isSubmittingComment || commentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || commentDraft.count > 2000)
                 }
@@ -264,8 +332,10 @@ struct PostDetailView: View {
             HStack(spacing: 10) {
                 Image(systemName: "bubble.left.and.bubble.right.fill")
                     .foregroundStyle(FilmilaColors.accentBright)
-                Text("community_comments_heading")
+                Text(tr("الردود والنقاشات", "Replies and discussion"))
                 Text("\(vm.comments.count)").foregroundStyle(FilmilaColors.textSecondary)
+                Spacer()
+                Menu { Button(tr("الأحدث", "Newest")) { newestFirst = true }; Button(tr("الأقدم", "Oldest")) { newestFirst = false } } label: { Image(systemName: "arrow.up.arrow.down").font(.subheadline) }
             }
             .font(.title3.bold())
             .accessibilityElement(children: .combine)
@@ -274,12 +344,12 @@ struct PostDetailView: View {
             Divider()
 
             if vm.comments.isEmpty {
-                Text(String(localized: "community_comments_empty"))
+                Text(tr("كن أول من يشارك برأيه", "Be the first to share your thoughts"))
                     .font(.filmilaBody)
                     .foregroundStyle(FilmilaColors.textSecondary)
             } else {
-                ForEach(vm.comments) { comment in
-                    ForumCommentRow(comment: comment, currentUserId: auth.session?.user.id) { commentToDelete = comment.id }
+                ForEach(newestFirst ? Array(vm.comments.reversed()) : vm.comments) { comment in
+                    ForumCommentRow(comment: comment, currentUserId: auth.session?.user.id, avatar: comment.authorId.flatMap { avatars[$0] }) { commentToDelete = comment.id }
                 }
             }
         }
@@ -289,15 +359,13 @@ struct PostDetailView: View {
 private struct ForumCommentRow: View {
     let comment: ForumComment
     let currentUserId: UUID?
+    let avatar: String?
     let onDelete: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
             HStack(spacing: Spacing.sm) {
-                Image(systemName: "person.crop.circle.fill")
-                    .font(.title2)
-                    .foregroundStyle(FilmilaColors.textMuted)
-                    .accessibilityHidden(true)
+                ForumDiscussionAvatar(url: avatar, name: comment.displayAuthorName)
                 Text(comment.displayAuthorName)
                     .font(.filmilaBodyMedium)
                     .foregroundStyle(FilmilaColors.textPrimary)
@@ -329,8 +397,26 @@ private struct ForumCommentRow: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, Spacing.md)
-        .overlay(alignment: .bottom) { Divider() }
+        .padding(12)
+        .background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 14))
+        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(FilmilaColors.textMuted.opacity(0.16)) }
+    }
+}
+
+private struct ForumDiscussionAvatar: View {
+    let url: String?
+    let name: String
+    var body: some View {
+        Group {
+            if let url, !url.isEmpty {
+                CachedAsyncImage(url: url, contentMode: .fill)
+            } else {
+                ZStack {
+                    Circle().fill(FilmilaColors.accent.opacity(0.15))
+                    Text(String(name.prefix(1))).font(.subheadline.bold()).foregroundStyle(FilmilaColors.accent)
+                }
+            }
+        }.frame(width: 38, height: 38).clipShape(Circle()).accessibilityHidden(true)
     }
 }
 
