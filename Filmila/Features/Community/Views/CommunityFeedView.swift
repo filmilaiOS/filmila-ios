@@ -105,6 +105,28 @@ struct CommunityFeedView: View {
             .frame(maxWidth: .infinity)
         }
         .background((section == .films || section == .discussions ? FilmilaColors.surface : FilmilaColors.background).ignoresSafeArea())
+        .navigationDestination(isPresented: Binding(get: { selectedPostID != nil }, set: { if !$0 { selectedPostID = nil; detailFilm = nil } })) {
+            ScrollView {
+                if let id = selectedPostID, let post = socialPosts.first(where: { $0.id == id }) {
+                    socialPostCard(post, detail: true)
+                        .padding(16)
+                        .task(id: post.film_id) {
+                            detailFilm = nil
+                            guard let filmID = post.film_id else { return }
+                            let rows: [SocialAvailableFilm]? = try? await client.from("film_catalog")
+                                .select("id,title,thumbnail_url,filmmaker,genre")
+                                .eq("status", value: "approved").eq("id", value: filmID).execute().value
+                            guard !Task.isCancelled, selectedPostID == id else { return }
+                            detailFilm = rows?.first
+                        }
+                } else {
+                    Text(tr("المنشور غير متاح", "Post unavailable")).padding()
+                }
+            }
+            .background(FilmilaColors.background.ignoresSafeArea())
+            .navigationTitle(tr("المنشور", "Post"))
+            .navigationBarTitleDisplayMode(.inline)
+        }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(embeddedInTab ? .automatic : .hidden, for: .tabBar)
         .tint(lavender)
@@ -643,7 +665,10 @@ struct CommunityFeedView: View {
             }
         }
     }
-    private func socialPostCard(_ post: SocialPost) -> some View {
+    @State private var selectedPostID: UUID?
+    @State private var detailFilm: SocialAvailableFilm?
+
+    private func socialPostCard(_ post: SocialPost, detail: Bool = false) -> some View {
         let member = socialMembers.first { $0.user_id == post.user_id }
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
@@ -666,7 +691,16 @@ struct CommunityFeedView: View {
                 Spacer()
                 postMenu(post)
             }
-            Text(post.content).font(.subheadline).lineSpacing(3).frame(maxWidth: .infinity, alignment: .leading)
+            if detail {
+                Text(post.content).font(.body).lineSpacing(4).frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Button { selectedPostID = post.id } label: {
+                    Text(post.content).font(.subheadline).lineSpacing(3)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .foregroundStyle(FilmilaColors.textPrimary)
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain)
+            }
             if let movie = linkedMovies.first(where: { $0.id == post.movie_id }) {
                 NavigationLink {
                     SocialCuratedMovieDetailView(movie: movie)
@@ -688,15 +722,29 @@ struct CommunityFeedView: View {
                 NavigationLink {
                     FilmDetailView(filmId: filmID, container: container)
                 } label: {
-                    Label(tr("انطباع عن فيلم متاح على فلميلا", "Filmila film impression"), systemImage: "film")
-                        .font(.caption).foregroundStyle(lavender)
+                    if detail, let film = detailFilm, film.id == filmID {
+                        HStack(spacing: 12) {
+                            CachedAsyncImage(url: film.thumbnail_url, contentMode: .fit)
+                                .frame(width: 64, height: 96).clipShape(RoundedRectangle(cornerRadius: 8))
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(tr("انطباع عن فيلم", "Film impression")).font(.caption).foregroundStyle(FilmilaColors.textSecondary)
+                                Text(film.title).font(.headline).foregroundStyle(FilmilaColors.textPrimary)
+                                Text(tr("تفاصيل الفيلم", "Film details")).font(.caption).foregroundStyle(lavender)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.forward").foregroundStyle(lavender)
+                        }.padding(10).background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 10))
+                    } else {
+                        Label(tr("انطباع عن فيلم متاح على فلميلا", "Filmila film impression"), systemImage: "film")
+                            .font(.caption).foregroundStyle(lavender)
+                    }
                 }.buttonStyle(.plain)
             }
             ForEach(Array((post.image_keys ?? []).enumerated()), id: \.offset) { entry in
                 CachedAsyncImage(url: imageURL(entry.element), contentMode: .fit).frame(maxWidth: .infinity).clipShape(RoundedRectangle(cornerRadius: 10))
             }
             HStack {
-                NativeSocialEngagement(postID: post.id, blocked: socialBlocked)
+                NativeSocialEngagement(postID: post.id, blocked: socialBlocked, showReplies: detail, onOpen: detail ? nil : { selectedPostID = post.id })
                 ShareLink(item: post.content) {
                     Image(systemName: "square.and.arrow.up").font(.subheadline)
                         .foregroundStyle(FilmilaColors.textSecondary).frame(width: 44, height: 44)
@@ -1440,6 +1488,8 @@ private struct NativeSocialBlock: Decodable { let blocked_id: UUID }
 private struct NativeSocialEngagement: View {
     let postID: UUID
     let blocked: Set<UUID>
+    var showReplies = false
+    var onOpen: (() -> Void)? = nil
     @EnvironmentObject private var auth: AuthService
     @Environment(\.locale) private var locale
     @State private var likes: [Like] = []
@@ -1466,14 +1516,15 @@ private struct NativeSocialEngagement: View {
                     .frame(minWidth: 44, minHeight: 44)
                     .accessibilityLabel(tr("إعجاب", "Like"))
                     .accessibilityValue(Text(String(likes.count)))
-                Button { expanded.toggle() } label: {
+                Button { if let onOpen { onOpen() } else { expanded.toggle() } } label: {
                     HStack { Image(systemName: "bubble"); if !visibleReplies.isEmpty { Text(String(visibleReplies.count)) } }
                 }.frame(minWidth: 44, minHeight: 44)
                     .accessibilityLabel(tr("الردود", "Replies"))
                     .accessibilityValue(Text(String(visibleReplies.count)))
                 Spacer()
             }.buttonStyle(.plain)
-            if expanded {
+            if expanded || showReplies {
+                Text(tr("الردود والنقاش", "Replies and discussion")).font(.headline)
                 ForEach(visibleReplies) { reply in
                     Text(reply.content).font(.subheadline).padding(8)
                 }
