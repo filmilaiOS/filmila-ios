@@ -106,10 +106,16 @@ struct CommunityFeedView: View {
         }
         .background((section == .films || section == .discussions ? FilmilaColors.surface : FilmilaColors.background).ignoresSafeArea())
         .navigationDestination(isPresented: Binding(get: { selectedPostID != nil }, set: { if !$0 { selectedPostID = nil; detailFilm = nil } })) {
-            ScrollView {
+            Group {
                 if let id = selectedPostID, let post = socialPosts.first(where: { $0.id == id }) {
-                    socialPostCard(post, detail: true)
-                        .padding(16)
+                    NativeSocialEngagement(postID: post.id, blocked: socialBlocked, showReplies: true,
+                        detailHeader: AnyView(socialPostCard(post, detail: true)),
+                        shareText: post.content,
+                        replyName: { uid in socialMembers.first(where: { $0.user_id == uid })?.display_name },
+                        replyAvatar: { uid in
+                            guard let key = socialMembers.first(where: { $0.user_id == uid })?.avatar_url else { return nil }
+                            return imageURL(key)
+                        })
                         .task(id: post.film_id) {
                             detailFilm = nil
                             guard let filmID = post.film_id else { return }
@@ -126,6 +132,7 @@ struct CommunityFeedView: View {
             .background(FilmilaColors.background.ignoresSafeArea())
             .navigationTitle(tr("المنشور", "Post"))
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .tabBar)
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(embeddedInTab ? .automatic : .hidden, for: .tabBar)
@@ -743,12 +750,14 @@ struct CommunityFeedView: View {
             ForEach(Array((post.image_keys ?? []).enumerated()), id: \.offset) { entry in
                 CachedAsyncImage(url: imageURL(entry.element), contentMode: .fit).frame(maxWidth: .infinity).clipShape(RoundedRectangle(cornerRadius: 10))
             }
+            if !detail {
             HStack {
-                NativeSocialEngagement(postID: post.id, blocked: socialBlocked, showReplies: detail, onOpen: detail ? nil : { selectedPostID = post.id })
+                NativeSocialEngagement(postID: post.id, blocked: socialBlocked, onOpen: { selectedPostID = post.id })
                 ShareLink(item: post.content) {
                     Image(systemName: "square.and.arrow.up").font(.subheadline)
                         .foregroundStyle(FilmilaColors.textSecondary).frame(width: 44, height: 44)
                 }.accessibilityLabel(tr("مشاركة", "Share"))
+            }
             }
         }.padding(.horizontal, 12).padding(.vertical, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1490,6 +1499,11 @@ private struct NativeSocialEngagement: View {
     let blocked: Set<UUID>
     var showReplies = false
     var onOpen: (() -> Void)? = nil
+    var detailHeader: AnyView? = nil
+    var shareText: String? = nil
+    var replyName: ((UUID) -> String?)? = nil
+    var replyAvatar: ((UUID) -> URL?)? = nil
+    @FocusState private var replyFocused: Bool
     @EnvironmentObject private var auth: AuthService
     @Environment(\.locale) private var locale
     @State private var likes: [Like] = []
@@ -1499,7 +1513,7 @@ private struct NativeSocialEngagement: View {
     @State private var busy = false
     @State private var error: String?
     private struct Like: Codable { let user_id: UUID }
-    private struct Reply: Decodable, Identifiable { let id: UUID; let user_id: UUID; let content: String }
+    private struct Reply: Decodable, Identifiable { let id: UUID; let user_id: UUID; let content: String; let created_at: String? }
     private struct NewLike: Encodable { let post_id: UUID; let user_id: UUID }
     private struct NewReply: Encodable { let post_id: UUID; let user_id: UUID; let content: String }
     private var client: SupabaseClient { SupabaseManager.shared.client }
@@ -1507,46 +1521,122 @@ private struct NativeSocialEngagement: View {
     private var liked: Bool { likes.contains { $0.user_id == auth.session?.user.id } }
     private func tr(_ ar: String, _ en: String) -> String { locale.language.languageCode?.identifier == "ar" ? ar : en }
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 24) {
-                Button { Task { await toggleLike() } } label: {
-                    HStack { Image(systemName: liked ? "heart.fill" : "heart"); if !likes.isEmpty { Text(String(likes.count)) } }
-                }.foregroundStyle(liked ? FilmilaColors.accent : FilmilaColors.textSecondary)
-                    .disabled(busy || auth.session == nil)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .accessibilityLabel(tr("إعجاب", "Like"))
-                    .accessibilityValue(Text(String(likes.count)))
-                Button { if let onOpen { onOpen() } else { expanded.toggle() } } label: {
-                    HStack { Image(systemName: "bubble"); if !visibleReplies.isEmpty { Text(String(visibleReplies.count)) } }
-                }.frame(minWidth: 44, minHeight: 44)
-                    .accessibilityLabel(tr("الردود", "Replies"))
-                    .accessibilityValue(Text(String(visibleReplies.count)))
-                Spacer()
-            }.buttonStyle(.plain)
-            if expanded || showReplies {
-                Text(tr("الردود والنقاش", "Replies and discussion")).font(.headline)
-                ForEach(visibleReplies) { reply in
-                    Text(reply.content).font(.subheadline).padding(8)
+        Group {
+            if let detailHeader {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        detailHeader
+                        actions
+                        Divider()
+                        Text(tr("الردود والنقاش", "Replies and discussion")).font(.headline)
+                        replyList
+                        errorView
+                    }.padding(16)
                 }
-                if auth.session != nil {
-                    HStack {
-                        TextField(tr("اكتب ردًا", "Write a reply"), text: $draft)
-                        Button(tr("إرسال", "Send")) { Task { await send() } }
-                            .disabled(busy || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || draft.count > 1000)
+                .scrollDismissesKeyboard(.interactively)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if auth.session != nil { composer }
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 10) {
+                    actions
+                    if expanded || showReplies {
+                        replyList
+                        if auth.session != nil { composer }
                     }
+                    errorView
                 }
-            }
-            if let error {
-                Text(error).font(.caption).foregroundStyle(FilmilaColors.destructive)
-                Button(String(localized: "home_retry")) { Task { await load() } }
-                    .frame(minHeight: 44)
             }
         }.task(id: postID) { await load() }
+    }
+
+    private var actions: some View {
+        HStack(spacing: 24) {
+            Button { Task { await toggleLike() } } label: {
+                HStack { Image(systemName: liked ? "heart.fill" : "heart"); if !likes.isEmpty { Text(String(likes.count)) } }
+            }.foregroundStyle(liked ? FilmilaColors.accent : FilmilaColors.textSecondary)
+                .disabled(busy || auth.session == nil)
+                .frame(minWidth: 44, minHeight: 44)
+                .accessibilityLabel(tr("إعجاب", "Like"))
+                .accessibilityValue(Text(String(likes.count)))
+            Button {
+                if detailHeader != nil { replyFocused = auth.session != nil }
+                else if let onOpen { onOpen() }
+                else { expanded.toggle() }
+            } label: {
+                HStack { Image(systemName: "bubble"); if !visibleReplies.isEmpty { Text(String(visibleReplies.count)) } }
+            }.frame(minWidth: 44, minHeight: 44)
+                .accessibilityLabel(tr("الردود", "Replies"))
+                .accessibilityValue(Text(String(visibleReplies.count)))
+            Spacer()
+            if let shareText {
+                ShareLink(item: shareText) {
+                    Image(systemName: "square.and.arrow.up").foregroundStyle(FilmilaColors.textSecondary)
+                        .frame(width: 44, height: 44)
+                }.accessibilityLabel(tr("مشاركة", "Share"))
+            }
+        }.buttonStyle(.plain)
+    }
+
+    private var replyList: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if visibleReplies.isEmpty && detailHeader != nil {
+                Text(tr("كن أول من يشارك برأيه", "Be the first to reply")).font(.subheadline).foregroundStyle(FilmilaColors.textSecondary)
+            }
+            ForEach(visibleReplies) { reply in
+                HStack(alignment: .top, spacing: 10) {
+                    if let url = replyAvatar?(reply.user_id) {
+                        CachedAsyncImage(url: url).frame(width: 32, height: 32).clipShape(Circle())
+                    } else {
+                        Image(systemName: "person.crop.circle.fill").font(.system(size: 32)).foregroundStyle(FilmilaColors.textSecondary)
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(replyName?(reply.user_id) ?? tr("عضو فلميلا", "Filmila member")).font(.subheadline.bold())
+                        if let raw = reply.created_at {
+                            if let date = ISO8601DateFormatter().date(from: raw) ?? { let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f.date(from: raw) }() {
+                                Text(date, style: .relative).font(.caption).foregroundStyle(FilmilaColors.textSecondary)
+                            }
+                        }
+                        Text(reply.content).font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                Divider()
+            }
+        }
+    }
+
+    private var composer: some View {
+        HStack(alignment: .bottom, spacing: 10) {
+            TextField(tr("اكتب ردك...", "Write a reply..."), text: $draft, axis: .vertical)
+                .lineLimit(1...5)
+                .focused($replyFocused)
+                .padding(12)
+                .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 20))
+            Button { Task { await send() } } label: {
+                Image(systemName: "arrow.up").font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Color.white)
+                    .frame(width: 44, height: 44)
+                    .background(FilmilaColors.accent.opacity(canSend ? 1 : 0.35), in: Circle())
+            }.buttonStyle(.plain).disabled(!canSend)
+                .accessibilityLabel(tr("إرسال", "Send"))
+        }.padding(.horizontal, 16).padding(.vertical, 10)
+            .background(FilmilaColors.background)
+    }
+
+    private var canSend: Bool {
+        !busy && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && draft.count <= 1000
+    }
+
+    @ViewBuilder private var errorView: some View {
+        if let error {
+            Text(error).font(.caption).foregroundStyle(FilmilaColors.destructive)
+            Button(String(localized: "home_retry")) { Task { await load() } }.frame(minHeight: 44)
+        }
     }
     @MainActor private func load() async {
         do {
             likes = try await client.from("social_post_likes").select("user_id").eq("post_id", value: postID.uuidString).execute().value
-            replies = try await client.from("social_post_replies").select("id,user_id,content").eq("post_id", value: postID.uuidString).order("created_at", ascending: true).limit(100).execute().value
+            replies = try await client.from("social_post_replies").select("id,user_id,content,created_at").eq("post_id", value: postID.uuidString).order("created_at", ascending: true).limit(100).execute().value
             error = nil
         } catch { self.error = tr("تعذر تحميل التفاعلات", "Could not load interactions") }
     }
