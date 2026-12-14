@@ -72,10 +72,12 @@ final class HomeViewModel: ObservableObject {
         let ratings = known.compactMap { film in film.averageRating.map { (film.id, $0) } }
         averageRatingByFilmId = Dictionary(ratings, uniquingKeysWith: { first, _ in first })
         if viewer != nil, let rows = try? await progressRepo.fetchContinueWatching() {
+            guard request == generation, !Task.isCancelled else { return }
             let items = await resolveContinueWatching(rows, knownFilms: known)
             guard request == generation, !Task.isCancelled else { return }
             continueWatchingItems = items
         }
+        guard request == generation, !Task.isCancelled else { return }
         let missing = Set((known + continueWatchingItems.map(\.film)).map(\.id))
             .filter { (averageRatingByFilmId[$0] ?? 0) <= 0 }
         if !missing.isEmpty, let extra = try? await filmsRepo.fetchAverageRatings(forFilmIds: Array(missing)),
