@@ -35,6 +35,8 @@ struct MainTabView: View {
         appearance.configureWithOpaqueBackground()
         appearance.backgroundColor = UIColor(FilmilaColors.background).withAlphaComponent(1)
         appearance.shadowColor = UIColor.white.withAlphaComponent(0.08)
+        UITabBar.appearance().isTranslucent = false
+        UITabBar.appearance().backgroundColor = UIColor(FilmilaColors.background)
         UITabBar.appearance().standardAppearance = appearance
         UITabBar.appearance().scrollEdgeAppearance = appearance
         UITabBar.appearance().unselectedItemTintColor = UIColor(FilmilaColors.textMuted)
@@ -75,6 +77,8 @@ struct MainTabView: View {
             .tabItem {
                 Label(language.localized("tab_home"), systemImage: "house")
             }
+            .toolbarBackground(FilmilaColors.background, for: .tabBar)
+            .toolbarBackground(.visible, for: .tabBar)
             .tag(MainTabTag.home)
 
             NavigationStack {
@@ -91,6 +95,8 @@ struct MainTabView: View {
             .tabItem {
                 Label(language.localized("tab_search"), systemImage: "safari")
             }
+            .toolbarBackground(FilmilaColors.background, for: .tabBar)
+            .toolbarBackground(.visible, for: .tabBar)
             .tag(MainTabTag.search)
 
             NavigationStack {
@@ -101,6 +107,8 @@ struct MainTabView: View {
             .tabItem {
                 Label(language.prefersArabic ? "المجتمع" : "Community", systemImage: "bubble.left.and.bubble.right")
             }
+            .toolbarBackground(FilmilaColors.background, for: .tabBar)
+            .toolbarBackground(.visible, for: .tabBar)
             .tag(MainTabTag.community)
 
             NavigationStack {
@@ -116,6 +124,8 @@ struct MainTabView: View {
             .tabItem {
                 Label(language.localized("tab_watchlist"), systemImage: "bookmark")
             }
+            .toolbarBackground(FilmilaColors.background, for: .tabBar)
+            .toolbarBackground(.visible, for: .tabBar)
             .tag(MainTabTag.watchlist)
 
             NavigationStack {
@@ -129,6 +139,8 @@ struct MainTabView: View {
             .tabItem {
                 Label(language.localized("tab_profile"), systemImage: "person")
             }
+            .toolbarBackground(FilmilaColors.background, for: .tabBar)
+            .toolbarBackground(.visible, for: .tabBar)
             .tag(MainTabTag.profile)
         }
         .tint(FilmilaColors.accent)

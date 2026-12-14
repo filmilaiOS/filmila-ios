@@ -91,7 +91,7 @@ struct CommunityFeedView: View {
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 20)
-            .padding(.bottom, 80)
+            .padding(.bottom, 96)
             .frame(maxWidth: 650)
             .frame(maxWidth: .infinity)
         }
@@ -182,7 +182,7 @@ struct CommunityFeedView: View {
                             .frame(width: 96, height: 144)
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(post.title).font(.headline).foregroundStyle(FilmilaColors.textPrimary)
+                            featuredFilmTitle(post.title)
                             if let content = post.content { Text(content).font(.caption).lineLimit(4).foregroundStyle(FilmilaColors.textSecondary) }
                             Label(tr("انضم للنقاش", "Join the discussion"), systemImage: "arrow.forward")
                                 .font(.caption.bold()).foregroundStyle(FilmilaColors.accent)
@@ -197,6 +197,32 @@ struct CommunityFeedView: View {
             Text(tr("نقاشات الأعضاء", "Member conversations")).font(.headline)
             socialSpace
         }
+    }
+
+    private func featuredFilmTitle(_ title: String) -> some View {
+        // Split only an explicitly parenthesized Arabic translation; preserve other titles.
+        let pattern = #"^\s*(.+?)\s*\(([\p{Arabic}][^()]*)\)\s*(.*)$"#
+        let match = try? NSRegularExpression(pattern: pattern).firstMatch(in: title, range: NSRange(title.startIndex..., in: title))
+        let parts: (String, String)? = match.flatMap { result in
+            guard let first = Range(result.range(at: 1), in: title),
+                  let second = Range(result.range(at: 2), in: title),
+                  let tail = Range(result.range(at: 3), in: title) else { return nil }
+            let suffix = String(title[tail]).trimmingCharacters(in: .whitespacesAndNewlines)
+            return (String(title[first]), String(title[second]) + (suffix.isEmpty ? "" : " " + suffix))
+        }
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(parts?.0 ?? title)
+                .font(.headline)
+                .foregroundStyle(FilmilaColors.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let parts {
+                Text(parts.1)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(FilmilaColors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var landing: some View {
@@ -508,7 +534,7 @@ struct CommunityFeedView: View {
             if let socialActionError { Text(socialActionError).font(.caption).foregroundStyle(FilmilaColors.textSecondary) }
             ForEach(Array(visibleSocialPosts.prefix(visibleLimit))) { post in
                 let member = socialMembers.first { $0.user_id == post.user_id }
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 9) {
                     HStack(spacing: 10) {
                         Button { selectedSocialProfile = SocialProfileRoute(id: post.user_id) } label: {
                             if let key = member?.avatar_url {
@@ -565,7 +591,7 @@ struct CommunityFeedView: View {
                                 .foregroundStyle(FilmilaColors.textSecondary).frame(width: 44, height: 44)
                         }.accessibilityLabel(tr("مشاركة", "Share"))
                     }
-                }.padding(.vertical, 12)
+                }.padding(.vertical, 10)
                     .padding(.horizontal, 4)
                     .overlay(alignment: .bottom) { Divider() }
             }
