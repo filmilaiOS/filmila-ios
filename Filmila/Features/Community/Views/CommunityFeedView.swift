@@ -27,6 +27,7 @@ struct CommunityFeedView: View {
     @EnvironmentObject private var auth: AuthService
     @State private var socialPosts: [SocialPost] = []
     @State private var linkedMovies: [SocialCuratedMovie] = []
+    @State private var linkedFilms: [SocialAvailableFilm] = []
     @State private var featuredMovies: [SocialCuratedMovie] = []
     @State private var socialMembers: [SocialMember] = []
     @State private var socialBlocked: Set<UUID> = []
@@ -243,10 +244,9 @@ struct CommunityFeedView: View {
             .background {
                 ZStack {
                     RadialGradient(colors: [lavender.opacity(0.20), .clear], center: .center, startRadius: 4, endRadius: 95)
-                    Image(systemName: "film")
-                        .font(.system(size: 70, weight: .ultraLight))
-                        .rotationEffect(.degrees(-22))
-                        .foregroundStyle(lavender.opacity(0.13))
+                    cinemaArtwork(projector: false)
+                        .frame(width: 128, height: 76)
+                        .opacity(0.65)
                 }.allowsHitTesting(false).accessibilityHidden(true)
             }
             ScrollView(.horizontal, showsIndicators: false) {
@@ -273,6 +273,13 @@ struct CommunityFeedView: View {
                                 .font(.caption.bold()).frame(width: 32, height: 32)
                                 .background(FilmilaColors.surfaceElevated, in: Circle())
                         }.padding(8)
+                        .background(alignment: .trailing) {
+                            cinemaArtwork(projector: true)
+                                .frame(width: 124, height: 62)
+                                .opacity(0.65)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
                     }.buttonStyle(.plain)
                     NavigationLink {
                         PostDetailView(postId: post.id, container: container)
@@ -286,14 +293,16 @@ struct CommunityFeedView: View {
                                     .font(.caption2.bold()).foregroundStyle(Color.white)
                                     .padding(.horizontal, 8).padding(.vertical, 4)
                                     .background(FilmilaColors.accent, in: Capsule())
+                                    .frame(maxWidth: .infinity, alignment: .trailing)
                                 featuredFilmTitle(post.title)
                                 if let content = post.content {
                                     Text(content).font(.caption).lineLimit(2).foregroundStyle(FilmilaColors.textSecondary)
                                 }
                                 Label(tr("انضم للنقاش", "Join the discussion"), systemImage: "arrow.forward")
                                     .font(.caption.bold()).foregroundStyle(Color.white)
-                                    .padding(.horizontal, 12).padding(.vertical, 8)
+                                    .padding(.horizontal, 10).padding(.vertical, 6)
                                     .background(FilmilaColors.accent, in: Capsule())
+                                    .frame(maxWidth: .infinity, alignment: .trailing)
                             }.frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .padding(10)
@@ -308,10 +317,48 @@ struct CommunityFeedView: View {
                 }
                 .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(lavender.opacity(0.22)))
             }
-            Label(tr("نبض السينما الآن · آراء ونقاشات", "Cinema now · Conversations"), systemImage: "waveform")
-                .font(.headline)
-                .foregroundStyle(FilmilaColors.textPrimary)
+            HStack(spacing: 6) {
+                Image(systemName: "waveform").foregroundStyle(lavender)
+                Text(tr("نبض السينما الآن · آراء ونقاشات", "Cinema now · Conversations"))
+                    .foregroundStyle(FilmilaColors.textPrimary)
+            }.font(.subheadline.weight(.semibold))
             socialSpace
+        }
+    }
+
+    // Local vector artwork: no network requests or external assets.
+    private func cinemaArtwork(projector: Bool) -> some View {
+        Canvas { context, size in
+            let scale = min(size.width / 128, size.height / 76)
+            var ctx = context
+            ctx.scaleBy(x: scale, y: scale)
+            func reel(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat) {
+                let rect = CGRect(x: x-r, y: y-r, width: r*2, height: r*2)
+                ctx.fill(Path(ellipseIn: rect), with: .linearGradient(Gradient(colors: [lavender.opacity(0.85), Color.black]), startPoint: CGPoint(x: x-r,y: y-r), endPoint: CGPoint(x: x+r,y: y+r)))
+                ctx.stroke(Path(ellipseIn: rect), with: .color(lavender.opacity(0.7)), lineWidth: 1)
+                for i in 0..<5 {
+                    let a = Double(i) * 2 * Double.pi / 5
+                    let hx = x + CGFloat(cos(a))*r*0.56
+                    let hy = y + CGFloat(sin(a))*r*0.56
+                    ctx.fill(Path(ellipseIn: CGRect(x: hx-r*0.22,y: hy-r*0.22,width: r*0.44,height: r*0.44)), with: .color(Color.black.opacity(0.85)))
+                }
+                ctx.fill(Path(ellipseIn: CGRect(x: x-2,y: y-2,width: 4,height: 4)), with: .color(lavender))
+            }
+            if projector {
+                var beam = Path()
+                beam.move(to: CGPoint(x: 57,y: 43))
+                beam.addLine(to: CGPoint(x: 128,y: 12))
+                beam.addLine(to: CGPoint(x: 128,y: 70))
+                beam.closeSubpath()
+                ctx.fill(beam, with: .linearGradient(Gradient(colors: [lavender.opacity(0.7), .clear]), startPoint: CGPoint(x: 57,y: 43), endPoint: CGPoint(x: 128,y: 43)))
+                ctx.fill(Path(roundedRect: CGRect(x: 15,y: 33,width: 42,height: 31),cornerRadius: 5), with: .color(Color.black.opacity(0.9)))
+                ctx.stroke(Path(roundedRect: CGRect(x: 15,y: 33,width: 42,height: 31),cornerRadius: 5), with: .color(lavender.opacity(0.5)), lineWidth: 1)
+                reel(23, 23, 16)
+                reel(49, 18, 14)
+            } else {
+                reel(72, 37, 34)
+                reel(45, 40, 27)
+            }
         }
     }
 
@@ -681,7 +728,12 @@ struct CommunityFeedView: View {
                     .select("id,title,title_en,poster_key,release_year,synopsis,director,genre,discussion_prompt,is_featured")
                     .eq("is_published", value: true).in("id", values: movieIDs).execute().value) ?? []
             } else { linkedMovies = [] }
+            let filmIDs = Array(Set(visible.compactMap { $0.film_id }))
+            let films: [SocialAvailableFilm] = filmIDs.isEmpty ? [] : ((try? await client.from("film_catalog")
+                .select("id,title,thumbnail_url,filmmaker,genre")
+                .eq("status", value: "approved").in("id", values: filmIDs.map { String($0) }).execute().value) ?? [])
             guard !Task.isCancelled else { return }
+            linkedFilms = films
             socialMembers = members.filter { !socialBlocked.contains($0.user_id) }
             socialPosts = visible.filter { !socialBlocked.contains($0.user_id) }
             socialError = nil
@@ -767,10 +819,10 @@ struct CommunityFeedView: View {
                 NavigationLink {
                     FilmDetailView(filmId: filmID, container: container)
                 } label: {
-                    if detail, let film = detailFilm, film.id == filmID {
+                    if let film = (detail && detailFilm?.id == filmID ? detailFilm : linkedFilms.first(where: { $0.id == filmID })) {
                         HStack(spacing: 12) {
                             CachedAsyncImage(url: film.thumbnail_url, contentMode: .fit)
-                                .frame(width: 64, height: 96).clipShape(RoundedRectangle(cornerRadius: 8))
+                                .frame(width: detail ? 64 : 44, height: detail ? 96 : 66).clipShape(RoundedRectangle(cornerRadius: 8))
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(tr("انطباع عن فيلم", "Film impression")).font(.caption).foregroundStyle(FilmilaColors.textSecondary)
                                 Text(film.title).font(.headline).foregroundStyle(FilmilaColors.textPrimary)
