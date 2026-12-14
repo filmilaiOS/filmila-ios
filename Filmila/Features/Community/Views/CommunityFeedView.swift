@@ -222,14 +222,14 @@ struct CommunityFeedView: View {
 
     // Show the latest posts directly, with shortcuts to the other community areas.
     private var socialLanding: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 4) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(tr("المجتمع", "Community")).font(.title.bold())
                     Text(tr("ملتقى صنّاع وعشاق الأفلام القصيرة", "A space for short film lovers and creators"))
                         .font(.caption).foregroundStyle(FilmilaColors.textSecondary)
                 }
-                Spacer()
+                Spacer(minLength: 0)
                 if auth.session != nil {
                     Button { showingProfile = true } label: {
                         Image(systemName: "person.crop.circle").font(.title2).foregroundStyle(FilmilaColors.textPrimary).frame(width: 44, height: 44)
@@ -239,56 +239,94 @@ struct CommunityFeedView: View {
                     Image(systemName: "magnifyingglass").font(.title2).foregroundStyle(FilmilaColors.textPrimary).frame(width: 44, height: 44)
                 }.accessibilityLabel(tr("استكشف المجتمع", "Explore community"))
             }
+            .padding(.vertical, 8)
+            .background {
+                ZStack {
+                    RadialGradient(colors: [lavender.opacity(0.20), .clear], center: .center, startRadius: 4, endRadius: 95)
+                    Image(systemName: "film")
+                        .font(.system(size: 70, weight: .ultraLight))
+                        .rotationEffect(.degrees(-22))
+                        .foregroundStyle(lavender.opacity(0.13))
+                }.allowsHitTesting(false).accessibilityHidden(true)
+            }
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     communityPill(tr("الكل", "All"), selected: true) { section = nil; categoryID = nil; followingOnly = false }
-                    communityPill(tr("نادي الأفلام", "Film club")) { section = .films }
-                    communityPill(tr("سينما ونقاش", "Cinema & discussion")) { categoryID = nil; section = .discussions }
-                    communityPill(tr("الأفلام", "Films")) { section = .cinema }
-                    communityPill(tr("استكشف", "Explore")) { section = .explore }
+                    communityPill(tr("نادي الأفلام", "Film club"), icon: "film", highlighted: true) { section = .films }
+                    communityPill(tr("سينما ونقاش", "Cinema & discussion"), icon: "bubble.left") { categoryID = nil; section = .discussions }
+                    communityPill(tr("الأفلام", "Films"), icon: "film.circle") { section = .cinema }
+                    communityPill(tr("استكشف", "Explore"), icon: "magnifyingglass") { section = .explore }
                 }
             }
             if let post = vm.posts.filter({ $0.isFilmClub }).max(by: { ($0.createdAt ?? .distantPast) < ($1.createdAt ?? .distantPast) }) {
-                HStack {
-                    Text(tr("من نادي الأفلام", "From the Film Club")).font(.headline)
-                    Spacer()
-                    Button(tr("عرض الكل", "View all")) { section = .films }
-                        .font(.caption).foregroundStyle(FilmilaColors.textSecondary).buttonStyle(.plain)
-                }
-                NavigationLink {
-                    PostDetailView(postId: post.id, container: container)
-                } label: {
-                    HStack(alignment: .top, spacing: 14) {
-                        CachedAsyncImage(url: post.imageUrl, contentMode: .fit)
-                            .frame(width: 96, height: 144)
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
-                        VStack(alignment: .leading, spacing: 8) {
-                            featuredFilmTitle(post.title)
-                            if let content = post.content { Text(content).font(.caption).lineLimit(4).foregroundStyle(FilmilaColors.textSecondary) }
-                            Label(tr("انضم للنقاش", "Join the discussion"), systemImage: "arrow.forward")
-                                .font(.caption.bold()).foregroundStyle(FilmilaColors.accent)
+                VStack(alignment: .leading, spacing: 10) {
+                    Button { section = .films } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 5) {
+                                Label(tr("نادي الأفلام", "Film Club"), systemImage: "film")
+                                    .font(.title3.bold()).foregroundStyle(FilmilaColors.textPrimary)
+                                Text(tr("نقاشات، تحليلات، وآراء حول أهم الأفلام", "Discussions, analysis and film opinions"))
+                                    .font(.caption).foregroundStyle(FilmilaColors.textSecondary)
+                            }
+                            Spacer(minLength: 4)
+                            Image(systemName: "chevron.forward")
+                                .font(.caption.bold()).frame(width: 32, height: 32)
+                                .background(FilmilaColors.surfaceElevated, in: Circle())
+                        }.padding(8)
+                    }.buttonStyle(.plain)
+                    NavigationLink {
+                        PostDetailView(postId: post.id, container: container)
+                    } label: {
+                        HStack(alignment: .top, spacing: 10) {
+                            CachedAsyncImage(url: post.imageUrl, contentMode: .fit)
+                                .frame(width: 82, height: 123)
+                                .clipShape(RoundedRectangle(cornerRadius: 9))
+                            VStack(alignment: .leading, spacing: 5) {
+                                Label(tr("نقاش مميز", "Featured discussion"), systemImage: "flame.fill")
+                                    .font(.caption2.bold()).foregroundStyle(Color.white)
+                                    .padding(.horizontal, 8).padding(.vertical, 4)
+                                    .background(FilmilaColors.accent, in: Capsule())
+                                featuredFilmTitle(post.title)
+                                if let content = post.content {
+                                    Text(content).font(.caption).lineLimit(2).foregroundStyle(FilmilaColors.textSecondary)
+                                }
+                                Label(tr("انضم للنقاش", "Join the discussion"), systemImage: "arrow.forward")
+                                    .font(.caption.bold()).foregroundStyle(Color.white)
+                                    .padding(.horizontal, 12).padding(.vertical, 8)
+                                    .background(FilmilaColors.accent, in: Capsule())
+                            }.frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .padding(14)
-                    .background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 16))
-                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(lavender.opacity(0.25)))
-                }.buttonStyle(.plain)
+                        .padding(10)
+                        .background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 14))
+                        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(lavender.opacity(0.35)))
+                    }.buttonStyle(.plain)
+                }
+                .padding(9)
+                .background {
+                    RoundedRectangle(cornerRadius: 18)
+                        .fill(LinearGradient(colors: [lavender.opacity(0.16), FilmilaColors.surface, FilmilaColors.surface], startPoint: .topTrailing, endPoint: .bottomLeading))
+                }
+                .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(lavender.opacity(0.22)))
             }
-            Text(tr("نبض السينما الآن · آراء ونقاشات", "Cinema now · Conversations")).font(.headline)
+            Label(tr("نبض السينما الآن · آراء ونقاشات", "Cinema now · Conversations"), systemImage: "waveform")
+                .font(.headline)
+                .foregroundStyle(FilmilaColors.textPrimary)
             socialSpace
         }
     }
 
-    private func communityPill(_ title: String, selected: Bool = false, action: @escaping () -> Void) -> some View {
+    private func communityPill(_ title: String, selected: Bool = false, icon: String? = nil, highlighted: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title)
-                .font(.subheadline.weight(.medium))
-                .padding(.horizontal, 14)
+            HStack(spacing: 5) {
+                if let icon { Image(systemName: icon) }
+                Text(title)
+            }
+                .font(.caption.weight(.medium))
+                .padding(.horizontal, 11)
                 .frame(minHeight: 44)
                 .foregroundStyle(selected ? Color.white : FilmilaColors.textPrimary)
                 .background(selected ? FilmilaColors.accent : FilmilaColors.surface, in: Capsule())
-                .overlay(Capsule().strokeBorder(FilmilaColors.cardBorder, lineWidth: 1))
+                .overlay(Capsule().strokeBorder(highlighted ? lavender : FilmilaColors.cardBorder, lineWidth: 1))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -402,7 +440,7 @@ struct CommunityFeedView: View {
     }
 
     private var socialSpace: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 0) {
                 feedTab(tr("الأحدث", "Latest"), selected: !followingOnly && newestFirst) {
                     followingOnly = false; newestFirst = true
