@@ -20,7 +20,7 @@ struct PostDetailView: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         VStack(spacing: 0) {
-                            VStack(alignment: .leading, spacing: 22) {
+                            VStack(alignment: .leading, spacing: 16) {
                                 HStack(alignment: .top) {
                                     postHeader(post, proxy: proxy)
                                     Spacer(minLength: 0)
@@ -29,25 +29,34 @@ struct PostDetailView: View {
                                     }
                                 }
                                 Text(post.title)
-                                    .font(.title.bold())
+                                    .font(.title2.bold())
                                     .accessibilityAddTraits(.isHeader)
                                     .frame(maxWidth: .infinity, alignment: .leading)
+                                postBody(post)
                                 if let image = post.imageUrl, !image.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                                     CachedAsyncImage(url: image, contentMode: .fit)
-                                        .frame(height: 320)
+                                        .frame(maxHeight: 320)
                                         .frame(maxWidth: .infinity)
                                         .clipShape(RoundedRectangle(cornerRadius: 12))
                                 }
-                                postBody(post)
+                                HStack(spacing: 18) {
+                                    if post.displayLikeCount > 0 { Label("\(post.displayLikeCount)", systemImage: "heart") }
+                                    Button { proxy.scrollTo("comments", anchor: .top) } label: {
+                                        Label("\(vm.comments.count)", systemImage: "bubble.left")
+                                    }
+                                    Spacer()
+                                }
+                                .font(.subheadline)
+                                .foregroundStyle(FilmilaColors.textSecondary)
                             }
                             .padding(.horizontal, 22)
-                            .padding(.bottom, 36)
+                            .padding(.bottom, 20)
                             .frame(maxWidth: 680)
 
                             commentsSection
                                 .padding(.horizontal, 22)
                                 .padding(.top, 24)
-                                .padding(.bottom, 88)
+                                .padding(.bottom, 16)
                                 .frame(maxWidth: 680)
                                 .frame(maxWidth: .infinity)
                                 .background(FilmilaColors.surfaceElevated)
@@ -56,6 +65,13 @@ struct PostDetailView: View {
                         }
                     }
                     .scrollDismissesKeyboard(.interactively)
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        commentComposer
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                            .background(FilmilaColors.surfaceElevated)
+                            .overlay(alignment: .top) { Divider() }
+                    }
                 }
             } else if vm.isLoading {
                 ProgressView()
@@ -125,6 +141,10 @@ struct PostDetailView: View {
             }
 
             HStack(spacing: Spacing.sm) {
+                Image(systemName: "person.crop.circle.fill")
+                    .font(.title2)
+                    .foregroundStyle(FilmilaColors.textMuted)
+                    .accessibilityHidden(true)
                 Text(post.displayAuthorName)
                     .font(.filmilaCaption)
                     .foregroundStyle(FilmilaColors.textSecondary)
@@ -200,7 +220,7 @@ struct PostDetailView: View {
                     .foregroundStyle(FilmilaColors.textPrimary)
                 TextEditor(text: $commentDraft)
                     .scrollContentBackground(.hidden)
-                    .frame(minHeight: 88, maxHeight: 140)
+                    .frame(minHeight: 44, maxHeight: 88)
                     .padding(8)
                     .background(FilmilaColors.surface)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
@@ -225,7 +245,8 @@ struct PostDetailView: View {
                         if vm.isSubmittingComment {
                             ProgressView().tint(.white)
                         } else {
-                            Text(String(localized: "community_send_comment"))
+                            Image(systemName: "paperplane.fill")
+                                .accessibilityLabel(Text("community_send_comment"))
                         }
                     }
                     .buttonStyle(.borderedProminent)
@@ -258,7 +279,6 @@ struct PostDetailView: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
 
-            commentComposer
             Divider()
 
             if vm.comments.isEmpty {
@@ -282,6 +302,10 @@ private struct ForumCommentRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
             HStack(spacing: Spacing.sm) {
+                Image(systemName: "person.crop.circle.fill")
+                    .font(.title2)
+                    .foregroundStyle(FilmilaColors.textMuted)
+                    .accessibilityHidden(true)
                 Text(comment.displayAuthorName)
                     .font(.filmilaBodyMedium)
                     .foregroundStyle(FilmilaColors.textPrimary)
