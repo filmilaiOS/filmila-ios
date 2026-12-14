@@ -306,9 +306,10 @@ struct PostDetailView: View {
                                 .accessibilityLabel(Text("community_send_comment"))
                         }
                     }
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.circle)
-                    .tint(FilmilaColors.accent)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background(FilmilaColors.accent, in: Circle())
                     .disabled(vm.isSubmittingComment || commentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || commentDraft.count > 2000)
                 }
                 if commentDraft.count > 1800 {
