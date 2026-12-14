@@ -13,6 +13,8 @@ struct CommunityFeedView: View {
     private enum Section { case social, explore, cinema, films, discussions }
     private let lavender = FilmilaColors.accentBright
     @State private var newestFirst = true
+    private enum ExploreFilter: CaseIterable { case all, posts, accounts, movies }
+    @State private var exploreFilter: ExploreFilter = .all
     @State private var exploreQuery = ""
     @State private var visibleLimit = 15
     @State private var followingOnly = false
@@ -387,71 +389,107 @@ struct CommunityFeedView: View {
         }
     }
 
+    private func exploreFilterTitle(_ filter: ExploreFilter) -> String {
+        switch filter {
+        case .all: return tr("الكل", "All")
+        case .posts: return tr("المنشورات", "Posts")
+        case .accounts: return tr("الحسابات", "Accounts")
+        case .movies: return tr("الأفلام", "Films")
+        }
+    }
+
     private var exploreSpace: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            Text(tr("استكشاف المجتمع", "Explore community")).font(.largeTitle.bold())
+        let query = exploreQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let members = socialMembers.filter { member in
+            member.user_id != auth.session?.user.id &&
+            (query.isEmpty || member.display_name.localizedCaseInsensitiveContains(query) || member.username.localizedCaseInsensitiveContains(query))
+        }
+        let posts = socialPosts.filter { query.isEmpty || $0.content.localizedCaseInsensitiveContains(query) }
+        let movies = featuredMovies.filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) || ($0.title_en ?? "").localizedCaseInsensitiveContains(query) }
+        return VStack(alignment: .leading, spacing: 12) {
+            Text(tr("استكشف المجتمع", "Explore community")).font(.title.bold())
+            Text(tr("اكتشف أفلامًا وأشخاصًا يشاركونك شغف السينما", "Discover films and people who share your passion for cinema"))
+                .font(.subheadline).foregroundStyle(FilmilaColors.textSecondary)
             HStack {
                 Image(systemName: "magnifyingglass").foregroundStyle(FilmilaColors.textSecondary)
-                TextField(tr("ابحث في الحسابات والمنشورات", "Search accounts and posts"), text: $exploreQuery)
+                TextField(tr("ابحث عن حساب، فيلم أو منشور", "Search accounts, films or posts"), text: $exploreQuery)
                     .autocorrectionDisabled()
+                if !exploreQuery.isEmpty {
+                    Button { exploreQuery = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(FilmilaColors.textSecondary) }
+                        .accessibilityLabel(tr("مسح البحث", "Clear search"))
+                }
             }.padding(12).background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 12))
-            let query = exploreQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-            let members = socialMembers.filter { member in
-                member.user_id != auth.session?.user.id &&
-                (query.isEmpty || member.display_name.localizedCaseInsensitiveContains(query) || member.username.localizedCaseInsensitiveContains(query))
-            }
-            Text(tr("حسابات من المجتمع", "Community members")).font(.headline)
-            if members.isEmpty { Text(tr("لا توجد حسابات مطابقة", "No matching accounts")).foregroundStyle(FilmilaColors.textSecondary) }
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
+                HStack(spacing: 8) {
+                    ForEach(ExploreFilter.allCases, id: \.self) { item in
+                        communityPill(exploreFilterTitle(item), selected: exploreFilter == item) { exploreFilter = item }
+                    }
+                }.padding(.horizontal, 20).padding(.vertical, 6)
+            }.padding(.horizontal, -20)
+            if socialLoading && socialPosts.isEmpty { ProgressView().frame(maxWidth: .infinity) }
+            if let socialError {
+                Text(socialError).font(.caption).foregroundStyle(FilmilaColors.textSecondary)
+                Button(tr("إعادة المحاولة", "Retry")) { Task { await loadSocial() } }
+            }
+            if exploreFilter == .all || exploreFilter == .movies {
+                if !movies.isEmpty {
+                    Text(tr("اختيارات الأسبوع", "Weekly picks")).font(.headline)
+                    ForEach(movies) { movie in
+                        NavigationLink { SocialCuratedMovieDetailView(movie: movie) } label: {
+                            HStack(spacing: 12) {
+                                CachedAsyncImage(url: socialPosterURL(movie.poster_key), contentMode: .fit)
+                                    .frame(width: 64, height: 88).clipShape(RoundedRectangle(cornerRadius: 8))
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(movie.title).font(.subheadline.bold()).foregroundStyle(FilmilaColors.textPrimary)
+                                    if let year = movie.release_year { Text(String(year)).font(.caption).foregroundStyle(FilmilaColors.textSecondary) }
+                                    Text(tr("استكشف الفيلم", "Explore film")).font(.caption.weight(.medium)).foregroundStyle(lavender)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.forward").foregroundStyle(FilmilaColors.textSecondary)
+                            }.padding(10).background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 12))
+                        }.buttonStyle(.plain)
+                    }
+                } else if exploreFilter == .movies {
+                    Text(tr("لا توجد اختيارات أسبوع مطابقة", "No matching weekly picks")).font(.subheadline).foregroundStyle(FilmilaColors.textSecondary)
+                }
+            }
+            if exploreFilter == .all || exploreFilter == .accounts {
+                if !members.isEmpty {
+                    Text(tr("حسابات من المجتمع", "Community members")).font(.headline)
                     ForEach(Array(members.prefix(12)), id: \.user_id) { member in
                         Button { selectedSocialProfile = SocialProfileRoute(id: member.user_id) } label: {
-                            VStack(spacing: 8) {
+                            HStack(spacing: 10) {
                                 if let key = member.avatar_url {
-                                    CachedAsyncImage(url: imageURL(key)).frame(width: 58, height: 58).clipShape(Circle())
+                                    CachedAsyncImage(url: imageURL(key)).frame(width: 36, height: 36).clipShape(Circle())
                                 } else {
-                                    Image(systemName: "person.crop.circle.fill").font(.system(size: 52)).foregroundStyle(lavender)
+                                    Image(systemName: "person.crop.circle.fill").font(.system(size: 36)).foregroundStyle(lavender)
                                 }
-                                Text(member.display_name).font(.subheadline.bold()).lineLimit(1)
-                                Text("@" + member.username).font(.caption).foregroundStyle(FilmilaColors.textSecondary).lineLimit(1)
-                                Text(tr("عرض الحساب", "View profile")).font(.caption.bold()).foregroundStyle(lavender)
-                            }.frame(width: 116).padding(10).background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 14))
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(member.display_name).font(.subheadline.bold()).foregroundStyle(FilmilaColors.textPrimary)
+                                    Text("@" + member.username).font(.caption).foregroundStyle(FilmilaColors.textSecondary)
+                                }
+                                Spacer()
+                                Text(tr("عرض الحساب", "View profile")).font(.caption.weight(.medium)).foregroundStyle(lavender)
+                            }.padding(10).background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 12))
                         }.buttonStyle(.plain)
                     }
+                } else if exploreFilter == .accounts {
+                    Text(tr("لا توجد حسابات مطابقة", "No matching accounts")).font(.subheadline).foregroundStyle(FilmilaColors.textSecondary)
                 }
             }
-            if query.isEmpty && !featuredMovies.isEmpty {
-                Text(tr("اختيارات الأسبوع", "Weekly picks")).font(.headline)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(alignment: .top, spacing: 12) {
-                        ForEach(featuredMovies) { movie in
-                            NavigationLink { SocialCuratedMovieDetailView(movie: movie) } label: {
-                                SocialMoviePoster(url: socialPosterURL(movie.poster_key), title: movie.title, subtitle: movie.release_year.map(String.init)).frame(width: 112)
-                            }.buttonStyle(.plain)
-                        }
+            if exploreFilter == .all || exploreFilter == .posts {
+                if !posts.isEmpty {
+                    Text(query.isEmpty ? tr("أحدث المنشورات", "Recent posts") : tr("نتائج المنشورات", "Matching posts")).font(.headline)
+                    if let socialActionError { Text(socialActionError).font(.caption).foregroundStyle(FilmilaColors.textSecondary) }
+                    ForEach(Array(posts.prefix(15))) { post in
+                        socialPostCard(post)
                     }
+                } else if exploreFilter == .posts && !socialLoading {
+                    Text(tr("لا توجد منشورات مطابقة", "No matching posts")).font(.subheadline).foregroundStyle(FilmilaColors.textSecondary)
                 }
             }
-            Text(query.isEmpty ? tr("أحدث المنشورات", "Recent posts") : tr("نتائج المنشورات", "Matching posts")).font(.headline)
-            let posts = socialPosts.filter { query.isEmpty || $0.content.localizedCaseInsensitiveContains(query) }
-            if posts.isEmpty { Text(tr("لا توجد منشورات مطابقة", "No matching posts")).foregroundStyle(FilmilaColors.textSecondary) }
-            if let socialActionError { Text(socialActionError).font(.caption) }
-            ForEach(Array(posts.prefix(15))) { post in
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Button { selectedSocialProfile = SocialProfileRoute(id: post.user_id) } label: {
-                            Text(socialMembers.first { $0.user_id == post.user_id }?.display_name ?? tr("عضو فلميلا", "Filmila member")).font(.subheadline.bold())
-                        }.buttonStyle(.plain)
-                        Spacer()
-                        postMenu(post)
-                    }
-                    Text(post.content).font(.body)
-                    ForEach(Array((post.image_keys ?? []).enumerated()), id: \.offset) { entry in
-                        CachedAsyncImage(url: imageURL(entry.element), contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 10))
-                    }
-                    NativeSocialEngagement(postID: post.id, blocked: socialBlocked)
-                    Divider()
-                }.frame(maxWidth: .infinity, alignment: .leading)
+            if exploreFilter == .all && members.isEmpty && posts.isEmpty && movies.isEmpty && !socialLoading {
+                Text(tr("لا توجد نتائج", "No results")).font(.subheadline).foregroundStyle(FilmilaColors.textSecondary)
             }
         }
     }
@@ -597,74 +635,77 @@ struct CommunityFeedView: View {
             }
             if let socialActionError { Text(socialActionError).font(.caption).foregroundStyle(FilmilaColors.textSecondary) }
             ForEach(Array(visibleSocialPosts.prefix(visibleLimit))) { post in
-                let member = socialMembers.first { $0.user_id == post.user_id }
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        Button { selectedSocialProfile = SocialProfileRoute(id: post.user_id) } label: {
-                            if let key = member?.avatar_url {
-                                CachedAsyncImage(url: imageURL(key)).frame(width: 36, height: 36).clipShape(Circle())
-                            } else { Image(systemName: "person.crop.circle.fill").font(.system(size: 36)).foregroundStyle(lavender) }
-                        }.buttonStyle(.plain).accessibilityLabel(tr("عرض الحساب", "View profile"))
-                        VStack(alignment: .leading, spacing: 3) {
-                            Button {
-                                selectedSocialProfile = SocialProfileRoute(id: post.user_id)
-                            } label: {
-                                Text(member?.display_name ?? tr("عضو فلميلا", "Filmila member")).font(.subheadline.bold()).foregroundStyle(FilmilaColors.textPrimary)
-                            }.buttonStyle(.plain)
-                            HStack(spacing: 5) {
-                                if let member { Text("@" + member.username).environment(\.layoutDirection, .leftToRight) }
-                                if let date = postDate(post.created_at) { Text("·"); Text(date, style: .relative) }
-                            }.font(.caption).foregroundStyle(FilmilaColors.textSecondary)
-                        }
-                        Spacer()
-                        postMenu(post)
-                    }
-                    Text(post.content).font(.subheadline).lineSpacing(3).frame(maxWidth: .infinity, alignment: .leading)
-                    if let movie = linkedMovies.first(where: { $0.id == post.movie_id }) {
-                        NavigationLink {
-                            SocialCuratedMovieDetailView(movie: movie)
-                        } label: {
-                            HStack(spacing: 12) {
-                                CachedAsyncImage(url: socialPosterURL(movie.poster_key), contentMode: .fit)
-                                    .frame(width: 40, height: 60).clipShape(RoundedRectangle(cornerRadius: 6))
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(tr("انطباع عن فيلم", "Film impression")).font(.caption).foregroundStyle(FilmilaColors.textSecondary)
-                                    Text(movie.title).font(.subheadline.bold()).foregroundStyle(FilmilaColors.textPrimary)
-                                    if let year = movie.release_year { Text(String(year)).font(.caption).foregroundStyle(FilmilaColors.textSecondary) }
-                                }
-                                Spacer()
-                                Image(systemName: "chevron.forward").foregroundStyle(FilmilaColors.textSecondary)
-                            }.padding(10).background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 10))
-                            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(FilmilaColors.cardBorder, lineWidth: 1))
-                        }.buttonStyle(.plain)
-                    } else if let filmID = post.film_id {
-                        NavigationLink {
-                            FilmDetailView(filmId: filmID, container: container)
-                        } label: {
-                            Label(tr("انطباع عن فيلم متاح على فلميلا", "Filmila film impression"), systemImage: "film")
-                                .font(.caption).foregroundStyle(lavender)
-                        }.buttonStyle(.plain)
-                    }
-                    ForEach(Array((post.image_keys ?? []).enumerated()), id: \.offset) { entry in
-                        CachedAsyncImage(url: imageURL(entry.element), contentMode: .fit).frame(maxWidth: .infinity).clipShape(RoundedRectangle(cornerRadius: 10))
-                    }
-                    HStack {
-                        NativeSocialEngagement(postID: post.id, blocked: socialBlocked)
-                        ShareLink(item: post.content) {
-                            Image(systemName: "square.and.arrow.up").font(.subheadline)
-                                .foregroundStyle(FilmilaColors.textSecondary).frame(width: 44, height: 44)
-                        }.accessibilityLabel(tr("مشاركة", "Share"))
-                    }
-                }.padding(.horizontal, 12).padding(.vertical, 6)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 14))
-                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(FilmilaColors.cardBorder, lineWidth: 1))
+                socialPostCard(post)
             }
             if visibleSocialPosts.count > visibleLimit {
                 Button(tr("عرض المزيد", "Show more")) { visibleLimit += 15 }
                     .font(.subheadline.weight(.semibold)).foregroundStyle(lavender).padding(16)
             }
         }
+    }
+    private func socialPostCard(_ post: SocialPost) -> some View {
+        let member = socialMembers.first { $0.user_id == post.user_id }
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Button { selectedSocialProfile = SocialProfileRoute(id: post.user_id) } label: {
+                    if let key = member?.avatar_url {
+                        CachedAsyncImage(url: imageURL(key)).frame(width: 36, height: 36).clipShape(Circle())
+                    } else { Image(systemName: "person.crop.circle.fill").font(.system(size: 36)).foregroundStyle(lavender) }
+                }.buttonStyle(.plain).accessibilityLabel(tr("عرض الحساب", "View profile"))
+                VStack(alignment: .leading, spacing: 3) {
+                    Button {
+                        selectedSocialProfile = SocialProfileRoute(id: post.user_id)
+                    } label: {
+                        Text(member?.display_name ?? tr("عضو فلميلا", "Filmila member")).font(.subheadline.bold()).foregroundStyle(FilmilaColors.textPrimary)
+                    }.buttonStyle(.plain)
+                    HStack(spacing: 5) {
+                        if let member { Text("@" + member.username).environment(\.layoutDirection, .leftToRight) }
+                        if let date = postDate(post.created_at) { Text("·"); Text(date, style: .relative) }
+                    }.font(.caption).foregroundStyle(FilmilaColors.textSecondary)
+                }
+                Spacer()
+                postMenu(post)
+            }
+            Text(post.content).font(.subheadline).lineSpacing(3).frame(maxWidth: .infinity, alignment: .leading)
+            if let movie = linkedMovies.first(where: { $0.id == post.movie_id }) {
+                NavigationLink {
+                    SocialCuratedMovieDetailView(movie: movie)
+                } label: {
+                    HStack(spacing: 12) {
+                        CachedAsyncImage(url: socialPosterURL(movie.poster_key), contentMode: .fit)
+                            .frame(width: 40, height: 60).clipShape(RoundedRectangle(cornerRadius: 6))
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(tr("انطباع عن فيلم", "Film impression")).font(.caption).foregroundStyle(FilmilaColors.textSecondary)
+                            Text(movie.title).font(.subheadline.bold()).foregroundStyle(FilmilaColors.textPrimary)
+                            if let year = movie.release_year { Text(String(year)).font(.caption).foregroundStyle(FilmilaColors.textSecondary) }
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.forward").foregroundStyle(FilmilaColors.textSecondary)
+                    }.padding(10).background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(FilmilaColors.cardBorder, lineWidth: 1))
+                }.buttonStyle(.plain)
+            } else if let filmID = post.film_id {
+                NavigationLink {
+                    FilmDetailView(filmId: filmID, container: container)
+                } label: {
+                    Label(tr("انطباع عن فيلم متاح على فلميلا", "Filmila film impression"), systemImage: "film")
+                        .font(.caption).foregroundStyle(lavender)
+                }.buttonStyle(.plain)
+            }
+            ForEach(Array((post.image_keys ?? []).enumerated()), id: \.offset) { entry in
+                CachedAsyncImage(url: imageURL(entry.element), contentMode: .fit).frame(maxWidth: .infinity).clipShape(RoundedRectangle(cornerRadius: 10))
+            }
+            HStack {
+                NativeSocialEngagement(postID: post.id, blocked: socialBlocked)
+                ShareLink(item: post.content) {
+                    Image(systemName: "square.and.arrow.up").font(.subheadline)
+                        .foregroundStyle(FilmilaColors.textSecondary).frame(width: 44, height: 44)
+                }.accessibilityLabel(tr("مشاركة", "Share"))
+            }
+        }.padding(.horizontal, 12).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(FilmilaColors.cardBorder, lineWidth: 1))
     }
     private func postMenu(_ post: SocialPost) -> some View {
         Menu {
