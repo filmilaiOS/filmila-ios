@@ -66,13 +66,13 @@ struct ProfileView: View {
                 NavigationLink {
                     NotificationsView(container: container)
                 } label: {
-                    settingsRowLabel(String(localized: "notifications_title"))
+                    settingsRowLabel(language.localized("notifications_title"))
                 }
                 .buttonStyle(.plain)
                 Button {
                     showSettings = true
                 } label: {
-                    settingsRowLabel(String(localized: "profile_account_management"))
+                    settingsRowLabel(language.localized("profile_account_management"))
                 }
                 .buttonStyle(.plain)
             }
@@ -113,10 +113,10 @@ struct ProfileView: View {
                     .padding(Spacing.lg)
                 }
                 .background(FilmilaColors.background.ignoresSafeArea())
-                .alert(String(localized: "sign_out_failed"), isPresented: $signOutFailed) {
-                    Button(String(localized: "profile_ok")) {}
+                .alert(language.localized("sign_out_failed"), isPresented: $signOutFailed) {
+                    Button(language.localized("profile_ok")) {}
                 }
-                .navigationTitle(String(localized: "profile_account_management"))
+                .navigationTitle(language.localized("profile_account_management"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
@@ -124,19 +124,19 @@ struct ProfileView: View {
                             .tint(FilmilaColors.textPrimary)
                     }
                 }
-                .alert(String(localized: "profile_delete_account_confirm_title"), isPresented: $showDeleteAccountConfirm) {
-                    Button(String(localized: "common_cancel"), role: .cancel) {}
-                    Button(String(localized: "profile_delete_account_confirm_action"), role: .destructive) {
+                .alert(language.localized("profile_delete_account_confirm_title"), isPresented: $showDeleteAccountConfirm) {
+                    Button(language.localized("common_cancel"), role: .cancel) {}
+                    Button(language.localized("profile_delete_account_confirm_action"), role: .destructive) {
                         Task { await performDeleteAccount() }
                     }
                 } message: {
-                    Text(String(localized: "profile_delete_account_confirm_message"))
+                    Text(language.localized("profile_delete_account_confirm_message"))
                 }
-                .alert(String(localized: "profile_delete_account_error_title"), isPresented: Binding(
+                .alert(language.localized("profile_delete_account_error_title"), isPresented: Binding(
                     get: { deleteAccountErrorMessage != nil },
                     set: { if !$0 { deleteAccountErrorMessage = nil } }
                 )) {
-                    Button(String(localized: "profile_ok"), role: .cancel) {
+                    Button(language.localized("profile_ok"), role: .cancel) {
                         deleteAccountErrorMessage = nil
                     }
                 } message: {
@@ -168,7 +168,7 @@ struct ProfileView: View {
                         .frame(width: 44, height: 44)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(String(localized: "profile_account_management"))
+                .accessibilityLabel(language.localized("profile_account_management"))
             }
             HStack(spacing: Spacing.md) {
                 avatar.frame(width: 72, height: 72)
@@ -248,7 +248,7 @@ struct ProfileView: View {
                 .padding(.vertical, Spacing.xl)
         } else {
             if activityFailed {
-                Button(String(localized: "home_retry")) { Task { await loadActivityData() } }
+                Button(language.localized("home_retry")) { Task { await loadActivityData() } }
                     .frame(minHeight: 44)
             } else {
                 activityResults
@@ -266,12 +266,12 @@ struct ProfileView: View {
         case .ratings:
             profileEmptyState(
                 icon: "star",
-                message: String(localized: "profile_ratings_empty")
+                message: language.localized("profile_ratings_empty")
             )
         case .comments:
             profileEmptyState(
                 icon: "bubble.left",
-                message: String(localized: "profile_comments_empty")
+                message: language.localized("profile_comments_empty")
             )
         }
     }
@@ -279,7 +279,7 @@ struct ProfileView: View {
     @ViewBuilder
     private var historyList: some View {
         if historyItems.isEmpty {
-            profileEmptyState(icon: "clock", message: String(localized: "profile_history_empty"))
+            profileEmptyState(icon: "clock", message: language.localized("profile_history_empty"))
         } else {
             VStack(spacing: Spacing.sm) {
                 ForEach(historyItems) { item in
@@ -297,7 +297,7 @@ struct ProfileView: View {
     @ViewBuilder
     private var watchlistList: some View {
         if watchlistFilms.isEmpty {
-            profileEmptyState(icon: "bookmark", message: String(localized: "library_empty_watchlist_subtitle"))
+            profileEmptyState(icon: "bookmark", message: language.localized("library_empty_watchlist_subtitle"))
         } else {
             VStack(spacing: Spacing.sm) {
                 ForEach(watchlistFilms.prefix(10)) { film in
@@ -339,10 +339,10 @@ struct ProfileView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(String(localized: "community_title"))
+                    Text(language.localized("community_title"))
                         .font(.filmilaBodyMedium)
                         .foregroundStyle(FilmilaColors.textPrimary)
-                    Text(String(localized: "community_header_subtitle"))
+                    Text(language.localized("community_header_subtitle"))
                         .font(.filmilaCaption)
                         .foregroundStyle(FilmilaColors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -371,7 +371,7 @@ struct ProfileView: View {
 
     private var accountManagementSection: some View {
         VStack(alignment: .leading, spacing: Spacing.md) {
-            Text(String(localized: "profile_account_management"))
+            Text(language.localized("profile_account_management"))
                 .font(.filmilaLabel)
                 .foregroundStyle(FilmilaColors.textMuted)
                 .tracking(1.5)
@@ -389,22 +389,22 @@ struct ProfileView: View {
         if let email = resolvedEmailIfAvailable {
             return emailDisplayName(from: email)
         }
-        return String(localized: "profile_name_unknown")
+        return language.localized("profile_name_unknown")
     }
 
     private var roleLabel: String? {
         switch auth.profile?.normalizedRole {
         case "FILMMAKER":
-            return String(localized: "profile_role_filmmaker_badge")
+            return language.localized("profile_role_filmmaker_badge")
         case "VIEWER":
-            return String(localized: "profile_role_viewer_badge")
+            return language.localized("profile_role_viewer_badge")
         default:
             return nil
         }
     }
 
     private var resolvedEmail: String {
-        resolvedEmailIfAvailable ?? String(localized: "profile_email_placeholder")
+        resolvedEmailIfAvailable ?? language.localized("profile_email_placeholder")
     }
 
     private var resolvedEmailIfAvailable: String? {
@@ -462,13 +462,13 @@ struct ProfileView: View {
             NavigationLink {
                 NotificationsView(container: container)
             } label: {
-                settingsRowLabel(String(localized: "notifications_title"))
+                settingsRowLabel(language.localized("notifications_title"))
             }
 
             settingsDivider
 
             HStack {
-                Text(String(localized: "profile_language"))
+                Text(language.localized("profile_language"))
                     .font(.filmilaBody)
                     .foregroundStyle(FilmilaColors.textPrimary)
                 Spacer()
@@ -476,8 +476,8 @@ struct ProfileView: View {
                     get: { language.code },
                     set: { language.select($0) }
                 )) {
-                    Text(String(localized: "profile_lang_english")).tag("en")
-                    Text(String(localized: "profile_lang_arabic")).tag("ar")
+                    Text(language.localized("profile_lang_english")).tag("en")
+                    Text(language.localized("profile_lang_arabic")).tag("ar")
                 }
                 .labelsHidden()
                 .pickerStyle(.menu)
@@ -491,18 +491,18 @@ struct ProfileView: View {
             NavigationLink {
                 BlockedUsersView()
             } label: {
-                settingsRowLabel(String(localized: "safety_blocked_users"))
+                settingsRowLabel(language.localized("safety_blocked_users"))
             }
 
             settingsDivider
 
-            settingsButton(String(localized: "profile_privacy")) {
+            settingsButton(language.localized("profile_privacy")) {
                 openURL(Self.privacyPolicyURL)
             }
 
             settingsDivider
 
-            settingsButton(String(localized: "profile_terms")) {
+            settingsButton(language.localized("profile_terms")) {
                 openURL(Self.termsOfServiceURL)
             }
 
@@ -512,7 +512,7 @@ struct ProfileView: View {
                 showDeleteAccountConfirm = true
             } label: {
                 HStack {
-                    Text(String(localized: "profile_delete_account"))
+                    Text(language.localized("profile_delete_account"))
                         .font(.filmilaBodyMedium)
                         .foregroundStyle(FilmilaColors.destructive)
                     Spacer()
@@ -535,7 +535,7 @@ struct ProfileView: View {
                     catch { signOutFailed = true }
                 }
             } label: {
-                Text(String(localized: "profile_sign_out"))
+                Text(language.localized("profile_sign_out"))
                     .font(.filmilaBodyMedium)
                     .foregroundStyle(FilmilaColors.destructive)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -611,15 +611,16 @@ struct ProfileView: View {
 }
 
 private struct ProfileHistoryRow: View {
+    @EnvironmentObject private var language: AppLanguageController
     let item: ContinueWatchingItem
 
     private var progressLabel: String {
         guard let duration = item.film.duration, duration > 0 else {
-            return String(localized: "profile_history_watched")
+            return language.localized("profile_history_watched")
         }
         let watchedMinutes = item.progress.progressSeconds / 60
         let totalMinutes = duration / 60
-        return String(format: String(localized: "profile_history_progress_format"), watchedMinutes, totalMinutes)
+        return String(format: language.localized("profile_history_progress_format"), watchedMinutes, totalMinutes)
     }
 
     var body: some View {
