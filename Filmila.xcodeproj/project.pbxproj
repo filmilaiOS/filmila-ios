@@ -1194,6 +1194,8 @@
 				DEVELOPMENT_TEAM = ZD8RM2PXDL;
 				ENABLE_TESTABILITY = YES;
 				INFOPLIST_FILE = Filmila/Supporting/Info.plist;
+				MARKETING_VERSION = 1.1;
+				CURRENT_PROJECT_VERSION = 4;
 				INFOPLIST_KEY_CFBundleDisplayName = Filmila;
 				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
 				INFOPLIST_KEY_UIRequiresFullScreen = YES;
@@ -1219,6 +1221,8 @@
 				DEVELOPMENT_TEAM = ZD8RM2PXDL;
 				ENABLE_TESTABILITY = YES;
 				INFOPLIST_FILE = Filmila/Supporting/Info.plist;
+				MARKETING_VERSION = 1.1;
+				CURRENT_PROJECT_VERSION = 4;
 				INFOPLIST_KEY_CFBundleDisplayName = Filmila;
 				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
 				INFOPLIST_KEY_UIRequiresFullScreen = YES;
