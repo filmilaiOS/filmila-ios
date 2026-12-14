@@ -670,7 +670,7 @@ struct CommunityFeedView: View {
 
     private func socialPostCard(_ post: SocialPost, detail: Bool = false) -> some View {
         let member = socialMembers.first { $0.user_id == post.user_id }
-        VStack(alignment: .leading, spacing: 4) {
+        return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Button { selectedSocialProfile = SocialProfileRoute(id: post.user_id) } label: {
                     if let key = member?.avatar_url {
