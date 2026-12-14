@@ -7,6 +7,7 @@ struct FilmDetailView: View {
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var networkMonitor: NetworkMonitor
     @EnvironmentObject private var auth: AuthService
+    @EnvironmentObject private var language: AppLanguageController
     @Environment(\.shellNavigation) private var shellNavigation
     @StateObject private var vm: FilmDetailViewModel
     @State private var commentDraft = ""
@@ -59,18 +60,18 @@ struct FilmDetailView: View {
                 }) {
                     ratingSheet
                 }
-                .alert(String(localized: "community_delete_comment_confirm"), isPresented: Binding(
+                .alert(language.localized("community_delete_comment_confirm"), isPresented: Binding(
                     get: { commentPendingDeletion != nil },
                     set: { if !$0 { commentPendingDeletion = nil } }
                 )) {
-                    Button(String(localized: "common_cancel"), role: .cancel) { commentPendingDeletion = nil }
-                    Button(String(localized: "detail_comment_delete"), role: .destructive) {
+                    Button(language.localized("common_cancel"), role: .cancel) { commentPendingDeletion = nil }
+                    Button(language.localized("detail_comment_delete"), role: .destructive) {
                         guard let id = commentPendingDeletion else { return }
                         commentPendingDeletion = nil
                         Task { await vm.deleteComment(id: id) }
                     }
                 } message: {
-                    Text(String(localized: "detail_comment_delete_warning"))
+                    Text(language.localized("detail_comment_delete_warning"))
                 }
                 .onChange(of: scenePhase) { newPhase in
                     guard newPhase == .active else { return }
@@ -91,13 +92,13 @@ struct FilmDetailView: View {
                     Image(systemName: "film")
                         .font(.filmilaIconHero)
                         .foregroundStyle(FilmilaColors.textMuted)
-                    Text(String(localized: "detail_unavailable_title"))
+                    Text(language.localized("detail_unavailable_title"))
                         .font(.filmilaTitleSm)
                         .foregroundStyle(FilmilaColors.textPrimary)
-                    Button(String(localized: "home_retry")) {
+                    Button(language.localized("home_retry")) {
                         Task { await vm.load(viewer: auth.session?.user.id) }
                     }
-                    Text(vm.errorMessage ?? String(localized: "detail_unavailable_body"))
+                    Text(vm.errorMessage ?? language.localized("detail_unavailable_body"))
                         .font(.filmilaBody)
                         .foregroundStyle(FilmilaColors.textSecondary)
                         .multilineTextAlignment(.center)
@@ -107,7 +108,7 @@ struct FilmDetailView: View {
             }
         }
         .background(FilmilaColors.background.ignoresSafeArea())
-        .navigationTitle(vm.film?.displayTitle ?? String(localized: "detail_title"))
+        .navigationTitle(vm.film?.displayTitle ?? language.localized("detail_title"))
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: auth.session?.user.id) { viewer in
             if viewer == nil { commentDraft = "" }
@@ -125,19 +126,19 @@ struct FilmDetailView: View {
                 Button {
                     playbackFilm = film
                 } label: {
-                    Label(String(localized: "home_watch_now"), systemImage: "play.fill")
+                    Label(film.formattedDurationForListing.map { "\(language.localized("home_watch_now")) (\($0))" } ?? language.localized("home_watch_now"), systemImage: "play.fill")
                         .font(.filmilaBodyMedium)
                         .frame(maxWidth: .infinity, minHeight: 48)
-                        .foregroundStyle(FilmilaColors.background)
-                        .background(FilmilaColors.textPrimary, in: RoundedRectangle(cornerRadius: 8))
+                        .foregroundStyle(Color.white)
+                        .background(LinearGradient(colors: [Color(red: 0.76, green: 0.12, blue: 0.43), Color(red: 0.48, green: 0.22, blue: 0.73)], startPoint: .leading, endPoint: .trailing), in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .disabled(vm.accessState == .checking)
             } else if vm.accessState == .checking || vm.viewerID != auth.session?.user.id {
-                ProgressView(String(localized: "access_checking")).frame(minHeight: 48)
+                ProgressView(language.localized("access_checking")).frame(minHeight: 48)
             } else if vm.accessState == .verificationFailed {
-                Text(String(localized: "access_failed"))
-                Button(String(localized: "home_retry")) { Task { await vm.checkAccess() } }
+                Text(language.localized("access_failed"))
+                Button(language.localized("home_retry")) { Task { await vm.checkAccess() } }
                     .buttonStyle(FilmilaSecondaryButtonStyle())
             } else if !film.isFree {
                 lockedAccessCard
@@ -149,7 +150,7 @@ struct FilmDetailView: View {
                     Task { await vm.toggleWatchlist() }
                 } label: {
                     detailActionLabel(
-                        vm.isInWatchlist ? String(localized: "detail_watchlist_remove") : String(localized: "detail_watchlist_add"),
+                        vm.isInWatchlist ? language.localized("detail_watchlist_remove") : language.localized("detail_watchlist_add"),
                         icon: vm.isInWatchlist ? "checkmark" : "plus"
                     )
                 }
@@ -162,7 +163,7 @@ struct FilmDetailView: View {
                     showRatingSheet = true
                 } label: {
                     detailActionLabel(
-                        String(localized: "detail_rate"),
+                        language.localized("detail_rate"),
                         icon: vm.userRating != nil ? "star.fill" : "star"
                     )
                 }
@@ -170,7 +171,7 @@ struct FilmDetailView: View {
                 .frame(maxWidth: .infinity)
 
                 ShareLink(item: Env.apiBaseURL.appendingPathComponent("films/\(film.id)", isDirectory: false)) {
-                    detailActionLabel(String(localized: "detail_share_film"), icon: "square.and.arrow.up")
+                    detailActionLabel(language.localized("detail_share_film"), icon: "square.and.arrow.up")
                 }
                 .buttonStyle(.plain)
                 .frame(maxWidth: .infinity)
@@ -180,39 +181,42 @@ struct FilmDetailView: View {
     }
 
     private func detailActionLabel(_ title: String, icon: String) -> some View {
-        VStack(spacing: 6) {
+        HStack(spacing: 5) {
             Image(systemName: icon)
-                .font(.filmilaIconDetail)
-                .foregroundStyle(FilmilaColors.textPrimary)
+                .font(.system(size: 15, weight: .medium))
             Text(title)
                 .font(.filmilaCaption)
-                .foregroundStyle(FilmilaColors.textSecondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .foregroundStyle(FilmilaColors.textPrimary)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, minHeight: 44)
+        .background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(FilmilaColors.cardBorder, lineWidth: 1))
         .contentShape(Rectangle())
     }
 
     private var lockedAccessCard: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
             Text(auth.session == nil
-                ? (AppLanguage.prefersArabic ? "سجّل الدخول لعرض مكتبتك" : "Sign in to view your library")
-                : (AppLanguage.prefersArabic ? "هذا الفيلم غير موجود في مكتبتك" : "This film is not in your library"))
+                ? (language.prefersArabic ? "سجّل الدخول لعرض مكتبتك" : "Sign in to view your library")
+                : (language.prefersArabic ? "هذا الفيلم غير موجود في مكتبتك" : "This film is not in your library"))
                 .font(.filmilaBodyMedium)
                 .foregroundStyle(FilmilaColors.textPrimary)
 
             if auth.session == nil {
-                Text(AppLanguage.prefersArabic ? "سجّل الدخول للتحقق من الأفلام المتاحة لحسابك." : "Sign in to check which films are available on your account.")
+                Text(language.prefersArabic ? "سجّل الدخول للتحقق من الأفلام المتاحة لحسابك." : "Sign in to check which films are available on your account.")
                     .font(.filmilaBody)
                     .foregroundStyle(FilmilaColors.textSecondary)
 
-                Button(String(localized: "auth_sign_in")) {
+                Button(language.localized("auth_sign_in")) {
                     shellNavigation.presentLogin()
                 }
                 .buttonStyle(FilmilaSecondaryButtonStyle(height: 42))
             } else {
-                Text(AppLanguage.prefersArabic ? "يمكنك مشاهدة أفلامك المقتناة عبر حسابك في فلميلا" : "You can watch your acquired films through your Filmila account")
+                Text(language.prefersArabic ? "يمكنك مشاهدة أفلامك المقتناة عبر حسابك في فلميلا" : "You can watch your acquired films through your Filmila account")
                     .font(.filmilaBody)
                     .foregroundStyle(FilmilaColors.textSecondary)
             }
@@ -236,7 +240,7 @@ struct FilmDetailView: View {
 
     private var ratingControls: some View {
         VStack(spacing: Spacing.lg) {
-            Text(String(localized: "detail_rate"))
+            Text(language.localized("detail_rate"))
                 .font(.filmilaTitleSm)
                 .foregroundStyle(FilmilaColors.textPrimary)
 
@@ -246,7 +250,7 @@ struct FilmDetailView: View {
                     .foregroundStyle(FilmilaColors.textSecondary)
                     .multilineTextAlignment(.center)
             } else {
-                Text(String(localized: "detail_rating_yours"))
+                Text(language.localized("detail_rating_yours"))
                     .font(.filmilaCaption)
                     .foregroundStyle(FilmilaColors.textSecondary)
             }
@@ -272,7 +276,7 @@ struct FilmDetailView: View {
                 Text(error).font(.filmilaCaption).foregroundStyle(FilmilaColors.destructive)
             }
 
-            Button(String(localized: "common_done")) {
+            Button(language.localized("common_done")) {
                 showRatingSheet = false
             }
             .buttonStyle(.borderedProminent)
@@ -286,7 +290,7 @@ struct FilmDetailView: View {
     private func descriptionSection(film: Film) -> some View {
         VStack(alignment: .leading, spacing: Spacing.md) {
             if let desc = film.displayDescription, !desc.isEmpty {
-                Text(AppLanguage.prefersArabic ? "عن الفيلم" : "About the film")
+                Text(language.prefersArabic ? "عن الفيلم" : "About the film")
                     .font(.filmilaTitleSm)
                     .foregroundStyle(FilmilaColors.textPrimary)
                 Text(desc)
@@ -322,7 +326,7 @@ struct FilmDetailView: View {
 
     private var ratingReviewsSection: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
-            Text(String(localized: "detail_rating_reviews_heading"))
+            Text(language.localized("detail_rating_reviews_heading"))
                 .font(.filmilaTitleSm)
                 .foregroundStyle(FilmilaColors.textPrimary)
                 .padding(.horizontal, Spacing.lg)
@@ -339,7 +343,7 @@ struct FilmDetailView: View {
                     )
 
                     if vm.ratingCount > 0 {
-                        Text(String(format: String(localized: "detail_rating_total_format"), vm.ratingCount))
+                        Text(String(format: language.localized("detail_rating_total_format"), vm.ratingCount))
                             .font(.filmilaCaption)
                             .foregroundStyle(FilmilaColors.textSecondary)
                     }
@@ -348,7 +352,7 @@ struct FilmDetailView: View {
                 Spacer(minLength: 0)
 
                 VStack(alignment: .trailing, spacing: Spacing.sm) {
-                    Text(String(localized: "detail_rate_this_film"))
+                    Text(language.localized("detail_rate_this_film"))
                         .font(.filmilaCaption)
                         .foregroundStyle(FilmilaColors.textSecondary)
 
@@ -380,7 +384,7 @@ struct FilmDetailView: View {
 
     private var commentsSection: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
-            Text(String(localized: "detail_comments_heading"))
+            Text(language.localized("detail_comments_heading"))
                 .font(.filmilaTitleSm)
                 .foregroundStyle(FilmilaColors.textPrimary)
                 .padding(.horizontal, Spacing.lg)
@@ -395,7 +399,7 @@ struct FilmDetailView: View {
             }
 
             HStack(alignment: .bottom, spacing: Spacing.sm) {
-                TextField(String(localized: "detail_comment_placeholder"), text: $commentDraft, axis: .vertical)
+                TextField(language.localized("detail_comment_placeholder"), text: $commentDraft, axis: .vertical)
                     .textFieldStyle(.plain)
                     .padding(Spacing.md)
                     .background(FilmilaColors.surfaceElevated)
@@ -414,7 +418,7 @@ struct FilmDetailView: View {
                         .frame(width: 44, height: 44)
                         .foregroundStyle(FilmilaColors.accent)
                 }
-                .accessibilityLabel(Text(String(localized: "community_send_comment")))
+                .accessibilityLabel(Text(language.localized("community_send_comment")))
                 .disabled(vm.sendingComment || vm.isLoading || commentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             .padding(.horizontal, Spacing.lg)
@@ -428,6 +432,7 @@ struct FilmDetailView: View {
     NavigationStack {
         FilmDetailView(filmId: 1, container: PreviewContainer())
             .environmentObject(NetworkMonitor())
+            .environmentObject(AppLanguageController.shared)
             .environmentObject(PreviewContainer().deepLinkHandler)
     }
     .preferredColorScheme(.dark)
