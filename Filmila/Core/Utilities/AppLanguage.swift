@@ -70,6 +70,12 @@ final class AppLanguageController: ObservableObject {
         code = LanguageBundleOverride.activeCode
     }
 
+    func localized(_ key: String) -> String {
+        guard let path = Bundle.main.path(forResource: code, ofType: "lproj"),
+              let bundle = Bundle(path: path) else { return NSLocalizedString(key, comment: "") }
+        return bundle.localizedString(forKey: key, value: nil, table: nil)
+    }
+
     func select(_ raw: String) {
         let normalized = raw == "ar" ? "ar" : "en"
         guard normalized != code else { return }
@@ -103,7 +109,7 @@ struct GuestLanguagePicker: View {
     @ObservedObject private var language = AppLanguageController.shared
 
     var body: some View {
-        Picker(String(localized: "profile_language"), selection: Binding(
+        Picker(language.localized("profile_language"), selection: Binding(
             get: { language.code }, set: { language.select($0) }
         )) {
             Text("العربية").tag("ar")
