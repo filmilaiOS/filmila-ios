@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 struct LibraryView: View {
+    @ObservedObject private var language = AppLanguageController.shared
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scenePhase
     @State private var removalFailed = false
@@ -47,9 +48,9 @@ struct LibraryView: View {
                         watchlistHeader
                         librarySegmentedControl
                         if vm.failed.contains(vm.selectedTab) {
-                            Text(String(localized: "library_failed"))
+                            Text(language.localized("library_failed"))
                                 .foregroundStyle(FilmilaColors.textSecondary)
-                            Button(String(localized: "home_retry")) { Task { await reload() } }
+                            Button(language.localized("home_retry")) { Task { await reload() } }
                                 .frame(minHeight: 44)
                         }
                         tabContent
@@ -61,8 +62,8 @@ struct LibraryView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(FilmilaColors.background.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
-        .alert(String(localized: "library_remove_failed"), isPresented: $removalFailed) {
-            Button(String(localized: "profile_ok")) {}
+        .alert(language.localized("library_remove_failed"), isPresented: $removalFailed) {
+            Button(language.localized("profile_ok")) {}
         }
         .refreshable { await reload() }
         .onChange(of: scenePhase) { phase in
@@ -79,7 +80,7 @@ struct LibraryView: View {
     private var watchlistHeader: some View {
         HStack(alignment: .top, spacing: Spacing.md) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(String(localized: "library_title"))
+                Text(language.localized("library_title"))
                     .font(.filmilaDisplayMd)
                     .foregroundStyle(FilmilaColors.textPrimary)
 
@@ -97,22 +98,22 @@ struct LibraryView: View {
     private var headerTitle: String {
         switch vm.selectedTab {
         case .watchlist:
-            String(localized: "library_watchlist_title")
+            language.localized("library_watchlist_title")
         case .favorites:
-            String(localized: "library_favorites_title")
+            language.localized("library_favorites_title")
         case .purchases:
-            String(localized: "library_purchases_title")
+            language.localized("library_purchases_title")
         }
     }
 
     private var headerSubtitle: String {
         switch vm.selectedTab {
         case .watchlist:
-            String(localized: "library_watchlist_subtitle")
+            language.localized("library_watchlist_subtitle")
         case .favorites:
-            String(localized: "library_favorites_subtitle")
+            language.localized("library_favorites_subtitle")
         case .purchases:
-            String(localized: "library_purchases_subtitle")
+            language.localized("library_purchases_subtitle")
         }
     }
 
@@ -173,11 +174,11 @@ struct LibraryView: View {
     private func tabTitle(_ tab: LibraryTab) -> String {
         switch tab {
         case .watchlist:
-            String(localized: "library_tab_watchlist")
+            language.localized("library_tab_watchlist")
         case .favorites:
-            String(localized: "library_tab_favorites")
+            language.localized("library_tab_favorites")
         case .purchases:
-            String(localized: "library_tab_purchases")
+            language.localized("library_tab_purchases")
         }
     }
 
@@ -257,25 +258,25 @@ struct LibraryView: View {
         case .watchlist:
             LibraryEmptyState(
                 icon: "bookmark",
-                title: String(localized: "library_empty_watchlist_title"),
-                subtitle: String(localized: "library_empty_watchlist_subtitle"),
-                actionTitle: String(localized: "library_browse_films"),
+                title: language.localized("library_empty_watchlist_title"),
+                subtitle: language.localized("library_empty_watchlist_subtitle"),
+                actionTitle: language.localized("library_browse_films"),
                 action: browseFilms
             )
         case .favorites:
             LibraryEmptyState(
                 icon: "heart",
-                title: String(localized: "library_empty_favorites_title"),
-                subtitle: String(localized: "library_empty_favorites_subtitle"),
-                actionTitle: String(localized: "library_browse_films"),
+                title: language.localized("library_empty_favorites_title"),
+                subtitle: language.localized("library_empty_favorites_subtitle"),
+                actionTitle: language.localized("library_browse_films"),
                 action: browseFilms
             )
         case .purchases:
             LibraryEmptyState(
                 icon: "bag",
-                title: String(localized: "library_empty_purchases_title"),
-                subtitle: String(localized: "library_empty_purchases_subtitle"),
-                actionTitle: String(localized: "library_browse_films"),
+                title: language.localized("library_empty_purchases_title"),
+                subtitle: language.localized("library_empty_purchases_subtitle"),
+                actionTitle: language.localized("library_browse_films"),
                 action: browseFilms
             )
         }

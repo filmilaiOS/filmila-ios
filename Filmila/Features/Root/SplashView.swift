@@ -39,7 +39,7 @@ struct SplashView: View {
             if reduceMotion {
                 logoOpacity = 1
             } else {
-                withAnimation(.easeOut(duration: 0.55)) {
+                withAnimation(.easeOut(duration: 0.8)) {
                     logoOpacity = 1
                 }
             }

@@ -35,6 +35,11 @@ struct FilmHeroView: View {
                         .clipped()
                 }
                 .clipped()
+                .overlay(alignment: .bottom) {
+                    LinearGradient(colors: [.clear, FilmilaColors.background], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 64)
+                        .allowsHitTesting(false)
+                }
 
             VStack(alignment: .leading, spacing: Spacing.sm) {
                 Text(film.displayTitle)

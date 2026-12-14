@@ -6,14 +6,14 @@ struct HeroFilmSlide: View {
     @Environment(\.container) private var container
 
     private var genreUpper: String {
-        (film.genre ?? "").trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        (film.localizedGenreLabel ?? "").trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
     }
 
     private var metaLine: String {
         let parts = [
             film.formattedDurationForListing,
-            film.genre?.trimmingCharacters(in: .whitespacesAndNewlines),
-            averageRating.map { Film.formattedAverageRating($0) }
+            film.localizedGenreLabel,
+            averageRating.flatMap { $0 > 0 ? "★ " + Film.formattedAverageRating($0) : nil }
         ].compactMap { $0 }.filter { !$0.isEmpty }
         return parts.joined(separator: " · ")
     }
@@ -30,8 +30,8 @@ struct HeroFilmSlide: View {
                 LinearGradient(
                     stops: [
                         .init(color: .clear, location: 0),
-                        .init(color: .clear, location: 0.35),
-                        .init(color: FilmilaColors.background.opacity(0.92), location: 1)
+                        .init(color: .clear, location: 0.20),
+                        .init(color: FilmilaColors.background, location: 1)
                     ],
                     startPoint: .top,
                     endPoint: .bottom
@@ -46,7 +46,7 @@ struct HeroFilmSlide: View {
                                 Text(genreLabelLine)
                                     .font(.filmilaLabel)
                                     .foregroundStyle(FilmilaColors.textSecondary)
-                                    .tracking(2.4)
+                                    .tracking(0.5)
                                     .lineLimit(1)
                             }
 

@@ -62,6 +62,7 @@ private struct PosterShimmerPlaceholder: View {
 }
 
 struct SearchView: View {
+    @ObservedObject private var language = AppLanguageController.shared
     @StateObject private var vm: SearchViewModel
     @Environment(\.container) private var container
     @Environment(\.layoutDirection) private var layoutDirection
@@ -142,6 +143,10 @@ struct SearchView: View {
                 Text(AppLanguage.prefersArabic ? "اكتشف" : "Discover")
                     .font(.filmilaDisplay)
                     .foregroundStyle(FilmilaColors.textPrimary)
+                    .padding(.horizontal, Spacing.lg)
+                Text(language.prefersArabic ? "ابحث عن أفلام قصيرة تستحق وقتك" : "Discover short films worth your time")
+                    .font(.filmilaCaption)
+                    .foregroundStyle(FilmilaColors.textSecondary)
                     .padding(.horizontal, Spacing.lg)
                 searchField
                 if vm.selectedGenre != nil || trimmedQuery.count >= 2 {
@@ -227,7 +232,7 @@ struct SearchView: View {
         HStack(spacing: Spacing.sm) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(FilmilaColors.textMuted)
-            TextField(String(localized: "search_field_placeholder_v2"), text: $vm.query)
+            TextField(language.localized("search_field_placeholder_v2"), text: $vm.query)
                 .focused($searchFocused)
                 .textFieldStyle(.plain)
                 .foregroundStyle(FilmilaColors.textPrimary)
@@ -261,7 +266,7 @@ struct SearchView: View {
     }
 
     private var filterOptions: [(key: String, label: String)] {
-        var options = SearchGenres.options
+        var options = SearchGenres.options.map { item in (key: item.key, label: item.key.isEmpty ? language.localized("search_filter_all") : Film.localizedGenreName(item.key)) }
         for genre in availableGenres where !options.contains(where: { $0.key == genre }) {
             options.append((genre, Film.localizedGenreName(genre)))
         }

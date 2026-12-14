@@ -9,7 +9,7 @@ struct HeroCarouselView: View {
     @State private var currentIndex = 0
 
     private var heroImageHeight: CGFloat {
-        UIScreen.main.bounds.height * 0.65
+        min(440, UIScreen.main.bounds.height * 0.48)
     }
 
     private var showsCarousel: Bool {
@@ -35,6 +35,8 @@ struct HeroCarouselView: View {
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
                 .frame(height: heroImageHeight)
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .padding(.horizontal, Spacing.lg)
 
                 pageIndicator
             }
@@ -64,9 +66,9 @@ struct HeroCarouselView: View {
         HStack(spacing: 7) {
             ForEach(0..<films.count, id: \.self) { i in
                 if i == currentIndex {
-                    Circle()
+                    Capsule()
                         .fill(FilmilaColors.textPrimary)
-                        .frame(width: 7, height: 7)
+                        .frame(width: 20, height: 6)
                 } else {
                     Circle()
                         .stroke(FilmilaColors.textPrimary.opacity(0.9), lineWidth: 1.5)
