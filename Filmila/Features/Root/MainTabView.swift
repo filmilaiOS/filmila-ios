@@ -18,6 +18,7 @@ struct MainTabView: View {
     @EnvironmentObject private var auth: AuthService
     @EnvironmentObject private var deepLinkHandler: DeepLinkHandler
     @EnvironmentObject private var networkMonitor: NetworkMonitor
+    @EnvironmentObject private var language: AppLanguageController
 
     @State private var selectedTab = MainTabTag.home
     @State private var isDrawerOpen = false
@@ -72,7 +73,7 @@ struct MainTabView: View {
                 }
             }
             .tabItem {
-                Label(String(localized: "tab_home"), systemImage: "house")
+                Label(language.localized("tab_home"), systemImage: "house")
             }
             .tag(MainTabTag.home)
 
@@ -88,7 +89,7 @@ struct MainTabView: View {
                 }
             }
             .tabItem {
-                Label(String(localized: "tab_search"), systemImage: "magnifyingglass")
+                Label(language.localized("tab_search"), systemImage: "magnifyingglass")
             }
             .tag(MainTabTag.search)
 
@@ -98,7 +99,7 @@ struct MainTabView: View {
                     .toolbar(.hidden, for: .navigationBar)
             }
             .tabItem {
-                Label(AppLanguage.prefersArabic ? "المجتمع" : "Community", systemImage: "bubble.left.and.bubble.right")
+                Label(language.prefersArabic ? "المجتمع" : "Community", systemImage: "bubble.left.and.bubble.right")
             }
             .tag(MainTabTag.community)
 
@@ -113,7 +114,7 @@ struct MainTabView: View {
                 }
             }
             .tabItem {
-                Label(String(localized: "tab_watchlist"), systemImage: "bookmark")
+                Label(language.localized("tab_watchlist"), systemImage: "bookmark")
             }
             .tag(MainTabTag.watchlist)
 
@@ -126,7 +127,7 @@ struct MainTabView: View {
                 }
             }
             .tabItem {
-                Label(String(localized: "tab_profile"), systemImage: "person")
+                Label(language.localized("tab_profile"), systemImage: "person")
             }
             .tag(MainTabTag.profile)
         }
@@ -279,6 +280,7 @@ private struct ProfileTabContent: View {
 }
 
 private struct ProfileLoggedOutView: View {
+    @EnvironmentObject private var language: AppLanguageController
     var onLogIn: () -> Void
     var onCreateAccount: () -> Void
 
@@ -291,12 +293,12 @@ private struct ProfileLoggedOutView: View {
                     .font(.system(size: 64, weight: .light))
                     .foregroundStyle(FilmilaColors.accent)
 
-                Text(String(localized: "profile_logged_out_title"))
+                Text(language.localized("profile_logged_out_title"))
                     .font(.filmilaTitle)
                     .foregroundStyle(FilmilaColors.textPrimary)
                     .multilineTextAlignment(.center)
 
-                Text(String(localized: "profile_logged_out_body"))
+                Text(language.localized("profile_logged_out_body"))
                     .font(.filmilaBody)
                     .foregroundStyle(FilmilaColors.textSecondary)
                     .multilineTextAlignment(.center)
