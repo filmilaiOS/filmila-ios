@@ -37,6 +37,7 @@ final class SearchViewModel: ObservableObject {
     }
 
     private func executeSearch(generation: Int) async {
+        guard generation == searchGeneration, !Task.isCancelled else { return }
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count >= 2 || selectedGenre != nil else {
             results = []
