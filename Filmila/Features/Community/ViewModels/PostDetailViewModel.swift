@@ -9,6 +9,7 @@ final class PostDetailViewModel: ObservableObject {
     @Published private(set) var isSubmittingComment = false
     @Published private(set) var commentError: String?
 
+    private var loadGeneration = 0
     private let postId: Int
     private let repo: ForumRepositoryProtocol
 
@@ -38,7 +39,9 @@ final class PostDetailViewModel: ObservableObject {
         commentError = nil
         do {
             try await repo.deleteComment(id: id)
-            comments = try await repo.fetchComments(postId: postId)
+            comments.removeAll { $0.id == id }
+            do { comments = try await repo.fetchComments(postId: postId) }
+            catch { commentError = String(localized: "posted_refresh_failed") }
             return true
         } catch {
             commentError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
@@ -47,19 +50,22 @@ final class PostDetailViewModel: ObservableObject {
     }
 
     func load() async {
+        loadGeneration += 1
+        let request = loadGeneration
         isLoading = true
         errorMessage = nil
-        defer { isLoading = false }
+        defer { if request == loadGeneration { isLoading = false } }
 
         do {
             async let postTask = repo.fetchPost(id: postId)
             async let commentsTask = repo.fetchComments(postId: postId)
-            post = try await postTask
-            comments = try await commentsTask
+            let (newPost, newComments) = try await (postTask, commentsTask)
+            guard request == loadGeneration, !Task.isCancelled else { return }
+            post = newPost
+            comments = newComments
         } catch {
+            guard request == loadGeneration, !Task.isCancelled, !(error is CancellationError) else { return }
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-            post = nil
-            comments = []
         }
     }
 }

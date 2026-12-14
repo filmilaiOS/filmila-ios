@@ -8,6 +8,7 @@ final class CategoryPostsViewModel: ObservableObject {
     @Published private(set) var isLoading = false
     @Published private(set) var errorMessage: String?
 
+    private var requestGeneration = 0
     private let repo: ForumRepositoryProtocol
 
     init(category: ForumCategory, container: AppContainer) {
@@ -16,15 +17,19 @@ final class CategoryPostsViewModel: ObservableObject {
     }
 
     func load() async {
+        requestGeneration += 1
+        let request = requestGeneration
         isLoading = true
         errorMessage = nil
-        defer { isLoading = false }
+        defer { if request == requestGeneration { isLoading = false } }
 
         do {
-            posts = try await repo.fetchPosts(categoryId: category.id)
+            let rows = try await repo.fetchPosts(categoryId: category.id)
+            guard request == requestGeneration, !Task.isCancelled else { return }
+            posts = rows
         } catch {
+            guard request == requestGeneration, !Task.isCancelled, !(error is CancellationError) else { return }
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-            posts = []
         }
     }
 }

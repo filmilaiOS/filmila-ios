@@ -9,6 +9,7 @@ final class CommunityFeedViewModel: ObservableObject {
     @Published private(set) var isLoading = false
     @Published private(set) var errorMessage: String?
 
+    private var requestGeneration = 0
     private let repo: ForumRepositoryProtocol
 
     init(container: AppContainer) {
@@ -16,21 +17,23 @@ final class CommunityFeedViewModel: ObservableObject {
     }
 
     func load() async {
-        guard !isLoading else { return }
+        requestGeneration += 1
+        let request = requestGeneration
         isLoading = true
         errorMessage = nil
-        defer { isLoading = false }
+        defer { if request == requestGeneration { isLoading = false } }
 
         do {
             async let categoriesTask = repo.fetchCategories()
             async let postsTask = repo.fetchPosts(categoryId: selectedCategoryId)
             let (newCategories, newPosts) = try await (categoriesTask, postsTask)
             try Task.checkCancellation()
+            guard request == requestGeneration else { return }
             categories = newCategories
             posts = newPosts
             hasLoaded = true
         } catch {
-            guard !Task.isCancelled, !(error is CancellationError), (error as? URLError)?.code != .cancelled else { return }
+            guard request == requestGeneration, !Task.isCancelled, !(error is CancellationError), (error as? URLError)?.code != .cancelled else { return }
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
     }
@@ -41,18 +44,20 @@ final class CommunityFeedViewModel: ObservableObject {
     }
 
     func reloadPosts() async {
-        guard !isLoading else { return }
+        requestGeneration += 1
+        let request = requestGeneration
         isLoading = true
         errorMessage = nil
-        defer { isLoading = false }
+        defer { if request == requestGeneration { isLoading = false } }
 
         do {
             let rows = try await repo.fetchPosts(categoryId: selectedCategoryId)
             try Task.checkCancellation()
+            guard request == requestGeneration else { return }
             posts = rows
             hasLoaded = true
         } catch {
-            guard !Task.isCancelled, !(error is CancellationError), (error as? URLError)?.code != .cancelled else { return }
+            guard request == requestGeneration, !Task.isCancelled, !(error is CancellationError), (error as? URLError)?.code != .cancelled else { return }
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
     }
