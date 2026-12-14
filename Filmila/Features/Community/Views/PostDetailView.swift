@@ -27,7 +27,7 @@ struct PostDetailView: View {
                     ScrollView {
                         VStack(spacing: 0) {
                             if post.isFilmClub {
-                                clubCard(post, proxy: proxy).padding(12).frame(maxWidth: 680)
+                                clubCard(post, proxy: proxy).padding(.horizontal, 10).padding(.vertical, 8).frame(maxWidth: 680)
                             } else {
                             VStack(alignment: .leading, spacing: 16) {
                                 HStack(alignment: .top) {
@@ -64,9 +64,9 @@ struct PostDetailView: View {
                             }
 
                             commentsSection
-                                .padding(.horizontal, 22)
-                                .padding(.top, 24)
-                                .padding(.bottom, 16)
+                                .padding(.horizontal, 12)
+                                .padding(.top, 10)
+                                .padding(.bottom, 12)
                                 .frame(maxWidth: 680)
                                 .frame(maxWidth: .infinity)
                                 .background(FilmilaColors.background)
@@ -77,7 +77,7 @@ struct PostDetailView: View {
                     .safeAreaInset(edge: .bottom, spacing: 0) {
                         commentComposer
                             .padding(.horizontal, 16)
-                            .padding(.vertical, 8)
+                            .padding(.vertical, 5)
                             .background(FilmilaColors.surfaceElevated)
                             .overlay(alignment: .top) { Divider() }
                     }
@@ -103,8 +103,19 @@ struct PostDetailView: View {
             }
         }
         .background(FilmilaColors.background.ignoresSafeArea())
-        .task(id: vm.comments.compactMap(\.authorId)) { await loadAvatars() }
+        .task(id: vm.comments.compactMap(\.authorId) + [vm.post?.authorId].compactMap { $0 }) { await loadAvatars() }
         .navigationTitle(vm.post?.isFilmClub == true ? Text("community_film_club_title") : Text("community_discussion_title"))
+        .toolbar {
+            if vm.post?.isFilmClub == true {
+                ToolbarItem(placement: .principal) {
+                    VStack(spacing: 3) {
+                        Label(tr("نادي الأفلام", "Film Club"), systemImage: "film").font(.headline)
+                        Text(tr("نقاشات، تحليلات، وآراء حول أهم الأفلام", "Film discussions, analysis and opinions"))
+                            .font(.caption2).foregroundStyle(FilmilaColors.textSecondary)
+                    }
+                }
+            }
+        }
         .toolbar(.visible, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         .navigationBarTitleDisplayMode(.inline)
@@ -155,21 +166,27 @@ struct PostDetailView: View {
     }
 
     private func clubCard(_ post: ForumPost, proxy: ScrollViewProxy) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
             if let image = post.imageUrl, !image.isEmpty {
-                CachedAsyncImage(url: image, contentMode: .fit)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 220)
-                    .background(FilmilaColors.background)
+                GeometryReader { geometry in
+                    ZStack {
+                        CachedAsyncImage(url: image, contentMode: .fill)
+                            .frame(width: geometry.size.width, height: geometry.size.height)
+                            .clipped().blur(radius: 22)
+                            .overlay(Color.black.opacity(0.38))
+                        CachedAsyncImage(url: image, contentMode: .fit)
+                            .frame(width: geometry.size.width, height: geometry.size.height)
+                    }.clipped()
+                }.aspectRatio(1.95, contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
             }
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 7) {
                 let parts = post.title.components(separatedBy: " (")
-                Text(parts.first ?? post.title).font(.title2.bold())
+                Text(parts.count == 2 ? parts[0] : post.title).font(.headline.bold())
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if parts.count == 2 {
                     Text(parts[1].hasSuffix(")") ? String(parts[1].dropLast()) : parts[1])
-                        .font(.headline).foregroundStyle(FilmilaColors.textSecondary)
+                        .font(.subheadline).foregroundStyle(FilmilaColors.textSecondary)
                 }
                 postBody(post)
                 HStack(spacing: 10) {
@@ -177,7 +194,7 @@ struct PostDetailView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(post.displayAuthorName).font(.subheadline.bold())
                         if let date = post.createdAt {
-                            Text(CommunityDateFormatting.relativeDate(date)).font(.caption).foregroundStyle(FilmilaColors.textSecondary)
+                            Text(CommunityDateFormatting.relativeDate(date, locale: locale)).font(.caption).foregroundStyle(FilmilaColors.textSecondary)
                         }
                     }
                     Spacer()
@@ -193,8 +210,8 @@ struct PostDetailView: View {
                     ShareLink(item: post.title + "\n" + (post.content ?? "")) {
                         Image(systemName: "square.and.arrow.up").frame(width: 44, height: 44)
                     }
-                }.foregroundStyle(FilmilaColors.textSecondary).buttonStyle(.plain)
-            }.padding(.horizontal, 12).padding(.bottom, 8)
+                }.font(.subheadline).foregroundStyle(FilmilaColors.textSecondary).buttonStyle(.plain)
+            }.padding(.horizontal, 12).padding(.bottom, 4)
         }
         .background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 16))
         .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(FilmilaColors.textMuted.opacity(0.18)) }
@@ -248,7 +265,7 @@ struct PostDetailView: View {
     private func postBody(_ post: ForumPost) -> some View {
         let content = post.content?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let paragraphs = content.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n\n")
-        return VStack(alignment: .leading, spacing: 20) {
+        return VStack(alignment: .leading, spacing: post.isFilmClub ? 8 : 20) {
             if content.isEmpty {
                 Text("community_post_no_content")
             } else {
@@ -260,8 +277,8 @@ struct PostDetailView: View {
                 }
             }
         }
-        .font(.body)
-        .lineSpacing(6)
+        .font(post.isFilmClub ? .subheadline : .body)
+        .lineSpacing(post.isFilmClub ? 3 : 6)
         .foregroundStyle(FilmilaColors.textPrimary)
         .frame(maxWidth: .infinity, alignment: .leading)
         .textSelection(.enabled)
@@ -286,8 +303,10 @@ struct PostDetailView: View {
                 HStack(alignment: .bottom, spacing: 10) {
                     TextField(vm.post?.isFilmClub == true ? tr("شارك برأيك في الفيلم...", "Share your thoughts...") : language.localized("community_write_comment"), text: $commentDraft, axis: .vertical)
                         .lineLimit(1...4)
-                        .padding(12)
+                        .font(.subheadline)
+                        .padding(.horizontal, 14).padding(.vertical, 10)
                         .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 20))
+                        .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(FilmilaColors.textMuted.opacity(0.2)) }
                         .focused($isCommentFocused)
                         .disabled(vm.isSubmittingComment)
                     Button {
@@ -309,7 +328,7 @@ struct PostDetailView: View {
                     .buttonStyle(.plain)
                     .foregroundStyle(.white)
                     .frame(width: 44, height: 44)
-                    .background(FilmilaColors.accent, in: Circle())
+                    .background(FilmilaColors.accent.opacity(commentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || vm.isSubmittingComment || commentDraft.count > 2000 ? 0.35 : 1), in: Circle())
                     .disabled(vm.isSubmittingComment || commentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || commentDraft.count > 2000)
                 }
                 if commentDraft.count > 1800 {
@@ -336,11 +355,10 @@ struct PostDetailView: View {
                 Text(tr("الردود والنقاشات", "Replies and discussion"))
                 Text("\(vm.comments.count)").foregroundStyle(FilmilaColors.textSecondary)
                 Spacer()
-                Menu { Button(tr("الأحدث", "Newest")) { newestFirst = true }; Button(tr("الأقدم", "Oldest")) { newestFirst = false } } label: { Image(systemName: "arrow.up.arrow.down").font(.subheadline) }
+                Menu { Button(tr("الأحدث", "Newest")) { newestFirst = true }; Button(tr("الأقدم", "Oldest")) { newestFirst = false } } label: { Label(newestFirst ? tr("الأحدث", "Newest") : tr("الأقدم", "Oldest"), systemImage: "chevron.down").font(.caption).frame(minHeight: 44) }
             }
-            .font(.title3.bold())
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
+            .font(.headline)
+            .overlay(alignment: .bottomLeading) { Rectangle().fill(FilmilaColors.accent).frame(width: 120, height: 2) }
 
             Divider()
 
@@ -358,6 +376,7 @@ struct PostDetailView: View {
 }
 
 private struct ForumCommentRow: View {
+    @Environment(\.locale) private var locale
     let comment: ForumComment
     let currentUserId: UUID?
     let avatar: String?
@@ -367,14 +386,13 @@ private struct ForumCommentRow: View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
             HStack(spacing: Spacing.sm) {
                 ForumDiscussionAvatar(url: avatar, name: comment.displayAuthorName)
-                Text(comment.displayAuthorName)
-                    .font(.filmilaBodyMedium)
-                    .foregroundStyle(FilmilaColors.textPrimary)
-
-                if let createdAt = comment.createdAt {
-                    Text(CommunityDateFormatting.relativeDate(createdAt))
-                        .font(.filmilaCaption)
-                        .foregroundStyle(FilmilaColors.textMuted)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(comment.displayAuthorName).font(.subheadline.bold())
+                        .foregroundStyle(FilmilaColors.textPrimary)
+                    if let createdAt = comment.createdAt {
+                        Text(CommunityDateFormatting.relativeDate(createdAt, locale: locale))
+                            .font(.caption2).foregroundStyle(FilmilaColors.textMuted)
+                    }
                 }
                 Spacer(minLength: 0)
                 if let currentUserId, comment.authorId == currentUserId {
@@ -392,8 +410,8 @@ private struct ForumCommentRow: View {
                 }
             }
             Text(comment.content)
-                .font(.body)
-                .lineSpacing(4)
+                .font(.subheadline)
+                .lineSpacing(3)
                 .foregroundStyle(FilmilaColors.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -417,7 +435,7 @@ private struct ForumDiscussionAvatar: View {
                     Text(String(name.prefix(1))).font(.subheadline.bold()).foregroundStyle(FilmilaColors.accent)
                 }
             }
-        }.frame(width: 38, height: 38).clipShape(Circle()).accessibilityHidden(true)
+        }.frame(width: 34, height: 34).clipShape(Circle()).accessibilityHidden(true)
     }
 }
 
@@ -439,8 +457,11 @@ private enum CommunityDateFormatting {
         mediumFormatter.string(from: date)
     }
 
-    static func relativeDate(_ date: Date) -> String {
-        relativeFormatter.localizedString(for: date, relativeTo: Date())
+    static func relativeDate(_ date: Date, locale: Locale = .current) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.locale = locale
+        formatter.unitsStyle = .full
+        return formatter.localizedString(for: date, relativeTo: Date())
     }
 }
 
