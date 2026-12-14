@@ -29,6 +29,11 @@ struct CommunityFeedView: View {
     @State private var socialMembers: [SocialMember] = []
     @State private var socialBlocked: Set<UUID> = []
     @State private var socialActionError: String?
+    @State private var deletingPost: SocialPost?
+    @State private var editingPost: SocialPost?
+    @State private var editDraft = ""
+    @State private var editError: String?
+    @State private var postMutationBusy = false
     @State private var socialError: String?
     @State private var socialLoading = false
     @State private var showingProfile = false
@@ -106,6 +111,46 @@ struct CommunityFeedView: View {
         }
         .refreshable { await loadSocial(); await vm.load(); await loadFeatured(); if followingOnly { await loadFollowing() } }
         .sheet(isPresented: $composing) { composer }
+        .sheet(item: $editingPost) { post in
+            NavigationStack {
+                VStack(alignment: .leading, spacing: 12) {
+                    TextEditor(text: $editDraft)
+                        .scrollContentBackground(.hidden)
+                        .frame(minHeight: 120, maxHeight: 220)
+                        .padding(8)
+                        .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 12))
+                    Text("\(editDraft.count)/2000").font(.caption).foregroundStyle(FilmilaColors.textSecondary)
+                    if let editError { Text(editError).font(.caption).foregroundStyle(FilmilaColors.destructive) }
+                    Spacer()
+                }
+                .padding(20)
+                .background(FilmilaColors.background)
+                .navigationTitle(tr("تعديل المنشور", "Edit post"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(tr("إلغاء", "Cancel")) { editingPost = nil }.disabled(postMutationBusy)
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(tr("حفظ", "Save")) { Task { await updateSocialPost(post) } }
+                            .disabled(postMutationBusy || editDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || editDraft.count > 2000)
+                    }
+                }
+                .interactiveDismissDisabled(postMutationBusy)
+            }.tint(lavender)
+        }
+        .alert(tr("حذف المنشور؟", "Delete post?"), isPresented: Binding(
+            get: { deletingPost != nil },
+            set: { if !$0 { deletingPost = nil } }
+        ), presenting: deletingPost) { post in
+            Button(tr("حذف", "Delete"), role: .destructive) {
+                deletingPost = nil
+                Task { await deleteSocialPost(post) }
+            }
+            Button(tr("إلغاء", "Cancel"), role: .cancel) { deletingPost = nil }
+        } message: { _ in
+            Text(tr("سيُحذف المنشور نهائيًا ولا يمكن التراجع.", "This post will be permanently deleted."))
+        }
         .sheet(item: $selectedSocialProfile, onDismiss: {
             if followingOnly { Task { await loadFollowing() } }
         }) { route in
@@ -621,6 +666,17 @@ struct CommunityFeedView: View {
     }
     private func postMenu(_ post: SocialPost) -> some View {
         Menu {
+            if auth.session?.user.id == post.user_id {
+                Button {
+                    editDraft = post.content
+                    editError = nil
+                    editingPost = post
+                } label: { Label(tr("تعديل المنشور", "Edit post"), systemImage: "pencil") }
+                    .disabled(postMutationBusy)
+                Button(role: .destructive) { deletingPost = post } label: {
+                    Label(tr("حذف المنشور", "Delete post"), systemImage: "trash")
+                }.disabled(postMutationBusy)
+            }
             if let uid = auth.session?.user.id, uid != post.user_id {
                 Menu(tr("إبلاغ", "Report")) {
                     ForEach(["spam", "abuse", "harassment", "copyright", "other"], id: \.self) { reason in
@@ -635,6 +691,51 @@ struct CommunityFeedView: View {
             ShareLink(item: post.content) { Label(tr("مشاركة", "Share"), systemImage: "square.and.arrow.up") }
         } label: { Image(systemName: "ellipsis").foregroundStyle(FilmilaColors.textSecondary).frame(width: 44, height: 44) }
         .accessibilityLabel(Text(String(localized: "post_actions")))
+    }
+
+    @MainActor private func deleteSocialPost(_ post: SocialPost) async {
+        guard !postMutationBusy, auth.session?.user.id == post.user_id else { return }
+        postMutationBusy = true
+        defer { postMutationBusy = false }
+        socialActionError = nil
+        do {
+            let uid = try await client.auth.session.user.id
+            guard uid == post.user_id else { return }
+            struct Deleted: Decodable { let id: UUID }
+            let rows: [Deleted] = try await client.from("social_posts").delete()
+                .eq("id", value: post.id.uuidString).eq("user_id", value: uid.uuidString)
+                .select("id").execute().value
+            guard rows.count == 1, rows.first?.id == post.id else {
+                socialActionError = tr("تعذر حذف المنشور", "Could not delete post")
+                return
+            }
+            socialPosts.removeAll { $0.id == post.id }
+            await loadSocial()
+        } catch { socialActionError = tr("تعذر حذف المنشور، حاول مجددًا", "Could not delete post. Retry.") }
+    }
+
+    @MainActor private func updateSocialPost(_ post: SocialPost) async {
+        let content = editDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !postMutationBusy, auth.session?.user.id == post.user_id,
+              !content.isEmpty, content.count <= 2000 else { return }
+        postMutationBusy = true
+        defer { postMutationBusy = false }
+        editError = nil
+        do {
+            let uid = try await client.auth.session.user.id
+            guard uid == post.user_id else { return }
+            struct Change: Encodable { let content: String }
+            let rows: [SocialPost] = try await client.from("social_posts").update(Change(content: content))
+                .eq("id", value: post.id.uuidString).eq("user_id", value: uid.uuidString)
+                .select("id,user_id,content,created_at,image_keys,movie_id,film_id").execute().value
+            guard rows.count == 1, let updated = rows.first, updated.id == post.id else {
+                editError = tr("تعذر حفظ التعديل", "Could not save changes")
+                return
+            }
+            if let index = socialPosts.firstIndex(where: { $0.id == post.id }) { socialPosts[index] = updated }
+            editingPost = nil
+            await loadSocial()
+        } catch { editError = tr("تعذر حفظ التعديل، حاول مجددًا", "Could not save changes. Retry.") }
     }
 
     private func reportTitle(_ reason: String) -> String {
