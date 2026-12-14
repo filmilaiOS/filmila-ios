@@ -33,7 +33,7 @@ struct MainTabView: View {
         self.container = container
         let appearance = UITabBarAppearance()
         appearance.configureWithOpaqueBackground()
-        appearance.backgroundColor = UIColor(FilmilaColors.tabBarBackground)
+        appearance.backgroundColor = UIColor(FilmilaColors.background).withAlphaComponent(1)
         appearance.shadowColor = UIColor.white.withAlphaComponent(0.08)
         UITabBar.appearance().standardAppearance = appearance
         UITabBar.appearance().scrollEdgeAppearance = appearance
@@ -89,7 +89,7 @@ struct MainTabView: View {
                 }
             }
             .tabItem {
-                Label(language.localized("tab_search"), systemImage: "magnifyingglass")
+                Label(language.localized("tab_search"), systemImage: "safari")
             }
             .tag(MainTabTag.search)
 
@@ -131,7 +131,9 @@ struct MainTabView: View {
             }
             .tag(MainTabTag.profile)
         }
-        .tint(FilmilaColors.textPrimary)
+        .tint(FilmilaColors.accent)
+        .toolbarBackground(FilmilaColors.background, for: .tabBar)
+        .toolbarBackground(.visible, for: .tabBar)
         .environment(\.mainTabSelection, $selectedTab)
         .environment(\.shellNavigation, shellNavigation)
         .onChange(of: auth.session?.user.id) { userId in

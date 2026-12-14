@@ -3,6 +3,8 @@ import SwiftUI
 struct CategoryPostsView: View {
     @StateObject private var vm: CategoryPostsViewModel
     @Environment(\.container) private var container
+    @Environment(\.locale) private var locale
+    @ObservedObject private var language = AppLanguageController.shared
 
     init(category: ForumCategory, container: AppContainer) {
         _vm = StateObject(wrappedValue: CategoryPostsViewModel(category: category, container: container))
@@ -31,7 +33,7 @@ struct CategoryPostsView: View {
                     Image(systemName: "bubble.left.and.bubble.right")
                         .font(.filmilaIconEmptyState)
                         .foregroundStyle(FilmilaColors.textMuted.opacity(0.3))
-                    Text(String(localized: "community_empty_posts"))
+                    Text(language.localized("community_empty_posts"))
                         .font(.filmilaBody)
                         .foregroundStyle(FilmilaColors.textSecondary)
                         .multilineTextAlignment(.center)
@@ -59,7 +61,7 @@ struct CategoryPostsView: View {
             }
         }
         .background(FilmilaColors.background.ignoresSafeArea())
-        .navigationTitle(vm.category.name)
+        .navigationTitle(CommunityCategory.name(vm.category.name, locale: locale))
         .navigationBarTitleDisplayMode(.large)
         .task {
             await vm.load()

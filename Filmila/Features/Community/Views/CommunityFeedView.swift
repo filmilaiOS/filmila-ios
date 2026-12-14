@@ -125,8 +125,8 @@ struct CommunityFeedView: View {
             if section == nil || section == .social {
                 Button { openComposer() } label: {
                     Image(systemName: "plus").font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(FilmilaColors.background).frame(width: 54, height: 54)
-                        .background(FilmilaColors.textPrimary, in: Circle()).shadow(color: .black.opacity(0.3), radius: 8, y: 4)
+                        .foregroundStyle(FilmilaColors.background).frame(width: 48, height: 48)
+                        .background(lavender, in: Circle()).shadow(color: .black.opacity(0.3), radius: 8, y: 4)
                 }.buttonStyle(.plain).padding(18).accessibilityLabel(tr("منشور جديد", "New post"))
             }
         }
@@ -141,6 +141,8 @@ struct CommunityFeedView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(tr("المجتمع", "Community")).font(.filmilaDisplayMd)
+                    Text(tr("ملتقى صنّاع وعشاق الأفلام القصيرة", "A space for short film lovers and creators"))
+                        .font(.caption).foregroundStyle(FilmilaColors.textSecondary)
                 }
                 Spacer()
                 if auth.session != nil {
@@ -158,6 +160,29 @@ struct CommunityFeedView: View {
                 shortcut(tr("النادي", "Film club"), icon: "person.3.fill") { section = .films }
                 shortcut(tr("النقاشات", "Discussions"), icon: "bubble.left.and.bubble.right") { section = .discussions }
             }
+            if let post = vm.posts.filter({ $0.isFilmClub }).max(by: { ($0.createdAt ?? .distantPast) < ($1.createdAt ?? .distantPast) }) {
+                Text(tr("من نادي الأفلام", "From the Film Club")).font(.headline)
+                NavigationLink {
+                    PostDetailView(postId: post.id, container: container)
+                } label: {
+                    HStack(alignment: .top, spacing: 14) {
+                        CachedAsyncImage(url: post.imageUrl, contentMode: .fit)
+                            .frame(width: 96, height: 144)
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(post.title).font(.headline).foregroundStyle(FilmilaColors.textPrimary)
+                            if let content = post.content { Text(content).font(.caption).lineLimit(4).foregroundStyle(FilmilaColors.textSecondary) }
+                            Text(tr("انضم للنقاش", "Join the discussion"))
+                                .font(.caption.bold()).foregroundStyle(lavender)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(14)
+                    .background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 16))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(lavender.opacity(0.25)))
+                }.buttonStyle(.plain)
+            }
+            Text(tr("نقاشات الأعضاء", "Member conversations")).font(.headline)
             socialSpace
         }
     }
@@ -773,12 +798,12 @@ struct CommunityFeedView: View {
                         }.buttonStyle(.plain)
                         HStack(spacing: 4) {
                             Group {
-                                if let count = post.commentCount {
+                                if let count = post.commentCount, count > 0 {
                                     Label("\(count)", systemImage: "bubble.right")
                                         .accessibilityLabel(Text("community_comments_heading"))
                                         .accessibilityValue(Text("\(count)"))
                                 } else {
-                                    Text(post.displayAuthorName).lineLimit(1)
+                                    Text(tr("شارك برأيك", "Join the discussion")).lineLimit(1)
                                 }
                             }
                             .font(.subheadline)

@@ -28,10 +28,7 @@ struct CommunityPostCard: View {
                 }
                 Spacer(minLength: 44)
             }
-            let layout = typeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-                : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
-            layout {
+            VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(post.title).font(.headline).foregroundStyle(FilmilaColors.textPrimary).lineLimit(3)
                     if let content = post.content, !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -40,7 +37,8 @@ struct CommunityPostCard: View {
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 if hasImage {
                     CachedAsyncImage(url: post.imageUrl)
-                        .frame(width: 100, height: 86).clipped()
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 160).clipped()
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                 }
             }
@@ -51,7 +49,7 @@ struct CommunityPostCard: View {
                 Spacer(minLength: 0)
                 if post.displayLikeCount > 0 { Label("\(post.displayLikeCount)", systemImage: "heart") }
                 if post.displayCommentCount > 0 { Label("\(post.displayCommentCount)", systemImage: "bubble.right") }
-                else { Image(systemName: "bubble.right") }
+                else { Text(locale.language.languageCode?.identifier == "ar" ? "شارك برأيك" : "Join the discussion") }
             }.font(.caption).foregroundStyle(FilmilaColors.textSecondary)
         }
         .multilineTextAlignment(.leading)
