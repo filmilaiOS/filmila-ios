@@ -129,9 +129,9 @@ struct CommunityFeedView: View {
                             .foregroundStyle(Color.white).frame(width: 44, height: 44)
                             .background(FilmilaColors.accent, in: Circle())
                         Text(tr("شارك رأيك", "Share your thoughts")).font(.caption.weight(.semibold))
-                            .foregroundStyle(FilmilaColors.textPrimary).padding(.trailing, 12)
+                            .foregroundStyle(Color.white).padding(.trailing, 12)
                     }
-                    .background(FilmilaColors.surfaceElevated, in: Capsule())
+                    .background(FilmilaColors.accent, in: Capsule())
                     .overlay(Capsule().strokeBorder(FilmilaColors.cardBorder, lineWidth: 1))
                     .shadow(color: .black.opacity(0.3), radius: 8, y: 4)
                 }.buttonStyle(.plain).padding(18).accessibilityLabel(tr("منشور جديد", "New post"))
@@ -161,11 +161,14 @@ struct CommunityFeedView: View {
                     Image(systemName: "magnifyingglass").font(.title2).foregroundStyle(FilmilaColors.textPrimary).frame(width: 44, height: 44)
                 }.accessibilityLabel(tr("استكشف المجتمع", "Explore community"))
             }
-            HStack(spacing: 8) {
-                shortcut(tr("استكشف", "Explore"), icon: "magnifyingglass") { section = .explore }
-                shortcut(tr("الأفلام", "Films"), icon: "film") { section = .cinema }
-                shortcut(tr("النادي", "Film club"), icon: "person.3.fill") { section = .films }
-                shortcut(tr("النقاشات", "Discussions"), icon: "bubble.left.and.bubble.right") { section = .discussions }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    communityPill(tr("الكل", "All"), selected: true) { section = nil; categoryID = nil; followingOnly = false }
+                    communityPill(tr("نادي الأفلام", "Film club")) { section = .films }
+                    communityPill(tr("سينما ونقاش", "Cinema & discussion")) { categoryID = nil; section = .discussions }
+                    communityPill(tr("الأفلام", "Films")) { section = .cinema }
+                    communityPill(tr("استكشف", "Explore")) { section = .explore }
+                }
             }
             if let post = vm.posts.filter({ $0.isFilmClub }).max(by: { ($0.createdAt ?? .distantPast) < ($1.createdAt ?? .distantPast) }) {
                 HStack {
@@ -194,9 +197,23 @@ struct CommunityFeedView: View {
                     .overlay(RoundedRectangle(cornerRadius: 16).stroke(lavender.opacity(0.25)))
                 }.buttonStyle(.plain)
             }
-            Text(tr("نقاشات الأعضاء", "Member conversations")).font(.headline)
+            Text(tr("نبض السينما الآن · آراء ونقاشات", "Cinema now · Conversations")).font(.headline)
             socialSpace
         }
+    }
+
+    private func communityPill(_ title: String, selected: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(.medium))
+                .padding(.horizontal, 14)
+                .frame(minHeight: 44)
+                .foregroundStyle(selected ? Color.white : FilmilaColors.textPrimary)
+                .background(selected ? FilmilaColors.accent : FilmilaColors.surface, in: Capsule())
+                .overlay(Capsule().strokeBorder(FilmilaColors.cardBorder, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func featuredFilmTitle(_ title: String) -> some View {
@@ -519,7 +536,7 @@ struct CommunityFeedView: View {
         } catch { socialError = tr("تعذر تحميل منشورات سوشل", "Could not load Social posts") }
     }
     private var socialFeed: some View {
-        LazyVStack(spacing: 0) {
+        LazyVStack(spacing: 12) {
             if socialLoading && socialPosts.isEmpty { ProgressView() }
             if let socialError {
                 Text(socialError).foregroundStyle(FilmilaColors.textSecondary)
@@ -555,7 +572,7 @@ struct CommunityFeedView: View {
                         Spacer()
                         postMenu(post)
                     }
-                    Text(post.content).font(.subheadline).lineSpacing(5).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(post.content).font(.body).lineSpacing(4).frame(maxWidth: .infinity, alignment: .leading)
                     if let movie = linkedMovies.first(where: { $0.id == post.movie_id }) {
                         NavigationLink {
                             SocialCuratedMovieDetailView(movie: movie)
@@ -591,9 +608,10 @@ struct CommunityFeedView: View {
                                 .foregroundStyle(FilmilaColors.textSecondary).frame(width: 44, height: 44)
                         }.accessibilityLabel(tr("مشاركة", "Share"))
                     }
-                }.padding(.vertical, 10)
-                    .padding(.horizontal, 4)
-                    .overlay(alignment: .bottom) { Divider() }
+                }.padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(FilmilaColors.cardBorder, lineWidth: 1))
             }
             if visibleSocialPosts.count > visibleLimit {
                 Button(tr("عرض المزيد", "Show more")) { visibleLimit += 15 }
