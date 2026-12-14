@@ -169,16 +169,16 @@ final class PushNotifications: ObservableObject {
                 pending = false
                 synced = false
                 permission = await center.notificationSettings().authorizationStatus
-                pushLog.notice("permission=\(permission.rawValue) consent=\(consent)")
+                pushLog.notice("permission=\(self.permission.rawValue) consent=\(self.consent)")
                 let allowed = [.authorized, .provisional, .ephemeral].contains(permission)
                 if !allowed { registrationFailed = false }
                 if wantsRegistration && allowed && !registering {
                     registering = true
                     registrationGeneration += 1
                     let generation = registrationGeneration
-                    Task { [weak self] in
+                    Task { [weak owner = self] in
                         try? await Task.sleep(nanoseconds: 15_000_000_000)
-                        guard let self, self.registering, self.registrationGeneration == generation else { return }
+                        guard let self = owner, self.registering, self.registrationGeneration == generation else { return }
                         self.registrationError()
                     }
                     pushLog.notice("requesting APNs registration")
@@ -218,7 +218,7 @@ final class PushNotifications: ObservableObject {
                     request.httpBody = try JSONSerialization.data(withJSONObject: fields)
                     UserDefaults.standard.set(true, forKey: "push.attempted")
                     stage = "http"
-                    pushLog.notice("POST push-register tokenPresent=\(token != nil)")
+                    pushLog.notice("POST push-register tokenPresent=\(self.token != nil)")
                     let (_, response) = try await client.data(for: request)
                     pushLog.notice("HTTP status=\((response as? HTTPURLResponse)?.statusCode ?? -1)")
                     guard (response as? HTTPURLResponse)?.statusCode == 204 else { throw PushFailure.registration }
