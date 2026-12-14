@@ -1502,7 +1502,7 @@ private struct NativeSocialEngagement: View {
     var detailHeader: AnyView? = nil
     var shareText: String? = nil
     var replyName: ((UUID) -> String?)? = nil
-    var replyAvatar: ((UUID) -> URL?)? = nil
+    var replyAvatar: ((UUID) -> String?)? = nil
     @FocusState private var replyFocused: Bool
     @EnvironmentObject private var auth: AuthService
     @Environment(\.locale) private var locale
