@@ -1,3 +1,4 @@
+import OSLog
 import Security
 import Supabase
 import SwiftUI
@@ -7,6 +8,8 @@ import UserNotifications
 private extension Data {
     var pushHex: String { map { String(format: "%02x", $0) }.joined() }
 }
+
+private let pushLog = Logger(subsystem: "com.filmila.app", category: "FilmilaPush")
 
 private enum PushFailure: Error { case storage, signing, registration, session }
 
@@ -41,7 +44,8 @@ enum PushRouting {
                   ["development", "production"].contains(aps) else { throw PushFailure.signing }
             return aps == "development" ? "sandbox" : "production"
         }
-        guard hasReceipt else { throw PushFailure.signing }
+        // App Store and TestFlight builds can lack a receipt before first launch.
+        // A profile-less distribution uses production APNs.
         return "production"
     }
 }
@@ -100,6 +104,7 @@ final class PushNotifications: ObservableObject {
     private var pending = false
     private var wantsRegistration = false
     private var registering = false
+    private var registrationGeneration = 0
     private var registrationFailed = false
 
     func setConsent(_ enabled: Bool) {
@@ -121,23 +126,23 @@ final class PushNotifications: ObservableObject {
 
     func authorize() async {
         do {
-            print("[FilmilaPush] requesting system notification permission")
+            pushLog.notice("requesting system notification permission")
             let granted = try await center.requestAuthorization(options: [.alert, .sound])
-            print("[FilmilaPush] system permission granted=\(granted)")
+            pushLog.notice("system permission granted=\(granted)")
             refresh()
         } catch {
             let e = error as NSError
-            print("[FilmilaPush] permission request failed: domain=\(e.domain) code=\(e.code)")
+            pushLog.notice("permission request failed: domain=\(e.domain) code=\(e.code)")
             failed = true
         }
     }
 
     func registered(_ data: Data) {
-        print("[FilmilaPush] APNs registration succeeded")
+        pushLog.notice("APNs registration succeeded")
         registering = false
         registrationFailed = false
         let value = data.pushHex
-        guard token != value || failed else { return }
+        guard token != value || failed || !synced else { return }
         token = value
         refresh(register: false)
     }
@@ -145,8 +150,8 @@ final class PushNotifications: ObservableObject {
     func registrationError(_ error: Error? = nil) {
         if let error {
             let e = error as NSError
-            print("[FilmilaPush] APNs registration failed: domain=\(e.domain) code=\(e.code)")
-        } else { print("[FilmilaPush] APNs registration failed") }
+            pushLog.notice("APNs registration failed: domain=\(e.domain) code=\(e.code)")
+        } else { pushLog.notice("APNs registration failed") }
         registering = false
         registrationFailed = true
         failed = true
@@ -164,26 +169,33 @@ final class PushNotifications: ObservableObject {
                 pending = false
                 synced = false
                 permission = await center.notificationSettings().authorizationStatus
-                print("[FilmilaPush] permission=\(permission.rawValue) consent=\(consent)")
+                pushLog.notice("permission=\(permission.rawValue) consent=\(consent)")
                 let allowed = [.authorized, .provisional, .ephemeral].contains(permission)
                 if !allowed { registrationFailed = false }
                 if wantsRegistration && allowed && !registering {
                     registering = true
-                    print("[FilmilaPush] requesting APNs registration")
+                    registrationGeneration += 1
+                    let generation = registrationGeneration
+                    Task { [weak self] in
+                        try? await Task.sleep(nanoseconds: 15_000_000_000)
+                        guard let self, self.registering, self.registrationGeneration == generation else { return }
+                        self.registrationError()
+                    }
+                    pushLog.notice("requesting APNs registration")
                     UIApplication.shared.registerForRemoteNotifications()
                 }
                 wantsRegistration = false
-                guard let auth = LiveAppContainer.shared?.sharedAuthService, !auth.isLoading else { print("[FilmilaPush] waiting for auth bootstrap"); continue }
+                guard let auth = LiveAppContainer.shared?.sharedAuthService, !auth.isLoading else { pushLog.notice("waiting for auth bootstrap"); continue }
                 guard permission != .notDetermined || UserDefaults.standard.bool(forKey: "push.attempted") else { continue }
                 var stage = "environment"
                 do {
                     let environment = try PushRouting.environment()
-                    print("[FilmilaPush] environment=\(environment)")
+                    pushLog.notice("environment=\(environment)")
                     stage = "identity"
                     let identity = try PushIdentity.load(environment: environment)
-                    print("[FilmilaPush] identity ready")
+                    pushLog.notice("identity ready")
                     installation = environment == "sandbox" ? identity.id.uuidString : nil
-                    guard token != nil || UserDefaults.standard.bool(forKey: "push.attempted") else { print("[FilmilaPush] waiting for APNs token"); continue }
+                    guard token != nil || UserDefaults.standard.bool(forKey: "push.attempted") else { pushLog.notice("waiting for APNs token"); continue }
                     stage = "session"
                     var request = URLRequest(url: URL(string: "https://www.filmila.com/api/push-register")!)
                     request.timeoutInterval = 12
@@ -206,15 +218,15 @@ final class PushNotifications: ObservableObject {
                     request.httpBody = try JSONSerialization.data(withJSONObject: fields)
                     UserDefaults.standard.set(true, forKey: "push.attempted")
                     stage = "http"
-                    print("[FilmilaPush] POST push-register tokenPresent=\(token != nil)")
+                    pushLog.notice("POST push-register tokenPresent=\(token != nil)")
                     let (_, response) = try await client.data(for: request)
-                    print("[FilmilaPush] HTTP status=\((response as? HTTPURLResponse)?.statusCode ?? -1)")
+                    pushLog.notice("HTTP status=\((response as? HTTPURLResponse)?.statusCode ?? -1)")
                     guard (response as? HTTPURLResponse)?.statusCode == 204 else { throw PushFailure.registration }
                     synced = token != nil || !allowed
                     failed = registrationFailed
                 } catch {
                     let e = error as NSError
-                    print("[FilmilaPush] failed stage=\(stage) domain=\(e.domain) code=\(e.code)")
+                    pushLog.notice("failed stage=\(stage) domain=\(e.domain) code=\(e.code)")
                     failed = true
                 }
             }
@@ -231,8 +243,17 @@ struct PushPreferences: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label(ar ? "إشعارات الجهاز" : "Push notifications", systemImage: "bell")
-                .font(.headline)
+            HStack(spacing: 12) {
+                Image(systemName: "bell.badge")
+                    .font(.title2)
+                    .frame(width: 48, height: 48)
+                    .background(FilmilaColors.accent.opacity(0.15), in: RoundedRectangle(cornerRadius: 14))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(ar ? "الإشعارات" : "Notifications").font(.headline)
+                    Text(ar ? "خلك قريب من السينما" : "Stay close to cinema")
+                        .font(.footnote).foregroundStyle(FilmilaColors.textSecondary)
+                }
+            }
             VStack(alignment: .leading, spacing: 8) {
                 Toggle(ar ? "الأفلام الجديدة والعروض" : "New films and offers",
                        isOn: Binding(get: { push.consent }, set: { push.setConsent($0) }))
@@ -254,7 +275,7 @@ struct PushPreferences: View {
                                  ? (ar ? "الإشعارات متوقفة في إعدادات الجهاز" : "Notifications disabled in Settings")
                                  : (ar ? "إعدادات إشعارات الجهاز" : "System notification settings"))
                             Spacer()
-                            Image(systemName: ar ? "chevron.left" : "chevron.right")
+                            Image(systemName: "chevron.forward")
                                 .font(.caption)
                                 .foregroundStyle(FilmilaColors.textSecondary)
                         }
@@ -262,6 +283,10 @@ struct PushPreferences: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                }
+                if push.synced && push.consent && [.authorized, .provisional, .ephemeral].contains(push.permission) {
+                    Label(ar ? "الإشعارات مفعّلة" : "Notifications enabled", systemImage: "checkmark.circle")
+                        .font(.footnote).foregroundStyle(.green)
                 }
                 if push.failed {
                     Button(ar ? "تعذر حفظ الإعدادات، أعد المحاولة" : "Could not save settings. Retry") { push.refresh() }
