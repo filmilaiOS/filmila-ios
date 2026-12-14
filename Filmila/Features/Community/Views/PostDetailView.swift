@@ -2,6 +2,7 @@ import SwiftUI
 
 struct PostDetailView: View {
     @Environment(\.locale) private var locale
+    @ObservedObject private var language = AppLanguageController.shared
     @StateObject private var vm: PostDetailViewModel
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var auth: AuthService
@@ -35,7 +36,7 @@ struct PostDetailView: View {
                                 postBody(post)
                                 if let image = post.imageUrl, !image.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                                     CachedAsyncImage(url: image, contentMode: .fit)
-                                        .frame(maxHeight: 320)
+                                        .frame(width: post.isFilmClub ? 200 : nil, height: post.isFilmClub ? 300 : 220)
                                         .frame(maxWidth: .infinity)
                                         .clipShape(RoundedRectangle(cornerRadius: 12))
                                 }
@@ -215,24 +216,13 @@ struct PostDetailView: View {
     private var commentComposer: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
             if auth.session != nil {
-                Text(String(localized: "community_write_comment"))
-                    .font(.filmilaBodyMedium)
-                    .foregroundStyle(FilmilaColors.textPrimary)
-                TextEditor(text: $commentDraft)
-                    .scrollContentBackground(.hidden)
-                    .frame(minHeight: 44, maxHeight: 88)
-                    .padding(8)
-                    .background(FilmilaColors.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                    .foregroundStyle(FilmilaColors.textPrimary)
-                    .focused($isCommentFocused)
-                    .accessibilityLabel(String(localized: "community_write_comment"))
-                    .disabled(vm.isSubmittingComment)
-                HStack {
-                    Text("\(commentDraft.count)/2000")
-                        .font(.filmilaCaption)
-                        .foregroundStyle(FilmilaColors.textMuted)
-                    Spacer()
+                HStack(alignment: .bottom, spacing: 10) {
+                    TextField(language.localized("community_write_comment"), text: $commentDraft, axis: .vertical)
+                        .lineLimit(1...4)
+                        .padding(12)
+                        .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 20))
+                        .focused($isCommentFocused)
+                        .disabled(vm.isSubmittingComment)
                     Button {
                         Task {
                             let submitted = await vm.submitComment(commentDraft)
@@ -253,6 +243,9 @@ struct PostDetailView: View {
                     .tint(FilmilaColors.accent)
                     .disabled(vm.isSubmittingComment || commentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || commentDraft.count > 2000)
                 }
+                if commentDraft.count > 1800 {
+                    Text("\(commentDraft.count)/2000").font(.caption).foregroundStyle(FilmilaColors.textMuted)
+                }
                 if let error = vm.commentError {
                     Text(error)
                         .font(.filmilaCaption)
@@ -264,7 +257,6 @@ struct PostDetailView: View {
                     .foregroundStyle(FilmilaColors.textSecondary)
             }
         }
-        .padding(.top, Spacing.md)
     }
 
     private var commentsSection: some View {
