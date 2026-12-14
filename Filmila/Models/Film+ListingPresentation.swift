@@ -21,7 +21,7 @@ extension Film {
         guard let raw = filmmaker?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
             return nil
         }
-        if raw.contains("@") {
+        if raw.contains("@") || raw.lowercased().hasPrefix("system:") {
             return nil
         }
         return raw
@@ -38,19 +38,19 @@ extension Film {
     static func localizedGenreName(_ raw: String) -> String {
         switch raw.lowercased() {
         case "drama":
-            String(localized: "genre_drama")
+            AppLanguage.prefersArabic ? "دراما" : "Drama"
         case "comedy":
-            String(localized: "genre_comedy")
+            AppLanguage.prefersArabic ? "كوميديا" : "Comedy"
         case "documentary":
-            String(localized: "genre_documentary")
+            AppLanguage.prefersArabic ? "وثائقي" : "Documentary"
         case "animation":
-            String(localized: "genre_animation")
+            AppLanguage.prefersArabic ? "رسوم متحركة" : "Animation"
         case "horror":
-            String(localized: "genre_horror")
+            AppLanguage.prefersArabic ? "رعب" : "Horror"
         case "romance":
-            String(localized: "genre_romance")
+            AppLanguage.prefersArabic ? "رومانسي" : "Romance"
         case "thriller":
-            String(localized: "genre_thriller")
+            AppLanguage.prefersArabic ? "إثارة" : "Thriller"
         default:
             raw
         }
