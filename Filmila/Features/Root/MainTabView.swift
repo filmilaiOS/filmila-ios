@@ -35,7 +35,7 @@ struct MainTabView: View {
         appearance.configureWithOpaqueBackground()
         appearance.backgroundColor = UIColor(FilmilaColors.background).withAlphaComponent(1)
         appearance.shadowColor = UIColor.white.withAlphaComponent(0.08)
-        UITabBar.appearance().isTranslucent = false
+        UITabBar.appearance().isTranslucent = true
         UITabBar.appearance().backgroundColor = UIColor(FilmilaColors.background)
         UITabBar.appearance().standardAppearance = appearance
         UITabBar.appearance().scrollEdgeAppearance = appearance
@@ -143,6 +143,7 @@ struct MainTabView: View {
             .toolbarBackground(.visible, for: .tabBar)
             .tag(MainTabTag.profile)
         }
+        .background(FilmilaColors.background.ignoresSafeArea())
         .tint(FilmilaColors.accent)
         .toolbarBackground(FilmilaColors.background, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)

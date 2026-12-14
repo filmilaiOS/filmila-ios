@@ -95,8 +95,8 @@ struct CommunityFeedView: View {
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.vertical, 20)
-            .padding(.bottom, 96)
+            .padding(.top, 16)
+            .padding(.bottom, section == nil || section == .social ? 64 : 12)
             .frame(maxWidth: 650)
             .frame(maxWidth: .infinity)
         }
@@ -179,7 +179,7 @@ struct CommunityFeedView: View {
                     .background(FilmilaColors.accent, in: Capsule())
                     .overlay(Capsule().strokeBorder(FilmilaColors.cardBorder, lineWidth: 1))
                     .shadow(color: .black.opacity(0.3), radius: 8, y: 4)
-                }.buttonStyle(.plain).padding(18).accessibilityLabel(tr("منشور جديد", "New post"))
+                }.buttonStyle(.plain).padding(.horizontal, 16).padding(.bottom, 12).accessibilityLabel(tr("منشور جديد", "New post"))
             }
         }
         .onChange(of: photo) { item in
@@ -581,7 +581,7 @@ struct CommunityFeedView: View {
         } catch { socialError = tr("تعذر تحميل منشورات سوشل", "Could not load Social posts") }
     }
     private var socialFeed: some View {
-        LazyVStack(spacing: 12) {
+        LazyVStack(spacing: 8) {
             if socialLoading && socialPosts.isEmpty { ProgressView() }
             if let socialError {
                 Text(socialError).foregroundStyle(FilmilaColors.textSecondary)
@@ -596,12 +596,12 @@ struct CommunityFeedView: View {
             if let socialActionError { Text(socialActionError).font(.caption).foregroundStyle(FilmilaColors.textSecondary) }
             ForEach(Array(visibleSocialPosts.prefix(visibleLimit))) { post in
                 let member = socialMembers.first { $0.user_id == post.user_id }
-                VStack(alignment: .leading, spacing: 9) {
-                    HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
                         Button { selectedSocialProfile = SocialProfileRoute(id: post.user_id) } label: {
                             if let key = member?.avatar_url {
-                                CachedAsyncImage(url: imageURL(key)).frame(width: 44, height: 44).clipShape(Circle())
-                            } else { Image(systemName: "person.crop.circle.fill").font(.system(size: 42)).foregroundStyle(lavender) }
+                                CachedAsyncImage(url: imageURL(key)).frame(width: 36, height: 36).clipShape(Circle())
+                            } else { Image(systemName: "person.crop.circle.fill").font(.system(size: 36)).foregroundStyle(lavender) }
                         }.buttonStyle(.plain).accessibilityLabel(tr("عرض الحساب", "View profile"))
                         VStack(alignment: .leading, spacing: 3) {
                             Button {
@@ -617,7 +617,7 @@ struct CommunityFeedView: View {
                         Spacer()
                         postMenu(post)
                     }
-                    Text(post.content).font(.body).lineSpacing(4).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(post.content).font(.subheadline).lineSpacing(3).frame(maxWidth: .infinity, alignment: .leading)
                     if let movie = linkedMovies.first(where: { $0.id == post.movie_id }) {
                         NavigationLink {
                             SocialCuratedMovieDetailView(movie: movie)
@@ -640,7 +640,7 @@ struct CommunityFeedView: View {
                             FilmDetailView(filmId: filmID, container: container)
                         } label: {
                             Label(tr("انطباع عن فيلم متاح على فلميلا", "Filmila film impression"), systemImage: "film")
-                                .font(.subheadline).foregroundStyle(lavender)
+                                .font(.caption).foregroundStyle(lavender)
                         }.buttonStyle(.plain)
                     }
                     ForEach(Array((post.image_keys ?? []).enumerated()), id: \.offset) { entry in
@@ -653,7 +653,7 @@ struct CommunityFeedView: View {
                                 .foregroundStyle(FilmilaColors.textSecondary).frame(width: 44, height: 44)
                         }.accessibilityLabel(tr("مشاركة", "Share"))
                     }
-                }.padding(12)
+                }.padding(.horizontal, 12).padding(.vertical, 6)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 14))
                     .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(FilmilaColors.cardBorder, lineWidth: 1))
