@@ -838,7 +838,11 @@ struct CommunityFeedView: View {
                 }.buttonStyle(.plain)
             }
             ForEach(Array((post.image_keys ?? []).enumerated()), id: \.offset) { entry in
-                CachedAsyncImage(url: imageURL(entry.element), contentMode: .fit).frame(maxWidth: .infinity).clipShape(RoundedRectangle(cornerRadius: 10))
+                CachedAsyncImage(url: imageURL(entry.element), contentMode: .fit)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 260)
+                    .background(FilmilaColors.background)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
             }
             if !detail {
             HStack {
@@ -2020,6 +2024,10 @@ private struct NativePublicCinemaProfile: View {
                             Text(post.content)
                             ForEach(post.image_keys ?? [], id: \.self) { key in
                                 CachedAsyncImage(url: socialPosterURL(key), contentMode: .fit)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 260)
+                                    .background(FilmilaColors.background)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10))
                             }
                             NativeSocialEngagement(postID: post.id, blocked: blockedIDs)
                         }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 12)
