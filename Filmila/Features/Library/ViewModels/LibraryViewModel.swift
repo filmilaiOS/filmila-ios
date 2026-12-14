@@ -68,7 +68,10 @@ final class LibraryViewModel: ObservableObject {
                 let rows = ids.isEmpty ? [] : try await filmsRepo.fetchFilms(byIds: ids)
                 let indexed = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
                 films = ids.compactMap { indexed[$0] }
-                if films.count != ids.count, request == generation { failed.insert(tab) }
+                guard request == generation, !Task.isCancelled else { return }
+                if films.count != ids.count {
+                    failed.insert(tab)
+                }
             case .watchlist: films = try await filmsRepo.fetchWatchlist()
             case .favorites: films = try await filmsRepo.fetchFavorites()
             }
