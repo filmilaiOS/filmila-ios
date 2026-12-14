@@ -52,29 +52,42 @@ struct ProfileView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.lg) {
                 profileHeaderCard
-                Text(language.prefersArabic ? "استكمل المشاهدة" : "Continue watching")
-                    .font(.filmilaTitleSm)
-                    .foregroundStyle(FilmilaColors.textPrimary)
-                activityContent
-                Button {
-                    mainTabSelection?.wrappedValue = 2
-                } label: {
-                    settingsRowLabel(language.prefersArabic ? "مكتبتي" : "My library")
+                VStack(spacing: 0) {
+                    Button {
+                        mainTabSelection?.wrappedValue = 2
+                    } label: {
+                        settingsRowLabel(language.prefersArabic ? "مكتبتي" : "My library", icon: "bookmark")
+                    }
+                    .buttonStyle(.plain)
+                    settingsDivider
+                    Button {
+                        mainTabSelection?.wrappedValue = 4
+                    } label: {
+                        settingsRowLabel(language.localized("community_title"), icon: "person.3")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("profile_community_entry")
+                    settingsDivider
+                    NavigationLink {
+                        NotificationsView(container: container)
+                    } label: {
+                        settingsRowLabel(language.localized("notifications_title"), icon: "bell")
+                    }
+                    .buttonStyle(.plain)
+                    settingsDivider
+                    Button {
+                        showSettings = true
+                    } label: {
+                        settingsRowLabel(language.localized("profile_account_management"), icon: "gearshape")
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
-                communityEntrySection
-                NavigationLink {
-                    NotificationsView(container: container)
-                } label: {
-                    settingsRowLabel(language.localized("notifications_title"))
+                .background(FilmilaColors.surfaceElevated)
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 16)
+                        .strokeBorder(FilmilaColors.cardBorder, lineWidth: 1)
                 }
-                .buttonStyle(.plain)
-                Button {
-                    showSettings = true
-                } label: {
-                    settingsRowLabel(language.localized("profile_account_management"))
-                }
-                .buttonStyle(.plain)
             }
             .padding(.horizontal, Spacing.lg)
             .padding(.bottom, Spacing.xxl)
@@ -89,16 +102,11 @@ struct ProfileView: View {
                 await auth.refreshProfile()
             }
             guard !Task.isCancelled, auth.session?.user.id == viewerID else { return }
-            await loadActivityData()
         }
         .refreshable {
             guard let viewerID = auth.session?.user.id else { return }
             await auth.refreshProfile()
             guard !Task.isCancelled, auth.session?.user.id == viewerID else { return }
-            await loadActivityData()
-        }
-        .onChange(of: selectedTab) { _ in
-            Task { await loadActivityData() }
         }
         .sheet(isPresented: $showSettings) {
             NavigationStack {
@@ -170,22 +178,29 @@ struct ProfileView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(language.localized("profile_account_management"))
             }
-            HStack(spacing: Spacing.md) {
-                avatar.frame(width: 72, height: 72)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(displayName)
-                        .font(.filmilaTitle)
-                        .foregroundStyle(FilmilaColors.textPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let roleLabel {
-                        Text(roleLabel)
-                            .font(.filmilaCaption)
-                            .foregroundStyle(FilmilaColors.textSecondary)
-                    }
+            VStack(spacing: 10) {
+                avatar.frame(width: 76, height: 76)
+                Text(displayName)
+                    .font(.filmilaTitle)
+                    .foregroundStyle(FilmilaColors.textPrimary)
+                    .multilineTextAlignment(.center)
+                if let roleLabel {
+                    Text(roleLabel)
+                        .font(.filmilaCaption)
+                        .foregroundStyle(FilmilaColors.textSecondary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 5)
+                        .background(FilmilaColors.surface, in: Capsule())
                 }
-                Spacer(minLength: 0)
             }
-            Divider()
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 24)
+            .background(FilmilaColors.surfaceElevated)
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .overlay {
+                RoundedRectangle(cornerRadius: 16)
+                    .strokeBorder(FilmilaColors.cardBorder, lineWidth: 1)
+            }
         }
     }
 
@@ -557,8 +572,14 @@ struct ProfileView: View {
         Divider().background(FilmilaColors.surfaceBright)
     }
 
-    private func settingsRowLabel(_ title: String) -> some View {
-        HStack {
+    private func settingsRowLabel(_ title: String, icon: String? = nil) -> some View {
+        HStack(spacing: 12) {
+            if let icon {
+                Image(systemName: icon)
+                    .font(.system(size: 18))
+                    .foregroundStyle(FilmilaColors.textSecondary)
+                    .frame(width: 26)
+            }
             Text(title)
                 .font(.filmilaBody)
                 .foregroundStyle(FilmilaColors.textPrimary)
