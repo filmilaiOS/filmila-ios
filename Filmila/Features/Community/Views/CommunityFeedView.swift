@@ -82,6 +82,7 @@ struct CommunityFeedView: View {
                             .font(.largeTitle.bold())
                         if section == .discussions {
                             filters
+                                .padding(.bottom, 10)
                         } else {
                             Text(tr("اختر فيلمًا واقرأ آراء المشاهدين وشارك برأيك.", "Choose a film to read and join the conversation."))
                                 .font(.subheadline)
@@ -908,7 +909,10 @@ struct CommunityFeedView: View {
                     filter(category.id, CommunityCategory.name(category.name, locale: locale))
                 }
             }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 8)
         }
+        .padding(.horizontal, -20)
     }
 
     private func filter(_ id: Int?, _ title: String) -> some View {
@@ -980,7 +984,7 @@ struct CommunityFeedView: View {
                 }
             }
         } else {
-            LazyVStack(spacing: 16) {
+            LazyVStack(spacing: 10) {
                 ForEach(posts) { post in
                     ZStack(alignment: .topTrailing) {
                         NavigationLink {

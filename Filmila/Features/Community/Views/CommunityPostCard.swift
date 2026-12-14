@@ -15,11 +15,11 @@ struct CommunityPostCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
                 Circle().fill(badgeColor.opacity(0.14))
                     .overlay { Text(String(post.displayAuthorName.prefix(2))).font(.caption.bold()).foregroundStyle(badgeColor) }
-                    .frame(width: 38, height: 38)
+                    .frame(width: 32, height: 32)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(post.displayAuthorName).font(.subheadline.weight(.semibold)).foregroundStyle(FilmilaColors.textPrimary)
                     if let date = post.createdAt {
@@ -28,17 +28,17 @@ struct CommunityPostCard: View {
                 }
                 Spacer(minLength: 44)
             }
-            VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(post.title).font(.headline).foregroundStyle(FilmilaColors.textPrimary).lineLimit(3)
+            VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(post.title).font(.subheadline.weight(.semibold)).foregroundStyle(FilmilaColors.textPrimary).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                     if let content = post.content, !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        Text(content).font(.subheadline).foregroundStyle(FilmilaColors.textSecondary).lineSpacing(3).lineLimit(3)
+                        Text(content).font(.subheadline).foregroundStyle(FilmilaColors.textSecondary).lineSpacing(2).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 if hasImage {
                     CachedAsyncImage(url: post.imageUrl)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 160).clipped()
+                        .frame(height: 120).clipped()
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                 }
             }
@@ -53,7 +53,7 @@ struct CommunityPostCard: View {
             }.font(.caption).foregroundStyle(FilmilaColors.textSecondary)
         }
         .multilineTextAlignment(.leading)
-        .padding(14)
+        .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(FilmilaColors.cardBorder))
