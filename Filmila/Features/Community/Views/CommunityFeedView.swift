@@ -10,9 +10,6 @@ struct CommunityFeedView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var section: Section?
     @State private var categoryID: Int?
-    @State private var categoryPosts: [ForumPost] = []
-    @State private var categoryLoading = false
-    @State private var categoryError = false
     private enum Section { case social, explore, cinema, films, discussions }
     private let lavender = FilmilaColors.accentBright
     @State private var newestFirst = true
@@ -92,9 +89,7 @@ struct CommunityFeedView: View {
                                 .padding(.bottom, 8)
                         }
                         content(section)
-                            .task(id: categoryID) {
-                                await loadDiscussionCategory(categoryID)
-                            }
+
                     }
                 } else {
                     socialLanding
@@ -111,8 +106,8 @@ struct CommunityFeedView: View {
         .toolbar(embeddedInTab ? .automatic : .hidden, for: .tabBar)
         .tint(lavender)
         .task(id: auth.session?.user.id) {
-            await loadSocial()
             await vm.load()
+            await loadSocial()
             await loadFeatured()
         }
         .refreshable { await loadSocial(); await vm.load(); await loadFeatured(); if followingOnly { await loadFollowing() } }
@@ -917,13 +912,7 @@ struct CommunityFeedView: View {
     }
 
     private func filter(_ id: Int?, _ title: String) -> some View {
-        Button {
-            guard categoryID != id else { return }
-            categoryPosts = []
-            categoryError = false
-            categoryLoading = id != nil
-            categoryID = id
-        } label: {
+        Button { categoryID = id } label: {
             Text(title)
                 .font(.subheadline.weight(.medium))
                 .padding(.horizontal, 14)
@@ -935,46 +924,19 @@ struct CommunityFeedView: View {
         .accessibilityAddTraits(categoryID == id ? .isSelected : [])
     }
 
-    @MainActor private func loadDiscussionCategory(_ id: Int?) async {
-        guard section == .discussions, let id else {
-            categoryLoading = false
-            categoryError = false
-            return
-        }
-        categoryLoading = true
-        categoryError = false
-        do {
-            let rows = try await container.forumRepo.fetchPosts(categoryId: id)
-            guard !Task.isCancelled, categoryID == id, section == .discussions else { return }
-            categoryPosts = rows
-            categoryLoading = false
-        } catch {
-            guard !Task.isCancelled, categoryID == id, section == .discussions else { return }
-            categoryError = true
-            categoryLoading = false
-        }
-    }
-
     @ViewBuilder private func content(_ section: Section) -> some View {
-        let source = section == .discussions && categoryID != nil ? categoryPosts : vm.posts
-        let posts = source.filter { post in
+        let posts = vm.posts.filter { post in
             section == .films ? post.isFilmClub : !post.isFilmClub && (categoryID == nil || post.categoryId == categoryID)
         }.sorted { a, b in
             let first = a.createdAt ?? .distantPast
             let second = b.createdAt ?? .distantPast
             return newestFirst ? first > second : first < second
         }
-        if section == .discussions && categoryID != nil && categoryLoading {
+        if vm.isLoading && !vm.hasLoaded {
             ProgressView().frame(maxWidth: .infinity).padding(40)
-        } else if section == .discussions && categoryID != nil && categoryError {
-            Button(tr("تعذر تحميل التصنيف، حاول مجددًا", "Could not load category. Retry")) {
-                Task { await loadDiscussionCategory(categoryID) }
-            }.frame(maxWidth: .infinity).padding(24)
-        } else if vm.isLoading && vm.posts.isEmpty {
-            ProgressView().frame(maxWidth: .infinity).padding(40)
-        } else if let error = vm.errorMessage {
+        } else if vm.errorMessage != nil && !vm.hasLoaded {
             VStack(spacing: 12) {
-                Text(error).font(.subheadline)
+                Text(tr("تعذر تحميل النقاشات. تحقق من الاتصال وحاول مجددًا.", "Could not load discussions. Check your connection and retry.")).font(.subheadline)
                 Button(tr("إعادة المحاولة", "Retry")) { Task { await vm.load() } }
             }.frame(maxWidth: .infinity).padding(24)
         } else if posts.isEmpty {

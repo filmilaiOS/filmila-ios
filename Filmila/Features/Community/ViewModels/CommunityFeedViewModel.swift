@@ -5,6 +5,7 @@ final class CommunityFeedViewModel: ObservableObject {
     @Published private(set) var categories: [ForumCategory] = []
     @Published private(set) var posts: [ForumPost] = []
     @Published var selectedCategoryId: Int?
+    @Published private(set) var hasLoaded = false
     @Published private(set) var isLoading = false
     @Published private(set) var errorMessage: String?
 
@@ -15,6 +16,7 @@ final class CommunityFeedViewModel: ObservableObject {
     }
 
     func load() async {
+        guard !isLoading else { return }
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
@@ -22,11 +24,14 @@ final class CommunityFeedViewModel: ObservableObject {
         do {
             async let categoriesTask = repo.fetchCategories()
             async let postsTask = repo.fetchPosts(categoryId: selectedCategoryId)
-            categories = try await categoriesTask
-            posts = try await postsTask
+            let (newCategories, newPosts) = try await (categoriesTask, postsTask)
+            try Task.checkCancellation()
+            categories = newCategories
+            posts = newPosts
+            hasLoaded = true
         } catch {
+            guard !Task.isCancelled, !(error is CancellationError), (error as? URLError)?.code != .cancelled else { return }
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-            posts = []
         }
     }
 
@@ -36,15 +41,19 @@ final class CommunityFeedViewModel: ObservableObject {
     }
 
     func reloadPosts() async {
+        guard !isLoading else { return }
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
 
         do {
-            posts = try await repo.fetchPosts(categoryId: selectedCategoryId)
+            let rows = try await repo.fetchPosts(categoryId: selectedCategoryId)
+            try Task.checkCancellation()
+            posts = rows
+            hasLoaded = true
         } catch {
+            guard !Task.isCancelled, !(error is CancellationError), (error as? URLError)?.code != .cancelled else { return }
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-            posts = []
         }
     }
 }
