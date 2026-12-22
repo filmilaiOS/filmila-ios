@@ -9,14 +9,19 @@ struct PlayerContainerView: View {
     @StateObject private var vm: PlayerViewModel
     @State private var isClosing = false
     @State private var bunnyURL: URL?
-    @State private var bunnyLoading = false
-    @State private var bunnyError: String?
-    @State private var isBunny = false
+    @EnvironmentObject private var auth: AuthService
+    @State private var attempt = 0
+    @State private var provider: PlaybackProvider?
+    @State private var loadFailed = false
+    @State private var resolving = true
+    @State private var embedReady = false
     private let filmId: Int
+    private let legacyVideoPath: String?
 
     init(film: Film, container: AppContainer, networkMonitor: NetworkMonitor) {
         self.networkMonitor = networkMonitor
         self.filmId = film.id
+        self.legacyVideoPath = film.videoUrl
         _vm = StateObject(wrappedValue: PlayerViewModel(film: film, container: container, networkMonitor: networkMonitor))
     }
 
@@ -24,9 +29,19 @@ struct PlayerContainerView: View {
         ZStack {
             FilmilaColors.playerChrome.ignoresSafeArea()
 
-            if !isClosing, isBunny, let bunnyURL {
-                BunnyEmbedView(url: bunnyURL).ignoresSafeArea()
-            } else if !isClosing, !isBunny, vm.playerService.player != nil {
+            if !isClosing, provider == .bunny, let bunnyURL, !loadFailed {
+                BunnyEmbedView(url: bunnyURL) { url, success in
+                    guard url == self.bunnyURL, !isClosing else { return }
+                    if success { embedReady = true }
+                    else { loadFailed = true }
+                }
+                .ignoresSafeArea()
+                .task(id: bunnyURL) {
+                    do { try await Task.sleep(nanoseconds: 25_000_000_000) }
+                    catch { return }
+                    if !embedReady, self.bunnyURL == bunnyURL { loadFailed = true }
+                }
+            } else if !isClosing, provider == .native, vm.playerService.player != nil {
                 VideoPlayerView(service: vm.playerService)
                     .ignoresSafeArea()
             }
@@ -39,23 +54,25 @@ struct PlayerContainerView: View {
             }
             .animation(.easeInOut(duration: 0.22), value: networkMonitor.isConnected)
 
-            if (isBunny ? bunnyLoading : vm.isLoading) && !isClosing {
+            if !isClosing && !loadFailed && (resolving || (provider == .native && vm.isLoading) ||
+                (provider == .bunny && !embedReady)) {
                 ProgressView()
                     .tint(FilmilaColors.textPrimary)
+                    .allowsHitTesting(false)
             }
 
-            if (isBunny ? bunnyError != nil : vm.showRetry),
-               let message = isBunny ? bunnyError : vm.errorMessage {
+            if !isClosing && !resolving && (loadFailed || (provider == .native && vm.showRetry)) {
                 VStack(spacing: Spacing.md) {
-                    Text(message)
+                    Text(vm.errorMessage ?? String(localized: "player_error_unavailable"))
                         .font(.filmilaBody)
                         .foregroundStyle(FilmilaColors.textPrimary)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, Spacing.lg)
 
                     Button(String(localized: "player_retry")) {
-                        if isBunny { Task { await loadBunny() } }
-                        else { Task { try? await vm.retryPlayback() } }
+                        guard !resolving else { return }
+                        resolving = true
+                        attempt += 1
                     }
                     .buttonStyle(.borderedProminent)
                 }
@@ -68,60 +85,76 @@ struct PlayerContainerView: View {
                 .padding(.top, Spacing.xs)
                 .zIndex(10)
         }
-        .task {
-            // Resolve the provider from the authoritative film row, not stale catalog fields.
-            let provider = try? await SupabaseManager.shared.client.from("films")
-                .select("video_provider").eq("id", value: filmId).single().execute()
-            if let data = provider?.data,
-               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               json["video_provider"] as? String == "bunny" {
-                isBunny = true
-                await loadBunny()
-                return
-            }
-            PlaybackLogger.log("PlayerContainerView.task START — launching startPlayback()", filmId: vm.filmIdForLogging)
-            do {
-                try await vm.startPlayback()
-                PlaybackLogger.log("PlayerContainerView.task startPlayback succeeded", filmId: vm.filmIdForLogging)
-            } catch {
-                PlaybackLogger.logError("PlayerContainerView.task startPlayback failed", error: error, filmId: vm.filmIdForLogging)
+        .task(id: attempt) { await start() }
+        .task(id: attempt) {
+            do { try await Task.sleep(nanoseconds: 20_000_000_000) }
+            catch { return }
+            if provider == nil, resolving, !isClosing {
+                resolving = false
+                loadFailed = true
             }
         }
+        .onChange(of: auth.session?.user.id) { _ in closePlayer() }
         .onDisappear {
-            PlaybackLogger.log("PlayerContainerView.onDisappear — cleanup()", filmId: vm.filmIdForLogging)
+            isClosing = true
+            bunnyURL = nil
             vm.cleanup()
         }
     }
 
     @MainActor
-    private func loadBunny() async {
-        bunnyLoading = true
-        bunnyError = nil
+    private func start() async {
+        guard !isClosing else { return }
+        let viewer = auth.session?.user.id
+        provider = nil
+        loadFailed = false
+        embedReady = false
         bunnyURL = nil
-        defer { bunnyLoading = false }
+        resolving = true
+        vm.playerService.cleanup()
         do {
-            let token = try await SupabaseManager.shared.client.auth.session.accessToken
-            var components = URLComponents(url: Env.apiBaseURL.appendingPathComponent("api/bunny-playback"), resolvingAgainstBaseURL: false)!
-            components.queryItems = [URLQueryItem(name: "filmId", value: String(filmId))]
-            var request = URLRequest(url: components.url!)
-            request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
-            let (data, response) = try await URLSession.shared.data(for: request)
-            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-                throw NSError(domain: "Filmila.Bunny", code: (response as? HTTPURLResponse)?.statusCode ?? -1,
-                              userInfo: [NSLocalizedDescriptionKey: "Unable to authorize Bunny playback"])
+            let result = try await SupabaseManager.shared.client.from("films")
+                .select("video_provider").eq("id", value: filmId).single().execute()
+            let selected = try PlaybackProvider.decode(result.data, legacyPath: legacyVideoPath)
+            guard !Task.isCancelled, !isClosing, !loadFailed, viewer == auth.session?.user.id else { return }
+            provider = selected
+            switch selected {
+            case .bunny:
+                let url = try await signedEmbed(viewer: viewer)
+                guard !Task.isCancelled, !isClosing, !loadFailed, viewer == auth.session?.user.id else { return }
+                bunnyURL = url
+            case .native:
+                try await vm.startPlayback()
             }
-            let result = try JSONDecoder().decode(BunnyResult.self, from: data)
-            guard result.provider == "bunny",
-                  let url = URL(string: result.signedUrl),
-                  url.scheme == "https", url.host == "player.mediadelivery.net",
-                  url.path.hasPrefix("/embed/") else {
-                throw NSError(domain: "Filmila.Bunny", code: -2,
-                              userInfo: [NSLocalizedDescriptionKey: "Invalid protected video URL"])
-            }
-            bunnyURL = url
+            resolving = false
         } catch {
-            bunnyError = error.localizedDescription
+            guard !Task.isCancelled, !isClosing else { return }
+            resolving = false
+            loadFailed = true
+            PlaybackLogger.logError("Player startup failed", error: error)
         }
+    }
+
+    private func signedEmbed(viewer: UUID?) async throws -> URL {
+        let session = try await SupabaseManager.shared.client.auth.session
+        guard session.user.id == viewer,
+              var components = URLComponents(url: Env.apiBaseURL.appendingPathComponent("api/bunny-playback"),
+                                             resolvingAgainstBaseURL: false) else { throw PlaybackError.signInRequired }
+        components.queryItems = [URLQueryItem(name: "filmId", value: String(filmId))]
+        guard let endpoint = components.url, endpoint.scheme == "https" else { throw PlaybackError.streamUnavailable }
+        var request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+        request.setValue("Bearer " + session.accessToken, forHTTPHeaderField: "Authorization")
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.timeoutIntervalForResource = 25
+        let client = URLSession(configuration: configuration)
+        defer { client.invalidateAndCancel() }
+        let (data, response) = try await client.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw PlaybackError.streamUnavailable }
+        let result = try JSONDecoder().decode(BunnyResult.self, from: data)
+        guard result.provider == "bunny", let url = PlaybackProvider.validEmbed(result.signedUrl)
+        else { throw PlaybackError.streamUnavailable }
+        return url
     }
 
     private struct BunnyResult: Decodable {
@@ -144,11 +177,11 @@ struct PlayerContainerView: View {
         .accessibilityLabel(Text(String(localized: "player_close")))
     }
 
-    /// Stop AVFoundation work immediately, then dismiss — do not wait for `onDisappear` alone.
     private func closePlayer() {
         PlaybackLogger.log("PlayerContainerView.closePlayer — cleanup then dismiss", filmId: vm.filmIdForLogging)
         guard !isClosing else { return }
         isClosing = true
+        bunnyURL = nil
         dismiss()
         // Releasing AVFoundation is deferred until the closing transition removes its UIKit view.
     }
@@ -167,15 +200,20 @@ struct PlayerContainerView: View {
     )
     return PlayerContainerView(film: film, container: container, networkMonitor: container.pathMonitor)
         .environment(\.container, container)
+        .environmentObject(PreviewContainer.makeSignedInAuthForPreviews())
 }
 #endif
 
 private struct BunnyEmbedView: UIViewRepresentable {
     let url: URL
+    let completion: (URL, Bool) -> Void
+
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
         config.allowsInlineMediaPlayback = true
         let view = WKWebView(frame: .zero, configuration: config)
+        view.navigationDelegate = context.coordinator
         view.isOpaque = false
         view.backgroundColor = .black
         return view
@@ -183,7 +221,9 @@ private struct BunnyEmbedView: UIViewRepresentable {
     func updateUIView(_ view: WKWebView, context: Context) {
         guard context.coordinator.loadedURL != url else { return }
         context.coordinator.loadedURL = url
-        let safeURL = url.absoluteString.replacingOccurrences(of: "&", with: "&amp;")
+        let safeURL = url.absoluteString
+            .replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
         let html = """
         <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
         <style>html,body{margin:0;width:100%;height:100%;background:black}iframe{width:100%;height:100%;border:0}</style>
@@ -191,6 +231,78 @@ private struct BunnyEmbedView: UIViewRepresentable {
         """
         view.loadHTMLString(html, baseURL: URL(string: "https://www.filmila.com"))
     }
-    func makeCoordinator() -> Coordinator { Coordinator() }
-    final class Coordinator { var loadedURL: URL? }
+    func makeCoordinator() -> Coordinator { Coordinator(completion: completion) }
+
+    static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
+        coordinator.loadedURL = nil
+        view.navigationDelegate = nil
+        view.stopLoading()
+        view.pauseAllMediaPlayback(completionHandler: nil)
+        view.loadHTMLString("", baseURL: nil)
+    }
+
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        var loadedURL: URL?
+        private let completion: (URL, Bool) -> Void
+
+        init(completion: @escaping (URL, Bool) -> Void) { self.completion = completion }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            if let loadedURL { completion(loadedURL, true) }
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            failed()
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            failed()
+        }
+
+        func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
+                     decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+            if let http = navigationResponse.response as? HTTPURLResponse,
+               http.url?.host == "player.mediadelivery.net", http.statusCode >= 400 {
+                decisionHandler(.cancel)
+                failed()
+            } else {
+                decisionHandler(.allow)
+            }
+        }
+
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { failed() }
+
+        private func failed() {
+            if let loadedURL { completion(loadedURL, false) }
+        }
+    }
+}
+
+enum PlaybackProvider: Equatable {
+    case bunny, native
+
+    static func decode(_ data: Data, legacyPath: String? = nil) throws -> Self {
+        guard let row = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let value = row["video_provider"] else { throw PlaybackError.streamUnavailable }
+        // Legacy catalog rows used a null provider for native playback.
+        if value is NSNull, let path = legacyPath?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !path.isEmpty, !path.hasPrefix("films/bunny/") { return .native }
+        guard let name = value as? String else { throw PlaybackError.streamUnavailable }
+        switch name {
+        case "bunny": return .bunny
+        case "s3", "aws", "cloudfront", "hls", "native": return .native
+        default: throw PlaybackError.streamUnavailable
+        }
+    }
+
+    static func validEmbed(_ raw: String, now: Date = Date()) -> URL? {
+        guard let parts = URLComponents(string: raw), parts.scheme == "https",
+              parts.host == "player.mediadelivery.net", parts.user == nil, parts.password == nil,
+              parts.port == nil, parts.path.hasPrefix("/embed/"),
+              let items = parts.queryItems,
+              let token = items.first(where: { $0.name == "token" })?.value, !token.isEmpty,
+              let expiry = items.first(where: { $0.name == "expires" })?.value,
+              let seconds = Int(expiry), Double(seconds) > now.timeIntervalSince1970 else { return nil }
+        return parts.url
+    }
 }

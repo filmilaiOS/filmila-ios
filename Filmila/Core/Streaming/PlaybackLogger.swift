@@ -1,37 +1,28 @@
 import AVFoundation
 import Foundation
+import OSLog
 
 /// Diagnostic logging for the video playback pipeline. Filter Xcode console with `FilmilaPlayback`.
 enum PlaybackLogger {
     private static let prefix = "[FilmilaPlayback]"
 
-    static func log(_ message: String, filmId: Int? = nil) {
-        if let filmId {
-            print("\(prefix) [filmId=\(filmId)] \(message)")
-        } else {
-            print("\(prefix) \(message)")
-        }
+    private static let logger = Logger(subsystem: "com.filmila.app", category: "Playback")
+
+    static func log(_ message: @autoclosure () -> String, filmId: Int? = nil) {
+#if DEBUG
+        print("\(prefix) \(message())")
+#endif
     }
 
     static func logError(_ message: String, error: Error?, filmId: Int? = nil) {
-        log("\(message): \(error?.localizedDescription ?? "nil")", filmId: filmId)
+        log(message)
         logNSError(context: message, error: error, filmId: filmId)
     }
 
     static func logNSError(context: String, error: Error?, filmId: Int? = nil) {
         guard let error else { return }
-        let ns = error as NSError
-        log(
-            "\(context) NSError domain=\(ns.domain) code=\(ns.code) userInfo=\(ns.userInfo)",
-            filmId: filmId
-        )
-        if let underlying = ns.userInfo[NSUnderlyingErrorKey] as? Error {
-            let underlyingNS = underlying as NSError
-            log(
-                "\(context) underlying domain=\(underlyingNS.domain) code=\(underlyingNS.code) desc=\(underlyingNS.localizedDescription)",
-                filmId: filmId
-            )
-        }
+        let code = (error as NSError).code
+        logger.error("Playback failure, code \(code, privacy: .public)")
     }
 
     static func playerItemStatus(_ status: AVPlayerItem.Status) -> String {
@@ -57,12 +48,6 @@ enum PlaybackLogger {
     }
 
     static func redactedURL(_ url: URL) -> String {
-        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
-            return url.absoluteString
-        }
-        if components.query != nil {
-            components.query = "<redacted>"
-        }
-        return components.string ?? url.absoluteString
+        "<redacted>"
     }
 }

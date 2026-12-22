@@ -66,7 +66,7 @@ final class HLSPlayerService: ObservableObject {
 
     func preparePlayback(film: Film, resumeFrom: FilmProgress?) async throws {
         PlaybackLogger.log(
-            "preparePlayback START title=\(film.displayTitle) hlsUrl=\(film.hlsUrl ?? "nil") videoUrl=\(film.videoUrl ?? "nil") resumeSeconds=\(resumeFrom?.progressSeconds ?? 0)",
+            "preparePlayback START resumeSeconds=\(resumeFrom?.progressSeconds ?? 0)",
             filmId: film.id
         )
         cleanup()
@@ -82,6 +82,7 @@ final class HLSPlayerService: ObservableObject {
         let url = try await resolvePlaybackURL(for: film, forceSignedRefresh: false)
         PlaybackLogger.log("resolvePlaybackURL SUCCESS url=\(PlaybackLogger.redactedURL(url))", filmId: film.id)
 
+        try Task.checkCancellation()
         try await startPlayer(with: url, resumeFrom: resumeFrom)
         PlaybackLogger.log("preparePlayback COMPLETE state=\(playbackState)", filmId: film.id)
     }
@@ -123,6 +124,8 @@ final class HLSPlayerService: ObservableObject {
             "calling play() rate=\(newPlayer.rate) timeControlStatus=\(PlaybackLogger.timeControlStatus(newPlayer.timeControlStatus))",
             filmId: currentFilmId
         )
+        try Task.checkCancellation()
+        guard newPlayer === player else { throw CancellationError() }
         newPlayer.play()
         // readyToPlay means the item is prepared, not that frames have started rendering.
         // Preserve the buffering state until AVPlayer actually transitions into playback.
@@ -156,7 +159,7 @@ final class HLSPlayerService: ObservableObject {
                     )
                     if let itemError = observed.errorLog()?.events.last {
                         PlaybackLogger.log(
-                            "AVPlayerItem errorLog last event: \(itemError.errorComment ?? "no comment") status=\(itemError.errorStatusCode)",
+                            "AVPlayerItem errorLog last event status=\(itemError.errorStatusCode)",
                             filmId: self.currentFilmId
                         )
                     }
@@ -366,6 +369,7 @@ final class HLSPlayerService: ObservableObject {
             observedItem = item
             observeStalls(for: item)
             observeBuffering(for: item)
+            if let player { observePlayerDiagnostics(for: player, item: item) }
 
             player?.replaceCurrentItem(with: item)
 
@@ -381,6 +385,7 @@ final class HLSPlayerService: ObservableObject {
                 await player?.seek(to: seekTime, toleranceBefore: .zero, toleranceAfter: .zero)
             }
 
+            try Task.checkCancellation()
             player?.play()
             playbackState = .playing
             isBuffering = false
@@ -389,7 +394,8 @@ final class HLSPlayerService: ObservableObject {
             PlaybackLogger.log("performStallRecovery CANCELLED (dismiss/cleanup)", filmId: film.id)
         } catch {
             PlaybackLogger.logError("performStallRecovery FAILED", error: error, filmId: film.id)
-            playbackState = .failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+            guard !Task.isCancelled else { return }
+            playbackState = .failed((error as? PlaybackError)?.errorDescription ?? String(localized: "player_error_unavailable"))
             isBuffering = false
         }
     }
@@ -410,10 +416,10 @@ final class HLSPlayerService: ObservableObject {
                 break
             }
         } else {
+            // AVPlayer controls can pause without updating our last observed playing state.
+            guard case .playing = playbackState, player?.timeControlStatus == .playing else { return }
             player?.pause()
-            if case .playing = playbackState {
-                playbackState = .paused
-            }
+            playbackState = .paused
         }
     }
 
@@ -448,7 +454,7 @@ final class HLSPlayerService: ObservableObject {
 
     private func resolvePlaybackURL(for film: Film, forceSignedRefresh: Bool) async throws -> URL {
         PlaybackLogger.log(
-            "resolvePlaybackURL catalog hlsUrl=\(film.hlsUrl ?? "nil") videoUrl=\(film.videoUrl ?? "nil") directPlaybackURL=\(film.directPlaybackURL.map { PlaybackLogger.redactedURL($0) } ?? "nil") forceSignedRefresh=\(forceSignedRefresh)",
+            "resolvePlaybackURL forceSignedRefresh=\(forceSignedRefresh)",
             filmId: film.id
         )
         if !forceSignedRefresh, let direct = film.directPlaybackURL {
@@ -507,7 +513,7 @@ final class HLSPlayerService: ObservableObject {
             }
         }
         PlaybackLogger.log(
-            "waitForPlayerItemReady TIMEOUT after \(timeout)s lastStatus=\(PlaybackLogger.playerItemStatus(item.status)) item.error=\(item.error?.localizedDescription ?? "nil")",
+            "waitForPlayerItemReady TIMEOUT after \(timeout)s lastStatus=\(PlaybackLogger.playerItemStatus(item.status))",
             filmId: currentFilmId
         )
         throw PlaybackError.loadTimeout
@@ -552,35 +558,33 @@ private enum StallRecoveryAssetBuilder {
     }
 
     static func waitUntilReady(_ item: AVPlayerItem, timeout: TimeInterval, filmId: Int?) async throws {
-        try await Task.detached(priority: .utility) {
-            let deadline = Date().addingTimeInterval(timeout)
-            var lastLoggedStatus: AVPlayerItem.Status?
-            var waitStarted = Date()
-            while Date() < deadline {
-                try Task.checkCancellation()
-                let status = item.status
-                if status != lastLoggedStatus {
-                    PlaybackLogger.log(
-                        "stallRecovery waitUntilReady status=\(PlaybackLogger.playerItemStatus(status)) elapsed=\(String(format: "%.1f", Date().timeIntervalSince(waitStarted)))s",
-                        filmId: filmId
-                    )
-                    lastLoggedStatus = status
-                }
-                switch status {
-                case .readyToPlay:
-                    return
-                case .failed:
-                    PlaybackLogger.logError("stallRecovery waitUntilReady item failed", error: item.error, filmId: filmId)
-                    throw item.error ?? PlaybackError.streamUnavailable
-                default:
-                    try await Task.sleep(nanoseconds: 100_000_000)
-                }
+        let deadline = Date().addingTimeInterval(timeout)
+        var lastLoggedStatus: AVPlayerItem.Status?
+        let waitStarted = Date()
+        while Date() < deadline {
+            try Task.checkCancellation()
+            let status = item.status
+            if status != lastLoggedStatus {
+                PlaybackLogger.log(
+                    "stallRecovery waitUntilReady status=\(PlaybackLogger.playerItemStatus(status)) elapsed=\(String(format: "%.1f", Date().timeIntervalSince(waitStarted)))s",
+                    filmId: filmId
+                )
+                lastLoggedStatus = status
             }
-            PlaybackLogger.log(
-                "stallRecovery waitUntilReady TIMEOUT after \(timeout)s lastStatus=\(PlaybackLogger.playerItemStatus(item.status))",
-                filmId: filmId
-            )
-            throw PlaybackError.loadTimeout
-        }.value
+            switch status {
+            case .readyToPlay:
+                return
+            case .failed:
+                PlaybackLogger.logError("stallRecovery waitUntilReady item failed", error: item.error, filmId: filmId)
+                throw item.error ?? PlaybackError.streamUnavailable
+            default:
+                try await Task.sleep(nanoseconds: 100_000_000)
+            }
+        }
+        PlaybackLogger.log(
+            "stallRecovery waitUntilReady TIMEOUT after \(timeout)s lastStatus=\(PlaybackLogger.playerItemStatus(item.status))",
+            filmId: filmId
+        )
+        throw PlaybackError.loadTimeout
     }
 }

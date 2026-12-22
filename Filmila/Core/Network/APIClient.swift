@@ -65,16 +65,13 @@ final class APIClient {
         isRetryAfter401: Bool = false
     ) async throws -> T {
         var request = try endpoint.urlRequest()
+        if case .presignUpload = endpoint {
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+            request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+        }
         let requestURL = request.url?.absoluteString ?? "?"
 
         let keychainAuthBefore = request.value(forHTTPHeaderField: "Authorization")
-
-        if let diagnosticsTag {
-            PlaybackLogger.log(
-                "\(diagnosticsTag) auth attach START url=\(requestURL) keychainAuthBefore=\(AuthTokenDiagnostics.describeAuthorizationHeader(keychainAuthBefore))",
-                filmId: nil
-            )
-        }
 
         let supabaseSession: Session
         do {
@@ -94,14 +91,21 @@ final class APIClient {
         request.setValue("Bearer \(supabaseSession.accessToken)", forHTTPHeaderField: "Authorization")
 
         if let diagnosticsTag {
-            PlaybackLogger.log(
-                "\(diagnosticsTag) Authorization header SENT: \(AuthTokenDiagnostics.describeAuthorizationHeader(request.value(forHTTPHeaderField: "Authorization")))",
-                filmId: nil
-            )
-            PlaybackLogger.log("\(diagnosticsTag) URLSession.data START method=\(request.httpMethod ?? "GET") url=\(requestURL)", filmId: nil)
+            PlaybackLogger.log("\(diagnosticsTag) URLSession.data START method=\(request.httpMethod ?? "GET")", filmId: nil)
         }
 
-        let activeSession = timeout.map { Self.timedSession(requestTimeout: $0) } ?? session
+        let activeSession: URLSession
+        if case .presignUpload = endpoint {
+            let config = URLSessionConfiguration.ephemeral
+            config.urlCache = nil
+            config.timeoutIntervalForResource = timeout ?? 20
+            activeSession = URLSession(configuration: config)
+        } else {
+            activeSession = timeout.map { Self.timedSession(requestTimeout: $0) } ?? session
+        }
+        defer {
+            if case .presignUpload = endpoint { activeSession.invalidateAndCancel() }
+        }
         let networkStarted = Date()
 
         let data: Data
@@ -137,9 +141,8 @@ final class APIClient {
         }
 
         if let diagnosticsTag {
-            let bodyPreview = String(data: data.prefix(200), encoding: .utf8) ?? "<binary>"
             PlaybackLogger.log(
-                "\(diagnosticsTag) URLSession.data DONE status=\(http.statusCode) bytes=\(data.count) elapsed=\(String(format: "%.2f", Date().timeIntervalSince(networkStarted)))s bodyPreview=\(bodyPreview.prefix(120))",
+                "\(diagnosticsTag) URLSession.data DONE status=\(http.statusCode) bytes=\(data.count) elapsed=\(String(format: "%.2f", Date().timeIntervalSince(networkStarted)))s",
                 filmId: nil
             )
         }
@@ -218,7 +221,7 @@ final class APIClient {
             await syncAuthServiceSession(refreshed)
             if let diagnosticsTag {
                 PlaybackLogger.log(
-                    "\(diagnosticsTag) Supabase session force-refreshed userId=\(refreshed.user.id.uuidString)",
+                    "\(diagnosticsTag) Supabase session force-refreshed",
                     filmId: nil
                 )
             }
@@ -228,12 +231,9 @@ final class APIClient {
         var current = try await auth.session
         if let diagnosticsTag {
             PlaybackLogger.log(
-                "\(diagnosticsTag) Supabase client.auth.session OK isExpired=\(current.isExpired) userId=\(current.user.id.uuidString)",
+                "\(diagnosticsTag) Supabase client.auth.session OK isExpired=\(current.isExpired)",
                 filmId: nil
             )
-            if let meta = AuthTokenDiagnostics.metadata(for: current.accessToken) {
-                PlaybackLogger.log("\(diagnosticsTag) client session token \(meta)", filmId: nil)
-            }
         }
 
         if current.isExpired {
@@ -241,7 +241,7 @@ final class APIClient {
             await syncAuthServiceSession(current)
             if let diagnosticsTag {
                 PlaybackLogger.log(
-                    "\(diagnosticsTag) Supabase session was expired — refreshed before request userId=\(current.user.id.uuidString)",
+                    "\(diagnosticsTag) Supabase session was expired — refreshed before request",
                     filmId: nil
                 )
             }
@@ -271,7 +271,7 @@ final class APIClient {
         if firstByte == UInt8(ascii: "<") {
             let message = "Expected JSON but got non-JSON response from \(url), status=\(http.statusCode)"
             if let diagnosticsTag {
-                PlaybackLogger.log("\(diagnosticsTag) \(message)", filmId: nil)
+                PlaybackLogger.log("\(diagnosticsTag) Unexpected response", filmId: nil)
             }
             throw NetworkError.unexpectedResponse(message)
         }
@@ -280,7 +280,7 @@ final class APIClient {
            firstByte != UInt8(ascii: "{"), firstByte != UInt8(ascii: "[") {
             let message = "Expected JSON but got non-JSON response from \(url), status=\(http.statusCode)"
             if let diagnosticsTag {
-                PlaybackLogger.log("\(diagnosticsTag) \(message)", filmId: nil)
+                PlaybackLogger.log("\(diagnosticsTag) Unexpected response", filmId: nil)
             }
             throw NetworkError.unexpectedResponse(message)
         }

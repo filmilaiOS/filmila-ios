@@ -1,6 +1,13 @@
 import SwiftUI
+import AVKit
+import Combine
+import Supabase
 
 struct FilmDetailView: View {
+    private let filmId: Int
+    @State private var trailer: PublicTrailer?
+    @State private var showingTrailer = false
+    @State private var retryingAccess = false
     private let container: AppContainer
 
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -17,6 +24,7 @@ struct FilmDetailView: View {
     @State private var commentPendingDeletion: UUID?
 
     init(filmId: Int, container: AppContainer) {
+        self.filmId = filmId
         self.container = container
         _vm = StateObject(wrappedValue: FilmDetailViewModel(filmId: filmId, container: container))
     }
@@ -108,6 +116,16 @@ struct FilmDetailView: View {
             }
         }
         .background(FilmilaColors.background.ignoresSafeArea())
+        .onAppear { shellNavigation.filmVisibility(filmId, true) }
+        .onDisappear { shellNavigation.filmVisibility(filmId, false) }
+        .task(id: filmId) {
+            trailer = nil
+            let result = await PublicTrailer.fetch(filmId: filmId)
+            if !Task.isCancelled { trailer = result }
+        }
+        .sheet(isPresented: $showingTrailer) {
+            if let trailer { TrailerPlayer(url: trailer.url) }
+        }
         .navigationTitle(vm.film?.displayTitle ?? language.localized("detail_title"))
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: auth.session?.user.id) { viewer in
@@ -138,15 +156,20 @@ struct FilmDetailView: View {
                 ProgressView(language.localized("access_checking")).frame(minHeight: 48)
             } else if vm.accessState == .verificationFailed {
                 Text(language.localized("access_failed"))
-                Button(language.localized("home_retry")) { Task { await vm.checkAccess() } }
-                    .buttonStyle(FilmilaSecondaryButtonStyle())
+                accessRetryButton
             } else if !film.isFree {
                 lockedAccessCard
+            }
+            if trailer != nil {
+                Button { showingTrailer = true } label: {
+                    Label(language.localized("detail_watch_trailer"), systemImage: "play.rectangle")
+                }
+                .buttonStyle(FilmilaSecondaryButtonStyle())
             }
 
             HStack(alignment: .top, spacing: Spacing.sm) {
                 Button {
-                    guard auth.session != nil else { shellNavigation.presentLogin(); return }
+                    guard auth.session != nil else { shellNavigation.presentFilmLogin(filmId); return }
                     Task { await vm.toggleWatchlist() }
                 } label: {
                     detailActionLabel(
@@ -159,7 +182,7 @@ struct FilmDetailView: View {
                 .frame(maxWidth: .infinity)
 
                 Button {
-                    guard auth.session != nil else { shellNavigation.presentLogin(); return }
+                    guard auth.session != nil else { shellNavigation.presentFilmLogin(filmId); return }
                     showRatingSheet = true
                 } label: {
                     detailActionLabel(
@@ -198,11 +221,24 @@ struct FilmDetailView: View {
         .contentShape(Rectangle())
     }
 
+    private var accessRetryButton: some View {
+        Button(language.localized("detail_retry_access")) {
+            guard !retryingAccess, vm.accessState != .checking else { return }
+            retryingAccess = true
+            Task {
+                defer { retryingAccess = false }
+                await vm.checkAccess()
+            }
+        }
+        .buttonStyle(FilmilaSecondaryButtonStyle())
+        .disabled(retryingAccess)
+    }
+
     private var lockedAccessCard: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
             Text(auth.session == nil
                 ? (language.prefersArabic ? "سجّل الدخول لعرض مكتبتك" : "Sign in to view your library")
-                : (language.prefersArabic ? "هذا الفيلم غير موجود في مكتبتك" : "This film is not in your library"))
+                : language.localized("detail_locked_title"))
                 .font(.filmilaBodyMedium)
                 .foregroundStyle(FilmilaColors.textPrimary)
 
@@ -212,13 +248,18 @@ struct FilmDetailView: View {
                     .foregroundStyle(FilmilaColors.textSecondary)
 
                 Button(language.localized("auth_sign_in")) {
-                    shellNavigation.presentLogin()
+                    shellNavigation.presentFilmLogin(filmId)
                 }
                 .buttonStyle(FilmilaSecondaryButtonStyle(height: 42))
             } else {
-                Text(language.prefersArabic ? "يمكنك مشاهدة أفلامك المقتناة عبر حسابك في فلميلا" : "You can watch your acquired films through your Filmila account")
+                Text(language.localized("detail_locked_signed_in_body"))
                     .font(.filmilaBody)
                     .foregroundStyle(FilmilaColors.textSecondary)
+                accessRetryButton
+                Button(language.localized("detail_open_library")) {
+                    shellNavigation.navigateBrowse(.myList)
+                }
+                .frame(minHeight: 44)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -357,7 +398,7 @@ struct FilmDetailView: View {
                         .foregroundStyle(FilmilaColors.textSecondary)
 
                     Button {
-                        guard auth.session != nil else { shellNavigation.presentLogin(); return }
+                        guard auth.session != nil else { shellNavigation.presentFilmLogin(filmId); return }
                         showRatingSheet = true
                     } label: {
                         StarRatingView(
@@ -407,7 +448,7 @@ struct FilmDetailView: View {
                     .lineLimit(1 ... 4)
 
                 Button {
-                    guard auth.session != nil else { shellNavigation.presentLogin(); return }
+                    guard auth.session != nil else { shellNavigation.presentFilmLogin(filmId); return }
                     let text = commentDraft
                     Task {
                         if await vm.submitComment(text), commentDraft == text { commentDraft = "" }
@@ -439,3 +480,67 @@ struct FilmDetailView: View {
 }
 #endif
 
+// Only the website's public trailer bucket is eligible for preview playback.
+struct PublicTrailer {
+    let url: URL
+
+    init?(filmId: Int, path: String) {
+        guard filmId > 0, ["mp4", "webm"].contains(where: { path == "\(filmId)/trailer.\($0)" }) else { return nil }
+        url = Env.supabaseURL.appendingPathComponent("storage/v1/object/public/film-trailers/\(path)")
+    }
+
+    static func fetch(filmId: Int) async -> PublicTrailer? {
+        struct Row: Decodable { let trailer_path: String? }
+        do {
+            let row: Row = try await SupabaseManager.shared.client.from("films")
+                .select("trailer_path").eq("id", value: filmId).eq("status", value: "approved")
+                .single().execute().value
+            guard let path = row.trailer_path else { return nil }
+            return PublicTrailer(filmId: filmId, path: path)
+        } catch { return nil }
+    }
+}
+
+private struct TrailerPlayer: View {
+    let url: URL
+    @Environment(\.dismiss) private var dismiss
+    @State private var player = AVPlayer()
+    @State private var failed = false
+
+    var body: some View {
+        NavigationStack {
+            VideoPlayer(player: player)
+                .overlay {
+                    if failed {
+                        VStack {
+                            Text(String(localized: "player_error_unavailable"))
+                            Button(String(localized: "player_retry")) { start() }
+                        }
+                        .padding().background(.regularMaterial)
+                    }
+                }
+                .navigationTitle(String(localized: "detail_watch_trailer"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(String(localized: "common_done")) { dismiss() }
+                    }
+                }
+                .onAppear { start() }
+                .onDisappear {
+                    player.pause()
+                    player.replaceCurrentItem(with: nil)
+                }
+                .onReceive(player.publisher(for: \.currentItem).compactMap { $0 }
+                    .map { $0.publisher(for: \.status) }.switchToLatest().receive(on: DispatchQueue.main)) {
+                    failed = $0 == .failed
+                }
+        }
+    }
+
+    private func start() {
+        failed = false
+        player.replaceCurrentItem(with: AVPlayerItem(url: url))
+        player.play()
+    }
+}

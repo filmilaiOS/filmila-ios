@@ -20,6 +20,8 @@ struct MainTabView: View {
     @EnvironmentObject private var networkMonitor: NetworkMonitor
     @EnvironmentObject private var language: AppLanguageController
 
+    @State private var filmLogin = FilmLoginDestination()
+    @State private var visibleFilmID: Int?
     @State private var selectedTab = MainTabTag.home
     @State private var isDrawerOpen = false
     @State private var linkedFilmAuth: AuthSheetDestination?
@@ -57,6 +59,16 @@ struct MainTabView: View {
             presentLogin: {
                 if presentedFilm != nil { linkedFilmAuth = .login }
                 else { authSheet = .login }
+            },
+            presentFilmLogin: { id in
+                guard authSheet == nil, linkedFilmAuth == nil else { return }
+                filmLogin.begin(id)
+                if presentedFilm != nil { linkedFilmAuth = .login }
+                else { authSheet = .login }
+            },
+            filmVisibility: { id, visible in
+                if visible { visibleFilmID = id }
+                else if visibleFilmID == id { visibleFilmID = nil }
             },
             presentRegister: { authSheet = .register },
             navigateBrowse: handleBrowseDestination
@@ -169,9 +181,9 @@ struct MainTabView: View {
                         }
                     }
             }
-            .sheet(item: $linkedFilmAuth, onDismiss: consumeRoute, content: authContent)
+            .sheet(item: $linkedFilmAuth, onDismiss: finishAuthentication, content: authContent)
         }
-        .sheet(item: $authSheet, onDismiss: consumeRoute, content: authContent)
+        .sheet(item: $authSheet, onDismiss: finishAuthentication, content: authContent)
         .alert(
             comingSoonTitle ?? "",
             isPresented: Binding(
@@ -185,6 +197,17 @@ struct MainTabView: View {
         } message: {
             Text(String(localized: "shell_coming_soon_body"))
         }
+    }
+
+    private func finishAuthentication() {
+        if let destination = filmLogin.finish(
+            signedIn: auth.session != nil,
+            visible: visibleFilmID,
+            hasOtherDestination: presentedFilm != nil || deepLinkHandler.pendingRoute != nil
+        ) {
+            presentedFilm = PresentedFilm(id: destination)
+        }
+        consumeRoute()
     }
 
     private func authContent(_ destination: AuthSheetDestination) -> some View {
@@ -257,6 +280,7 @@ struct MainTabView: View {
         case .themes:
             comingSoonTitle = String(localized: "shell_browse_themes")
         case .myList:
+            presentedFilm = nil
             selectedTab = MainTabTag.watchlist
         case .community:
             selectedTab = MainTabTag.community

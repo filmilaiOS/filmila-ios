@@ -55,7 +55,7 @@ final class PlayerViewModel: ObservableObject {
 
     func startPlayback() async throws {
         PlaybackLogger.log(
-            "PlayerViewModel.startPlayback START title=\(film.displayTitle) networkConnected=\(networkMonitor.isConnected)",
+            "PlayerViewModel.startPlayback START networkConnected=\(networkMonitor.isConnected)",
             filmId: film.id
         )
         isLoading = true
@@ -75,11 +75,13 @@ final class PlayerViewModel: ObservableObject {
                 "fetchProgress DONE resumeSeconds=\(progress?.progressSeconds ?? 0)",
                 filmId: film.id
             )
+            try Task.checkCancellation()
             try await playerService.preparePlayback(film: film, resumeFrom: progress)
             PlaybackLogger.log("preparePlayback returned successfully", filmId: film.id)
         } catch {
             PlaybackLogger.logError("PlayerViewModel.startPlayback FAILED", error: error, filmId: film.id)
-            let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            try Task.checkCancellation()
+            let message = (error as? PlaybackError)?.errorDescription ?? String(localized: "player_error_unavailable")
             errorMessage = message
             showRetry = true
             throw error

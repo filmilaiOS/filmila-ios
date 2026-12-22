@@ -84,3 +84,58 @@ extension FilmsRepositoryTests {
         XCTAssertTrue(model.failed.isEmpty)
     }
 }
+
+final class PlaybackBoundaryTests: XCTestCase {
+    func testPreviewUsesOnlyMatchingPublicTrailerPath() {
+        let trailer = PublicTrailer(filmId: 87, path: "87/trailer.mp4")
+        XCTAssertEqual(trailer?.url.path, "/storage/v1/object/public/film-trailers/87/trailer.mp4")
+        XCTAssertNotNil(PublicTrailer(filmId: 87, path: "87/trailer.webm"))
+        for path in ["", "86/trailer.mp4", "87/full.mp4", "../87/trailer.mp4", "https://example.com/87/trailer.mp4"] {
+            XCTAssertNil(PublicTrailer(filmId: 87, path: path))
+        }
+    }
+
+    func testUnknownProviderDoesNotStartNativePlayer() throws {
+        for row in ["{}", "invalid", #"{"video_provider":"other"}"#, #"{"video_provider":false}"#] {
+            XCTAssertThrowsError(try PlaybackProvider.decode(Data(row.utf8)))
+        }
+        let legacy = Data(#"{"video_provider":null}"#.utf8)
+        XCTAssertThrowsError(try PlaybackProvider.decode(legacy))
+        XCTAssertThrowsError(try PlaybackProvider.decode(legacy, legacyPath: "films/bunny/87"))
+        XCTAssertEqual(try PlaybackProvider.decode(legacy, legacyPath: "films/86/movie.mp4"), .native)
+        XCTAssertEqual(try PlaybackProvider.decode(Data(#"{"video_provider":"bunny"}"#.utf8)), .bunny)
+        XCTAssertEqual(try PlaybackProvider.decode(Data(#"{"video_provider":"s3"}"#.utf8)), .native)
+    }
+
+    func testSignedEmbedRejectsExpiredOrUntrustedURLs() {
+        let now = Date(timeIntervalSince1970: 100)
+        let base = "https://player.mediadelivery.net/embed/42/film"
+        let signed = base + "?token=sample&expires=101"
+        XCTAssertNotNil(PlaybackProvider.validEmbed(signed, now: now))
+        XCTAssertNil(PlaybackProvider.validEmbed(base, now: now))
+        XCTAssertNil(PlaybackProvider.validEmbed(base + "?token=sample&expires=100", now: now))
+        XCTAssertNil(PlaybackProvider.validEmbed(signed.replacingOccurrences(of: "https:", with: "http:"), now: now))
+        XCTAssertNil(PlaybackProvider.validEmbed(signed.replacingOccurrences(of: ".net", with: ".net.example"), now: now))
+        XCTAssertEqual(PlaybackLogger.redactedURL(URL(string: signed)!), "<redacted>")
+    }
+}
+
+final class FilmLoginDestinationTests: XCTestCase {
+    func testRestoreOnlyOnceWhenDetailDisappeared() {
+        var route = FilmLoginDestination()
+        route.begin(87)
+        XCTAssertEqual(route.finish(signedIn: true, visible: nil, hasOtherDestination: false), 87)
+        XCTAssertNil(route.finish(signedIn: true, visible: nil, hasOtherDestination: false))
+    }
+
+    func testCancellationVisibleFilmAndOtherNavigationDoNotReopenFilm() {
+        var route = FilmLoginDestination()
+        route.begin(87)
+        XCTAssertNil(route.finish(signedIn: false, visible: nil, hasOtherDestination: false))
+        XCTAssertNil(route.finish(signedIn: true, visible: nil, hasOtherDestination: false))
+        route.begin(87)
+        XCTAssertNil(route.finish(signedIn: true, visible: 87, hasOtherDestination: false))
+        route.begin(87)
+        XCTAssertNil(route.finish(signedIn: true, visible: nil, hasOtherDestination: true))
+    }
+}

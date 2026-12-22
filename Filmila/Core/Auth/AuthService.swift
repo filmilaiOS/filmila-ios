@@ -91,9 +91,6 @@ final class AuthService: AuthServiceProtocol, ObservableObject {
     @MainActor
     func syncPublishedSession(_ session: Session) {
         guard self.session?.user.id == session.user.id else { return }
-#if DEBUG
-        print("[FilmilaAuth] session synced from external refresh (APIClient) userId=\(session.user.id.uuidString)")
-#endif
         self.session = session
     }
 
@@ -126,11 +123,6 @@ final class AuthService: AuthServiceProtocol, ObservableObject {
         let newSession = try await supabaseManager.client.auth.signIn(email: email, password: password)
         do {
             try await publishValidated(newSession, request: request)
-#if DEBUG
-            let publishedSession = await MainActor.run { self.session }
-            let role = await MainActor.run { self.profile?.role ?? "(no profile yet)" }
-            print("[FilmilaAuth] login succeeded — userId=\(newSession.user.id.uuidString) publishedSession=\(publishedSession != nil ? "set" : "nil") profile.role=\(role)")
-#endif
         } catch {
             await MainActor.run {
                 guard request == self.restoreGeneration else { return }
@@ -205,7 +197,9 @@ final class AuthService: AuthServiceProtocol, ObservableObject {
             guard let self, self.restoreGeneration == request, self.isLoading else { return }
             self.needsRestoreRetry = true
             self.isLoading = false
+#if DEBUG
             print("[FilmilaAuth] startup watchdog released splash")
+#endif
         }
         defer {
             watchdog.cancel()
@@ -281,16 +275,13 @@ final class AuthService: AuthServiceProtocol, ObservableObject {
             }
         } catch {
 #if DEBUG
-            print("[FilmilaAuth] refreshProfile failed (session kept): \(error)")
+            print("[FilmilaAuth] Profile refresh failed")
 #endif
         }
     }
 
     @MainActor
     private func clearPublishedAuthState(reason: String, file: StaticString = #fileID, line: UInt = #line) {
-#if DEBUG
-        print("[FilmilaAuth] session cleared by: \(reason) (\(file):\(line))")
-#endif
         session = nil
         profile = nil
     }
@@ -310,9 +301,6 @@ final class AuthService: AuthServiceProtocol, ObservableObject {
             throw AuthServiceError.profileNotFound
         }
 
-#if DEBUG
-        print("[FilmilaAuth] loadProfile raw role from Supabase (before role guard): \(String(reflecting: loaded.role))")
-#endif
 
         do {
             try AuthViewerRoleValidator.requireAllowedProfileRole(loaded.role)
