@@ -3,6 +3,7 @@ import SwiftUI
 struct DirectorProfileView: View {
     private let container: AppContainer
 
+    @EnvironmentObject private var language: AppLanguageController
     @StateObject private var vm: DirectorProfileViewModel
 
     init(directorId: UUID, container: AppContainer) {
@@ -42,7 +43,7 @@ struct DirectorProfileView: View {
             }
         }
         .background(FilmilaColors.background.ignoresSafeArea())
-        .navigationTitle(vm.profile?.resolvedDisplayName ?? String(localized: "director_profile_title"))
+        .navigationTitle(vm.profile?.resolvedDisplayName ?? language.localized("director_profile_title"))
         .navigationBarTitleDisplayMode(.inline)
         .task {
             await vm.load()
@@ -58,7 +59,7 @@ struct DirectorProfileView: View {
                 .foregroundStyle(FilmilaColors.textPrimary)
                 .multilineTextAlignment(.center)
 
-            Text(String(localized: "detail_director"))
+            Text(language.localized("detail_director"))
                 .font(.filmilaLabel)
                 .foregroundStyle(FilmilaColors.textMuted)
                 .kerning(0.8)
@@ -100,7 +101,7 @@ struct DirectorProfileView: View {
         HStack(spacing: 0) {
             statItem(
                 value: vm.averageRating > 0 ? Film.formattedAverageRating(vm.averageRating) : "—",
-                label: String(localized: "director_profile_stat_rating"),
+                label: language.localized("director_profile_stat_rating"),
                 systemImage: "star.fill"
             )
             Divider()
@@ -108,7 +109,7 @@ struct DirectorProfileView: View {
                 .background(FilmilaColors.surfaceBright)
             statItem(
                 value: formattedCount(vm.totalViews),
-                label: String(localized: "director_profile_stat_views"),
+                label: language.localized("director_profile_stat_views"),
                 systemImage: "eye.fill"
             )
             Divider()
@@ -116,7 +117,7 @@ struct DirectorProfileView: View {
                 .background(FilmilaColors.surfaceBright)
             statItem(
                 value: formattedCount(vm.filmCount),
-                label: String(localized: "director_profile_stat_films"),
+                label: language.localized("director_profile_stat_films"),
                 systemImage: "film.fill"
             )
         }
@@ -148,19 +149,19 @@ struct DirectorProfileView: View {
 
     private func shareButton(_ profile: FilmmakerProfile) -> some View {
         ShareLink(item: shareURL(for: profile)) {
-            Label(String(localized: "director_profile_share"), systemImage: "square.and.arrow.up")
+            Label(language.localized("director_profile_share"), systemImage: "square.and.arrow.up")
                 .font(.filmilaBodyMedium)
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(FilmilaPrimaryButtonStyle())
-        .accessibilityLabel(Text(String(localized: "director_profile_share")))
+        .accessibilityLabel(Text(language.localized("director_profile_share")))
     }
 
     private var filmsSection: some View {
         Group {
             if !vm.films.isEmpty {
                 VStack(alignment: .leading, spacing: Spacing.md) {
-                    Text(String(localized: "director_profile_films_heading"))
+                    Text(language.localized("director_profile_films_heading"))
                         .font(.filmilaLabel)
                         .foregroundStyle(FilmilaColors.textPrimary)
                         .tracking(2.2)
@@ -183,7 +184,7 @@ struct DirectorProfileView: View {
     }
 
     private var retryLoad: some View {
-        Button(String(localized: "home_retry")) { Task { await vm.load() } }
+        Button(language.localized("home_retry")) { Task { await vm.load() } }
             .frame(minHeight: 44)
             .disabled(vm.isLoading)
     }
@@ -193,10 +194,10 @@ struct DirectorProfileView: View {
             Image(systemName: "person.crop.circle.badge.exclamationmark")
                 .font(.filmilaIconHero)
                 .foregroundStyle(FilmilaColors.textMuted)
-            Text(String(localized: "director_profile_unavailable_title"))
+            Text(language.localized("director_profile_unavailable_title"))
                 .font(.filmilaTitleSm)
                 .foregroundStyle(FilmilaColors.textPrimary)
-            Text(vm.errorMessage ?? String(localized: "director_profile_unavailable_body"))
+            Text(vm.errorMessage ?? language.localized("director_profile_unavailable_body"))
                 .font(.filmilaBody)
                 .foregroundStyle(FilmilaColors.textSecondary)
                 .multilineTextAlignment(.center)
@@ -238,6 +239,7 @@ struct DirectorProfileView: View {
         )
     }
     .environmentObject(NetworkMonitor())
+    .environmentObject(AppLanguageController.shared)
     .preferredColorScheme(.dark)
 }
 #endif

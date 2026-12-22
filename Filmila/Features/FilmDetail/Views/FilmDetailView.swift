@@ -1,5 +1,7 @@
 import SwiftUI
 import AVKit
+import AVFoundation
+import UIKit
 import Combine
 import Supabase
 
@@ -123,7 +125,7 @@ struct FilmDetailView: View {
             let result = await PublicTrailer.fetch(filmId: filmId)
             if !Task.isCancelled { trailer = result }
         }
-        .sheet(isPresented: $showingTrailer) {
+        .fullScreenCover(isPresented: $showingTrailer) {
             if let trailer { TrailerPlayer(url: trailer.url) }
         }
         .navigationTitle(vm.film?.displayTitle ?? language.localized("detail_title"))
@@ -504,42 +506,95 @@ struct PublicTrailer {
 private struct TrailerPlayer: View {
     let url: URL
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var language: AppLanguageController
     @State private var player = AVPlayer()
     @State private var failed = false
+    @State private var rotation = 0
+    @State private var ownsAudioSession = false
 
     var body: some View {
-        NavigationStack {
-            VideoPlayer(player: player)
-                .overlay {
-                    if failed {
-                        VStack {
-                            Text(String(localized: "player_error_unavailable"))
-                            Button(String(localized: "player_retry")) { start() }
-                        }
-                        .padding().background(.regularMaterial)
+        GeometryReader { proxy in
+            let wide = rotation != 0
+            ZStack {
+                VideoPlayer(player: player)
+                if failed {
+                    VStack {
+                        Text(language.localized("player_error_unavailable"))
+                        Button(language.localized("player_retry")) { start() }
+                    }
+                    .padding().background(.regularMaterial)
+                }
+            }
+            .overlay(alignment: .top) {
+                HStack {
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark").frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel(Text(language.localized("common_done")))
+                    Spacer()
+                    Button {
+                        rotation = wide ? 0 : (UIDevice.current.orientation == .landscapeRight ? -90 : 90)
+                    } label: {
+                        Label(language.localized(wide ? "trailer_portrait" : "trailer_rotate"),
+                              systemImage: "rotate.right")
+                            .padding(.horizontal, 12).frame(minHeight: 44)
                     }
                 }
-                .navigationTitle(String(localized: "detail_watch_trailer"))
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(String(localized: "common_done")) { dismiss() }
-                    }
-                }
-                .onAppear { start() }
-                .onDisappear {
-                    player.pause()
-                    player.replaceCurrentItem(with: nil)
-                }
-                .onReceive(player.publisher(for: \.currentItem).compactMap { $0 }
-                    .map { $0.publisher(for: \.status) }.switchToLatest().receive(on: DispatchQueue.main)) {
-                    failed = $0 == .failed
-                }
+                .foregroundStyle(.white)
+                .background(.black.opacity(0.55))
+            }
+            // Rotate the controls and picture together without changing the app's orientation policy.
+            .frame(width: wide ? proxy.size.height : proxy.size.width,
+                   height: wide ? proxy.size.width : proxy.size.height)
+            .rotationEffect(.degrees(Double(rotation)))
+            .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
+        }
+        .background(Color.black.ignoresSafeArea())
+        .statusBarHidden()
+        .onAppear {
+            UIDevice.current.beginGeneratingDeviceOrientationNotifications()
+            followDevice()
+            start()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
+            followDevice()
+        }
+        .onDisappear {
+            UIDevice.current.endGeneratingDeviceOrientationNotifications()
+            player.pause()
+            player.replaceCurrentItem(with: nil)
+            if ownsAudioSession {
+                try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+                ownsAudioSession = false
+            }
+        }
+        .onReceive(player.publisher(for: \.currentItem).compactMap { $0 }
+            .map { $0.publisher(for: \.status) }.switchToLatest().receive(on: DispatchQueue.main)) {
+            failed = $0 == .failed
+        }
+    }
+
+    private func followDevice() {
+        switch UIDevice.current.orientation {
+        case .landscapeLeft: rotation = 90
+        case .landscapeRight: rotation = -90
+        case .portrait: rotation = 0
+        default: break
         }
     }
 
     private func start() {
         failed = false
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .moviePlayback)
+            try session.setActive(true)
+            ownsAudioSession = true
+        } catch {
+            PlaybackLogger.logError("Trailer audio configuration failed", error: error)
+            failed = true
+            return
+        }
         player.replaceCurrentItem(with: AVPlayerItem(url: url))
         player.play()
     }

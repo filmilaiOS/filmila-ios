@@ -38,7 +38,7 @@ final class DirectorProfileViewModel: ObservableObject {
             guard let loaded = try await filmsRepo.fetchFilmmakerProfile(directorId: directorId) else {
                 profile = nil
                 films = []
-                errorMessage = String(localized: "director_profile_unavailable_body")
+                errorMessage = AppLanguageController.shared.localized("director_profile_unavailable_body")
                 return
             }
             profile = loaded
@@ -48,7 +48,7 @@ final class DirectorProfileViewModel: ObservableObject {
                 films = []
             }
         } catch {
-            errorMessage = String(localized: "auth_error_request_failed")
+            errorMessage = AppLanguageController.shared.localized("auth_error_request_failed")
         }
     }
 }

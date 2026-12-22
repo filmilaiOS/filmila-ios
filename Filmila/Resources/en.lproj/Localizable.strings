@@ -279,5 +279,7 @@
 "rating_value" = "%d out of %d stars";
 
 "detail_watch_trailer" = "Watch Trailer";
-"detail_retry_access" = "Check Access Again";
+"detail_retry_access" = "Refresh";
 "detail_open_library" = "View My Library";
+"trailer_rotate" = "Landscape";
+"trailer_portrait" = "Portrait";

@@ -279,5 +279,7 @@
 "rating_value" = "%d من %d نجوم";
 
 "detail_watch_trailer" = "شاهد الإعلان";
-"detail_retry_access" = "تحديث حالة المشاهدة";
+"detail_retry_access" = "تحديث";
 "detail_open_library" = "عرض مكتبتي";
+"trailer_rotate" = "عرض أفقي";
+"trailer_portrait" = "عرض عمودي";
