@@ -241,14 +241,8 @@ struct CommunityFeedView: View {
                 }.accessibilityLabel(tr("استكشف المجتمع", "Explore community"))
             }
             .padding(.vertical, 8)
-            .background {
-                ZStack {
-                    RadialGradient(colors: [lavender.opacity(0.20), .clear], center: .center, startRadius: 4, endRadius: 95)
-                    cinemaArtwork(projector: false)
-                        .frame(width: 128, height: 76)
-                        .opacity(0.65)
-                }.allowsHitTesting(false).accessibilityHidden(true)
-            }
+            editorialPreview
+            cinemaCalendarPreview
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     communityPill(tr("الكل", "All"), selected: true) { section = nil; categoryID = nil; followingOnly = false }
@@ -317,13 +311,59 @@ struct CommunityFeedView: View {
                 }
                 .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(lavender.opacity(0.22)))
             }
-            HStack(spacing: 6) {
-                Image(systemName: "waveform").foregroundStyle(lavender)
-                Text(tr("نبض السينما الآن · آراء ونقاشات", "Cinema now · Conversations"))
-                    .foregroundStyle(FilmilaColors.textPrimary)
-            }.font(.subheadline.weight(.semibold))
+            Text(tr("حديث السينما", "Cinema conversations"))
+                .font(.title2.bold())
+                .foregroundStyle(FilmilaColors.textPrimary)
             socialSpace
         }
+    }
+
+    private var editorialPreview: some View {
+        ZStack {
+            Rectangle().fill(Color.black)
+            VStack(spacing: 10) {
+                Image(systemName: "film")
+                    .font(.system(size: 32, weight: .light))
+                Text(tr("الفيديو الرئيسي", "Featured video"))
+                    .font(.headline)
+                Text(tr("مساحة العرض · معاينة التصميم", "Editorial space · Design preview"))
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.65))
+            }
+            .foregroundStyle(.white)
+        }
+        .aspectRatio(16.0 / 10.0, contentMode: .fit)
+        .frame(maxWidth: .infinity)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+
+    private var cinemaCalendarPreview: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(tr("الأجندة السينمائية", "Cinema calendar"))
+                .font(.title2.bold())
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    calendarPreviewCard(tr("عروض الأفلام", "Film screenings"), icon: "film")
+                    calendarPreviewCard(tr("المهرجانات", "Festivals"), icon: "calendar")
+                    calendarPreviewCard(tr("اللقاءات السينمائية", "Cinema talks"), icon: "person.2")
+                }
+            }
+        }
+    }
+
+    private func calendarPreviewCard(_ title: String, icon: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Image(systemName: icon)
+                .font(.title3)
+                .foregroundStyle(FilmilaColors.textSecondary)
+            Text(title).font(.subheadline.weight(.semibold))
+            Text(tr("لا توجد مواعيد معلنة", "No dates listed"))
+                .font(.caption2)
+                .foregroundStyle(FilmilaColors.textSecondary)
+        }
+        .frame(width: 150, alignment: .leading)
+        .padding(12)
+        .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 10))
     }
 
     // Local vector artwork: no network requests or external assets.
@@ -576,7 +616,7 @@ struct CommunityFeedView: View {
                                 if let key = member.avatar_url {
                                     CachedAsyncImage(url: imageURL(key)).frame(width: 36, height: 36).clipShape(Circle())
                                 } else {
-                                    Image(systemName: "person.crop.circle.fill").font(.system(size: 36)).foregroundStyle(lavender)
+                                    Image(systemName: "person.crop.circle.fill").font(.system(size: 36)).foregroundStyle(FilmilaColors.textSecondary)
                                 }
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(member.display_name).font(.subheadline.bold()).foregroundStyle(FilmilaColors.textPrimary)
@@ -853,10 +893,9 @@ struct CommunityFeedView: View {
                 }.accessibilityLabel(tr("مشاركة", "Share"))
             }
             }
-        }.padding(.horizontal, 12).padding(.vertical, 6)
+        }.padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(FilmilaColors.cardBorder, lineWidth: 1))
+            .overlay(alignment: .bottom) { Divider() }
     }
     private func postMenu(_ post: SocialPost) -> some View {
         Menu {
