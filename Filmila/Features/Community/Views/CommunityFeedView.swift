@@ -1,4 +1,5 @@
 import SwiftUI
+import AVKit
 import Supabase
 import PhotosUI
 import UIKit
@@ -319,22 +320,10 @@ struct CommunityFeedView: View {
     }
 
     private var editorialPreview: some View {
-        ZStack {
-            Rectangle().fill(Color.black)
-            VStack(spacing: 10) {
-                Image(systemName: "film")
-                    .font(.system(size: 32, weight: .light))
-                Text(tr("الفيديو الرئيسي", "Featured video"))
-                    .font(.headline)
-                Text(tr("مساحة العرض · معاينة التصميم", "Editorial space · Design preview"))
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.65))
-            }
-            .foregroundStyle(.white)
-        }
-        .aspectRatio(16.0 / 10.0, contentMode: .fit)
-        .frame(maxWidth: .infinity)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        CommunityEditorialVideo()
+            .aspectRatio(16.0 / 10.0, contentMode: .fit)
+            .frame(maxWidth: .infinity)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 
     private var cinemaCalendarPreview: some View {
@@ -2105,5 +2094,51 @@ private struct NativePublicCinemaProfile: View {
             else { try await c.from("social_follows").insert(Follow(follower_id: uid, following_id: userID)).execute() }
             await load()
         } catch { self.error = tr("تعذر تحديث المتابعة", "Could not update follow") }
+    }
+}
+
+
+private struct CommunityEditorialVideo: View {
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var player = AVQueuePlayer()
+    @State private var looper: AVPlayerLooper?
+    @State private var muted = true
+    @State private var visible = false
+
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            Color.black
+            VideoPlayer(player: player)
+                .allowsHitTesting(false)
+            Button {
+                muted.toggle()
+                player.isMuted = muted
+            } label: {
+                Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                    .font(.system(size: 15))
+                    .foregroundStyle(.white)
+                    .padding(12)
+                    .background(.black.opacity(0.6), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(muted ? Text("Unmute") : Text("Mute"))
+            .padding(12)
+        }
+        .onAppear {
+            visible = true
+            if looper == nil, let url = URL(string: "https://www.filmila.com/images/videobackgraound.mp4") {
+                player.isMuted = muted
+                looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: url))
+            }
+            if scenePhase == .active { player.play() }
+        }
+        .onDisappear {
+            visible = false
+            player.pause()
+        }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active && visible { player.play() }
+            else { player.pause() }
+        }
     }
 }
