@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct RootView: View {
     @EnvironmentObject private var auth: AuthService
@@ -27,6 +28,16 @@ struct RootView: View {
                     .background(FilmilaColors.surface)
             }
         }
+        .overlay(alignment: .top) { AuthActionFeedbackBanner() }
+        .task(id: auth.actionFeedback?.id) {
+            guard let feedback = auth.actionFeedback else { return }
+            if feedback.matches(currentUserID: auth.session?.user.id), UIAccessibility.isVoiceOverRunning {
+                UIAccessibility.post(notification: .announcement, argument: language.localized(feedback.messageKey))
+            }
+            do { try await Task.sleep(nanoseconds: 4_500_000_000) } catch { return }
+            guard !Task.isCancelled else { return }
+            auth.dismissActionFeedback(id: feedback.id)
+        }
         .onChange(of: network.isConnected) { connected in
             if connected && auth.needsRestoreRetry { Task { await auth.restoreSession() } }
         }
@@ -46,6 +57,54 @@ struct RootView: View {
             await auth.restoreSession()
             bootstrapTask = nil
         }
+    }
+}
+
+/// Shared across the root and deep-linked film cover so a completed login
+/// is visible even when the film destination remains presented.
+struct AuthActionFeedbackBanner: View {
+    @EnvironmentObject private var auth: AuthService
+    @EnvironmentObject private var language: AppLanguageController
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Group {
+            if let feedback = auth.actionFeedback, feedback.matches(currentUserID: auth.session?.user.id) {
+                HStack(spacing: 12) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 24, weight: .medium))
+                        .foregroundStyle(FilmilaColors.cinemaCyan)
+                        .accessibilityHidden(true)
+                    Text(language.localized(feedback.messageKey))
+                        .font(.filmilaBodyMedium)
+                        .foregroundStyle(FilmilaColors.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Button {
+                        auth.dismissActionFeedback(id: feedback.id)
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(FilmilaColors.textSecondary)
+                            .frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(language.localized("auth_feedback_dismiss"))
+                }
+                .padding(.leading, 14)
+                .padding(.trailing, 4)
+                .padding(.vertical, 5)
+                .background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(FilmilaColors.cinemaCyan.opacity(0.38)))
+                .shadow(color: .black.opacity(0.25), radius: 8, y: 4)
+                .frame(maxWidth: 480)
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .transition(.opacity)
+                .accessibilityIdentifier("auth_action_feedback")
+            }
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: auth.actionFeedback?.id)
     }
 }
 

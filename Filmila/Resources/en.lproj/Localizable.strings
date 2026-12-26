@@ -290,3 +290,8 @@
 "detail_sign_in_to_comment" = "Sign in to comment on the film";
 
 "player_preparing" = "Preparing your film…";
+
+"auth_feedback_signed_in" = "Signed in successfully";
+"auth_feedback_signed_out" = "Signed out successfully";
+"auth_feedback_signing_out" = "Signing out…";
+"auth_feedback_dismiss" = "Dismiss message";

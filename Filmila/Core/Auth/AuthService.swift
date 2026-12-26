@@ -47,6 +47,25 @@ enum AuthViewerRoleValidator {
     }
 }
 
+/// Explicit, successful user operations only; restoration and token refresh are not notices.
+struct AuthActionFeedback: Equatable, Identifiable {
+    enum Kind: Equatable { case signedIn, signedOut }
+    let id = UUID()
+    let kind: Kind
+    let userID: UUID?
+
+    var messageKey: String {
+        kind == .signedIn ? "auth_feedback_signed_in" : "auth_feedback_signed_out"
+    }
+
+    func matches(currentUserID: UUID?) -> Bool {
+        switch kind {
+        case .signedIn: return userID != nil && userID == currentUserID
+        case .signedOut: return currentUserID == nil
+        }
+    }
+}
+
 protocol AuthServiceProtocol: AnyObject {
     func login(email: String, password: String) async throws
     func register(email: String, password: String, fullName: String) async throws
@@ -69,6 +88,7 @@ final class AuthService: AuthServiceProtocol, ObservableObject {
     @Published private(set) var profile: Profile?
     @Published private(set) var isLoading: Bool = true
     @Published private(set) var needsRestoreRetry = false
+    @Published private(set) var actionFeedback: AuthActionFeedback?
     @MainActor private var restoreGeneration = 0
     @MainActor private var restoring = false
 
@@ -122,7 +142,7 @@ final class AuthService: AuthServiceProtocol, ObservableObject {
         let request = await startAuthentication()
         let newSession = try await supabaseManager.client.auth.signIn(email: email, password: password)
         do {
-            try await publishValidated(newSession, request: request)
+            try await publishValidated(newSession, request: request, showSignedInFeedback: true)
         } catch {
             await MainActor.run {
                 guard request == self.restoreGeneration else { return }
@@ -144,7 +164,7 @@ final class AuthService: AuthServiceProtocol, ObservableObject {
         )
         if let newSession = response.session {
             do {
-                try await publishValidated(newSession, request: request)
+                try await publishValidated(newSession, request: request, showSignedInFeedback: true)
             } catch {
                 await MainActor.run {
                     guard request == self.restoreGeneration else { return }
@@ -169,11 +189,12 @@ final class AuthService: AuthServiceProtocol, ObservableObject {
     @MainActor
     private func startAuthentication() -> Int {
         invalidateRestore()
+        actionFeedback = nil
         return restoreGeneration
     }
 
     @MainActor
-    private func publishValidated(_ candidate: Session, request: Int) async throws {
+    private func publishValidated(_ candidate: Session, request: Int, showSignedInFeedback: Bool = false) async throws {
         guard request == restoreGeneration else { throw CancellationError() }
         let loaded = try await loadProfile(userId: candidate.user.id)
         guard request == restoreGeneration,
@@ -182,6 +203,9 @@ final class AuthService: AuthServiceProtocol, ObservableObject {
                                                       current: current.user.id) else { throw CancellationError() }
         profile = loaded
         session = current
+        if showSignedInFeedback {
+            actionFeedback = AuthActionFeedback(kind: .signedIn, userID: current.user.id)
+        }
     }
 
     @MainActor
@@ -226,6 +250,7 @@ final class AuthService: AuthServiceProtocol, ObservableObject {
     }
 
     func signOut() async throws {
+        let previousUserID = await MainActor.run { session?.user.id }
         await invalidateRestore()
 #if DEBUG
         await MainActor.run { self.previewUserEmailOverride = nil }
@@ -233,6 +258,9 @@ final class AuthService: AuthServiceProtocol, ObservableObject {
         try await supabaseManager.client.auth.signOut()
         await MainActor.run {
             clearPublishedAuthState(reason: "signOut() user initiated")
+            if previousUserID != nil {
+                actionFeedback = AuthActionFeedback(kind: .signedOut, userID: nil)
+            }
         }
     }
 
@@ -281,7 +309,14 @@ final class AuthService: AuthServiceProtocol, ObservableObject {
     }
 
     @MainActor
+    func dismissActionFeedback(id: UUID) {
+        guard actionFeedback?.id == id else { return }
+        actionFeedback = nil
+    }
+
+    @MainActor
     private func clearPublishedAuthState(reason: String, file: StaticString = #fileID, line: UInt = #line) {
+        actionFeedback = nil
         session = nil
         profile = nil
     }

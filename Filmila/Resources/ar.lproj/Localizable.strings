@@ -290,3 +290,8 @@
 "detail_sign_in_to_comment" = "سجّل الدخول للتعليق على الفيلم";
 
 "player_preparing" = "جارٍ تجهيز الفيلم…";
+
+"auth_feedback_signed_in" = "تم تسجيل الدخول بنجاح";
+"auth_feedback_signed_out" = "تم تسجيل الخروج بنجاح";
+"auth_feedback_signing_out" = "جاري تسجيل الخروج…";
+"auth_feedback_dismiss" = "إغلاق الرسالة";

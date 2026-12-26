@@ -41,6 +41,7 @@ struct ProfileView: View {
     @State private var isLoadingActivity = false
     @State private var activityFailed = false
     @State private var signOutFailed = false
+    @State private var isSigningOut = false
     @State private var showDeleteAccountConfirm = false
     @State private var isDeletingAccount = false
     @State private var deleteAccountErrorMessage: String?
@@ -559,25 +560,37 @@ struct ProfileView: View {
                 .padding(.vertical, Spacing.md)
             }
             .buttonStyle(.plain)
-            .disabled(isDeletingAccount)
+            .disabled(isDeletingAccount || isSigningOut)
 
             settingsDivider
 
             Button {
+                guard !isSigningOut else { return }
+                isSigningOut = true
                 Task {
+                    defer { isSigningOut = false }
                     do { try await auth.signOut() }
                     catch { signOutFailed = true }
                 }
             } label: {
-                Text(language.localized("profile_sign_out"))
-                    .font(.filmilaBodyMedium)
-                    .foregroundStyle(FilmilaColors.destructive)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, Spacing.md)
-                    .padding(.vertical, Spacing.md)
+                HStack {
+                    Image(systemName: "rectangle.portrait.and.arrow.right")
+                        .foregroundStyle(FilmilaColors.destructive)
+                        .accessibilityHidden(true)
+                    Text(language.localized(isSigningOut ? "auth_feedback_signing_out" : "profile_sign_out"))
+                        .font(.filmilaBodyMedium)
+                        .foregroundStyle(FilmilaColors.destructive)
+                    Spacer()
+                    if isSigningOut {
+                        ProgressView().tint(FilmilaColors.accent)
+                    }
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .padding(.horizontal, Spacing.md)
+                .padding(.vertical, Spacing.sm)
             }
             .buttonStyle(.plain)
-            .disabled(isDeletingAccount)
+            .disabled(isDeletingAccount || isSigningOut)
         }
         .background(FilmilaColors.surface)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))

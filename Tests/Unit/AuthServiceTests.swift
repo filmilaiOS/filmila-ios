@@ -80,3 +80,18 @@ extension AuthServiceTests {
         }
     }
 }
+
+extension AuthServiceTests {
+    func testAuthenticationFeedbackBelongsToCurrentSessionOnly() {
+        let user = UUID(), other = UUID()
+        let signedIn = AuthActionFeedback(kind: .signedIn, userID: user)
+        XCTAssertTrue(signedIn.matches(currentUserID: user))
+        XCTAssertFalse(signedIn.matches(currentUserID: other))
+        XCTAssertFalse(signedIn.matches(currentUserID: nil))
+        XCTAssertFalse(AuthActionFeedback(kind: .signedIn, userID: nil).matches(currentUserID: nil))
+        let signedOut = AuthActionFeedback(kind: .signedOut, userID: nil)
+        XCTAssertTrue(signedOut.matches(currentUserID: nil))
+        XCTAssertFalse(signedOut.matches(currentUserID: user))
+        XCTAssertNotEqual(signedIn.id, signedOut.id)
+    }
+}

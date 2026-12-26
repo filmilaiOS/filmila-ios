@@ -197,6 +197,7 @@ struct MainTabView: View {
                         }
                     }
             }
+            .overlay(alignment: .top) { AuthActionFeedbackBanner() }
             .sheet(item: $linkedFilmAuth, onDismiss: finishAuthentication, content: authContent)
         }
         .sheet(item: $authSheet, onDismiss: finishAuthentication, content: authContent)
