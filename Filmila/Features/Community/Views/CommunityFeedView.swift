@@ -137,7 +137,7 @@ struct CommunityFeedView: View {
             .toolbar(.hidden, for: .tabBar)
         }
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(embeddedInTab ? .automatic : .hidden, for: .tabBar)
+        .toolbar(.hidden, for: .tabBar)
         .tint(lavender)
         .task(id: auth.session?.user.id) {
             await vm.load()
@@ -242,6 +242,21 @@ struct CommunityFeedView: View {
                 }.accessibilityLabel(tr("استكشف المجتمع", "Explore community"))
             }
             .padding(.vertical, 8)
+            Button { openComposer() } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "square.and.pencil")
+                    Text(tr("إنشاء منشور", "Create post"))
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Image(systemName: "plus")
+                }
+                .foregroundStyle(FilmilaColors.textInverse)
+                .padding(14)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(FilmilaColors.accent, in: RoundedRectangle(cornerRadius: 12))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(tr("إنشاء منشور", "Create post"))
             editorialPreview
             cinemaCalendarPreview
             ScrollView(.horizontal, showsIndicators: false) {
@@ -1004,7 +1019,7 @@ struct CommunityFeedView: View {
                     if needsProfile {
                         Text(tr("اختر اسمك في سوشل", "Set up your Social profile")).font(.headline)
                         TextField(tr("الاسم الظاهر", "Display name"), text: $displayName).textFieldStyle(.roundedBorder)
-                        TextField("username", text: $handle).textInputAutocapitalization(.never).autocorrectionDisabled().textFieldStyle(.roundedBorder)
+                        TextField(tr("اسم المستخدم", "Username"), text: $handle).textInputAutocapitalization(.never).autocorrectionDisabled().textFieldStyle(.roundedBorder)
                     }
                     ZStack(alignment: .topLeading) {
                         if draft.isEmpty { Text(tr("ما الذي تريد مشاركته مع المجتمع؟", "What would you like to share?")).foregroundStyle(FilmilaColors.textSecondary).padding(12).allowsHitTesting(false) }
