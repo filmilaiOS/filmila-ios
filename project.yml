@@ -18,6 +18,9 @@ configs:
 settings:
   base:
     IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+  configs:
+    Debug:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "DEBUG $(FILMILA_QA_SWIFT_CONDITION)"
 targets:
   Filmila:
     type: application

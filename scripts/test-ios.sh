@@ -40,6 +40,8 @@ xcrun simctl bootstatus "$simulator" -b
 # Do not regenerate the checked-in project or resolve different package versions.
 # Override the actual Info.plist substitutions and compile the isolated hosted-test UI.
 # No signing profiles, real accounts, payments, APNs registration, or App Store deployment.
+# Pass a Filmila-project-only setting; overriding SWIFT_ACTIVE_COMPILATION_CONDITIONS
+# globally removes package-specific conditions (e.g. swift-crypto CRYPTO_IN_SWIFTPM).
 xcodebuild \
   -project Filmila.xcodeproj \
   -scheme Filmila \
@@ -50,7 +52,7 @@ xcodebuild \
   -parallel-testing-enabled NO \
   -onlyUsePackageVersionsFromResolvedFile \
   CODE_SIGNING_ALLOWED=NO \
-  'SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG FILMILA_ISOLATED_TEST_HOST' \
+  'FILMILA_QA_SWIFT_CONDITION=FILMILA_ISOLATED_TEST_HOST' \
   'FILMILA_SUPABASE_URL=https://filmila-ci.invalid' \
   'FILMILA_API_BASE_URL=https://filmila-ci.invalid' \
   'FILMILA_SUPABASE_ANON_KEY=filmila-test-no-credentials' \
