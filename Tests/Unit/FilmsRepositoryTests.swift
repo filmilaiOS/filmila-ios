@@ -334,3 +334,60 @@ final class IsolatedHostTests: XCTestCase {
     }
 }
 #endif
+
+// Forum fixtures never access production or write to Supabase.
+private final class ForumCommentFixture: ForumRepositoryProtocol {
+    var comments: [ForumComment] = []
+    var created = 0
+    var shouldFailReads = false
+    var shouldFailWrite = false
+
+    func fetchCategories() async throws -> [ForumCategory] { [] }
+    func fetchPosts(categoryId: Int?) async throws -> [ForumPost] { [] }
+    func fetchPost(id: Int) async throws -> ForumPost { ForumPost(id: id, title: "Test post") }
+    func fetchComments(postId: Int) async throws -> [ForumComment] {
+        if shouldFailReads { throw URLError(.notConnectedToInternet) }
+        return comments
+    }
+    func createComment(postId: Int, content: String) async throws {
+        if shouldFailWrite { throw URLError(.notConnectedToInternet) }
+        created += 1
+        comments.append(ForumComment(id: created, postId: postId, content: content))
+    }
+    func deleteComment(id: Int) async throws { comments.removeAll { $0.id == id } }
+}
+
+extension FilmsRepositoryTests {
+    @MainActor
+    func testForumSuccessfulWriteCanRetryReadWithoutResending() async {
+        let fixture = ForumCommentFixture()
+        let viewer = UUID()
+        let vm = PostDetailViewModel(postId: 1, repository: fixture)
+        await vm.load(viewer: viewer)
+        fixture.shouldFailReads = true
+        let sent = await vm.submitComment("  Test reply  ", viewer: viewer)
+        XCTAssertTrue(sent)
+        XCTAssertTrue(vm.commentsNeedRefresh)
+        XCTAssertEqual(fixture.created, 1)
+        fixture.shouldFailReads = false
+        await vm.retryCommentRefresh()
+        XCTAssertFalse(vm.commentsNeedRefresh)
+        XCTAssertEqual(vm.comments.first?.content, "Test reply")
+        XCTAssertEqual(fixture.created, 1)
+    }
+
+    @MainActor
+    func testForumRejectsStaleViewerAndInvalidDraftWithoutWrites() async {
+        let fixture = ForumCommentFixture()
+        let viewer = UUID()
+        let vm = PostDetailViewModel(postId: 1, repository: fixture)
+        await vm.load(viewer: viewer)
+        let blank = await vm.submitComment("  ", viewer: viewer)
+        let oversized = await vm.submitComment(String(repeating: "a", count: 2001), viewer: viewer)
+        let stale = await vm.submitComment("Reply", viewer: UUID())
+        XCTAssertFalse(blank)
+        XCTAssertFalse(oversized)
+        XCTAssertFalse(stale)
+        XCTAssertEqual(fixture.created, 0)
+    }
+}

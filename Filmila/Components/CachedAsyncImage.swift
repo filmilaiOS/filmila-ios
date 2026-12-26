@@ -15,7 +15,23 @@ final class FilmilaImageMemoryCache: @unchecked Sendable {
         return c
     }()
 
-    private init() {}
+    private var memoryWarningObserver: NSObjectProtocol?
+
+    private init() {
+        memoryWarningObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: nil
+        ) { [weak self] _ in self?.removeAll() }
+    }
+
+    deinit {
+        if let memoryWarningObserver { NotificationCenter.default.removeObserver(memoryWarningObserver) }
+    }
+
+    private func removeAll() {
+        lock.lock()
+        defer { lock.unlock() }
+        cache.removeAllObjects()
+    }
 
     func image(forKey key: String) -> UIImage? {
         lock.lock()
@@ -56,6 +72,9 @@ enum FilmilaImageURLSession {
         let config = URLSessionConfiguration.default
         config.urlCache = urlCache
         config.requestCachePolicy = .returnCacheDataElseLoad
+        config.httpMaximumConnectionsPerHost = 4
+        config.timeoutIntervalForRequest = 20
+        config.timeoutIntervalForResource = 45
         return URLSession(configuration: config)
     }()
 }
@@ -63,18 +82,61 @@ enum FilmilaImageURLSession {
 // Share in-flight work for identical renditions. Decode away from the UI actor.
 actor FilmImageLoader {
     static let shared = FilmImageLoader()
-    private var pending: [String: Task<UIImage, Error>] = [:]
+    private struct Pending {
+        let generation: UUID
+        let task: Task<UIImage, Error>
+        var consumers: Set<UUID>
+    }
+    private var pending: [String: Pending] = [:]
 
     func image(url: URL, pixels: Int) async throws -> UIImage {
+        try Task.checkCancellation()
         let key = "\(pixels):\(url.absoluteString)"
         if let cached = FilmilaImageMemoryCache.shared.image(forKey: key) { return cached }
-        if let task = pending[key] { return try await task.value }
-        let task = Task<UIImage, Error> {
+        let consumer = UUID()
+        let entry: Pending
+        if var existing = pending[key] {
+            existing.consumers.insert(consumer)
+            pending[key] = existing
+            entry = existing
+        } else {
+            let task = makeTask(url: url, pixels: pixels, key: key)
+            entry = Pending(generation: UUID(), task: task, consumers: [consumer])
+            pending[key] = entry
+        }
+        let generation = entry.generation
+        defer { release(key: key, generation: generation, consumer: consumer) }
+        return try await withTaskCancellationHandler(operation: {
+            let result = try await entry.task.value
+            try Task.checkCancellation()
+            return result
+        }, onCancel: {
+            Task { await self.release(key: key, generation: generation, consumer: consumer) }
+        })
+    }
+
+    // A disappearing card relinquishes its own interest; other visible cards
+    // continue to share the same download. Do not cancel a newer generation.
+    private func release(key: String, generation: UUID, consumer: UUID) {
+        guard var entry = pending[key], entry.generation == generation,
+              entry.consumers.remove(consumer) != nil else { return }
+        if entry.consumers.isEmpty {
+            pending[key] = nil
+            entry.task.cancel()
+        } else {
+            pending[key] = entry
+        }
+    }
+
+    private func makeTask(url: URL, pixels: Int, key: String) -> Task<UIImage, Error> {
+        Task<UIImage, Error> {
+            try Task.checkCancellation()
             let (data, response) = try await FilmilaImageURLSession.shared.data(from: url)
             guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
                   let source = CGImageSourceCreateWithData(data as CFData, nil) else {
                 throw URLError(.badServerResponse)
             }
+            try Task.checkCancellation()
             let options: [CFString: Any] = [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
@@ -84,13 +146,11 @@ actor FilmImageLoader {
             guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
                 throw URLError(.cannotDecodeContentData)
             }
+            try Task.checkCancellation()
             let image = UIImage(cgImage: thumbnail)
             FilmilaImageMemoryCache.shared.insert(image, forKey: key)
             return image
         }
-        pending[key] = task
-        defer { pending[key] = nil }
-        return try await task.value
     }
 }
 
@@ -103,6 +163,8 @@ struct CachedAsyncImage: View {
 
     @Environment(\.displayScale) private var scale
     @State private var loadedImage: UIImage?
+    @State private var loadedURL: String?
+    @State private var loadedPixelSize = 0
     @State private var didFail = false
 
     private var normalizedURLString: String? {
@@ -125,8 +187,12 @@ struct CachedAsyncImage: View {
         normalizedURLString == nil || remoteURL == nil || didFail
     }
 
+    private var currentImage: UIImage? {
+        loadedURL == normalizedURLString ? loadedImage : nil
+    }
+
     private var showShimmer: Bool {
-        remoteURL != nil && loadedImage == nil && !didFail
+        remoteURL != nil && currentImage == nil && !didFail
     }
 
     var body: some View {
@@ -134,8 +200,8 @@ struct CachedAsyncImage: View {
             let target = max(geo.size.width, geo.size.height) * scale
             let pixels = target <= 192 ? 256 : (target <= 640 ? 768 : 2048)
             ZStack {
-                if let loadedImage {
-                    Image(uiImage: loadedImage)
+                if let currentImage {
+                    Image(uiImage: currentImage)
                         .resizable()
                         .aspectRatio(contentMode: contentMode)
                 } else if showPlaceholder {
@@ -162,15 +228,23 @@ struct CachedAsyncImage: View {
 
     @MainActor
     private func loadIfNeeded(pixels: Int) async {
-        loadedImage = nil
+        let requestedURL = normalizedURLString
+        if loadedURL != requestedURL {
+            loadedImage = nil
+            loadedPixelSize = 0
+            loadedURL = requestedURL
+        }
         didFail = false
         guard let remoteURL else { return }
+        // Keep an already displayed rendition during size changes.
+        if loadedImage != nil, loadedPixelSize >= pixels { return }
         do {
             let image = try await FilmImageLoader.shared.image(url: remoteURL, pixels: pixels)
             try Task.checkCancellation()
             loadedImage = image
+            loadedPixelSize = pixels
         } catch {
-            if !Task.isCancelled { didFail = true }
+            if !Task.isCancelled && loadedImage == nil { didFail = true }
         }
     }
 }

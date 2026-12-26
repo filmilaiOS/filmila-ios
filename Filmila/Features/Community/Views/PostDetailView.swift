@@ -13,6 +13,8 @@ struct PostDetailView: View {
     @State private var deleteError: String?
     @State private var avatars: [UUID: String] = [:]
     @State private var newestFirst = false
+    @State private var sentRevision = 0
+    @State private var scrolledRevision = 0
 
     private func tr(_ ar: String, _ en: String) -> String { locale.identifier.hasPrefix("ar") ? ar : en }
 
@@ -22,7 +24,7 @@ struct PostDetailView: View {
 
     var body: some View {
         Group {
-            if let post = vm.post {
+            if vm.viewerID == auth.session?.user.id, let post = vm.post {
                 ScrollViewReader { proxy in
                     ScrollView {
                         VStack(spacing: 0) {
@@ -75,9 +77,21 @@ struct PostDetailView: View {
                                 .frame(maxWidth: .infinity)
                                 .background(FilmilaColors.background)
                                 .id("comments")
+                            Color.clear.frame(height: 1).id("forum-comments-end")
+                                .accessibilityHidden(true)
                         }
                     }
                     .scrollDismissesKeyboard(.interactively)
+                    .onChange(of: isCommentFocused) { focused in
+                        if focused { proxy.scrollTo(newestFirst ? "comments" : "forum-comments-end", anchor: newestFirst ? .top : .bottom) }
+                    }
+                    .task(id: sentRevision) {
+                        guard sentRevision > scrolledRevision else { return }
+                        scrolledRevision = sentRevision
+                        do { try await Task.sleep(nanoseconds: 300_000_000) } catch { return }
+                        guard !isCommentFocused else { return }
+                        proxy.scrollTo(newestFirst ? "comments" : "forum-comments-end", anchor: newestFirst ? .top : .bottom)
+                    }
                     .safeAreaInset(edge: .bottom, spacing: 0) {
                         commentComposer
                             .padding(.horizontal, 16)
@@ -92,7 +106,7 @@ struct PostDetailView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 VStack(spacing: Spacing.md) {
-                    Button(String(localized: "home_retry")) { Task { await vm.load() } }
+                    Button(language.localized("home_retry")) { Task { await vm.load(viewer: auth.session?.user.id) } }
                         .frame(minHeight: 44)
                     Image(systemName: "doc.text")
                         .font(.filmilaIconEmptyState)
@@ -126,9 +140,12 @@ struct PostDetailView: View {
         .onChange(of: auth.session?.user.id) { _ in
             commentDraft = ""
             isCommentFocused = false
+            avatars = [:]
+            commentToDelete = nil
+            deleteError = nil
         }
-        .task {
-            await vm.load()
+        .task(id: auth.session?.user.id) {
+            await vm.load(viewer: auth.session?.user.id)
         }
         .confirmationDialog(
             String(localized: "community_delete_comment_confirm"),
@@ -142,7 +159,8 @@ struct PostDetailView: View {
                 guard let id = commentToDelete else { return }
                 commentToDelete = nil
                 Task {
-                    if !(await vm.deleteComment(id: id)) {
+                    let viewer = auth.session?.user.id
+                    if !(await vm.deleteComment(id: id, viewer: viewer)), viewer == auth.session?.user.id {
                         deleteError = vm.commentError
                     }
                 }
@@ -163,12 +181,13 @@ struct PostDetailView: View {
 
     private func loadAvatars() async {
         let ids = Set(vm.comments.compactMap(\.authorId) + [vm.post?.authorId].compactMap { $0 })
-        guard !ids.isEmpty else { return }
+        guard !ids.isEmpty else { avatars = [:]; return }
+        let viewer = auth.session?.user.id
         struct Avatar: Decodable { let id: UUID; let avatar_url: String? }
         do {
             let rows: [Avatar] = try await SupabaseManager.shared.client.from("profiles")
                 .select("id,avatar_url").in("id", values: ids.map { $0.uuidString }).execute().value
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, viewer == auth.session?.user.id else { return }
             avatars = Dictionary(rows.compactMap { row in row.avatar_url.map { (row.id, $0) } }, uniquingKeysWith: { first, _ in first })
         } catch { /* Avatar lookup must not prevent reading comments. */ }
     }
@@ -322,10 +341,11 @@ struct PostDetailView: View {
                         Task {
                             let text = commentDraft
                             let viewer = auth.session?.user.id
-                            let submitted = await vm.submitComment(text)
+                            let submitted = await vm.submitComment(text, viewer: viewer)
                             if submitted, viewer == auth.session?.user.id, commentDraft == text {
                                 commentDraft = ""
                                 isCommentFocused = false
+                                sentRevision += 1
                             }
                         }
                     } label: {
@@ -350,6 +370,11 @@ struct PostDetailView: View {
                     Text(error)
                         .font(.filmilaCaption)
                         .foregroundStyle(FilmilaColors.destructive)
+                    if vm.commentsNeedRefresh {
+                        Button(language.localized("home_retry")) { Task { await vm.retryCommentRefresh() } }
+                            .disabled(vm.isSubmittingComment)
+                            .frame(minHeight: 44)
+                    }
                 }
             } else {
                 Text(String(localized: "community_sign_in_to_comment"))

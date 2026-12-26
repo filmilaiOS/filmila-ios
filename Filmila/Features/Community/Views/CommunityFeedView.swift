@@ -94,8 +94,14 @@ struct CommunityFeedView: View {
     @State private var publishing = false
     @State private var publishError: String?
     @State private var needsProfile = false
+    @State private var profileCheckLoading = false
+    @State private var profileChecked = false
+    @State private var composerViewer: UUID?
+    @State private var uploadedPhotoKey: String?
+    @State private var postNotice: String?
     @State private var photo: PhotosPickerItem?
     @State private var photoData: Data?
+    @State private var photoPreview: UIImage?
     @State private var photoLoading = false
     @State private var preparedPhotoItem: PhotosPickerItem?
     private var client: SupabaseClient { SupabaseManager.shared.client }
@@ -304,6 +310,15 @@ struct CommunityFeedView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(tr("إنشاء منشور", "Create post"))
+            if let postNotice {
+                HStack {
+                    Text(postNotice).font(.caption).foregroundStyle(FilmilaColors.cinemaCyan)
+                    Spacer(minLength: 0)
+                    Button { self.postNotice = nil } label: {
+                        Image(systemName: "xmark").frame(width: 44, height: 44)
+                    }.buttonStyle(.plain).accessibilityLabel(tr("إغلاق التنبيه", "Dismiss confirmation"))
+                }
+            }
             editorialPreview
             cinemaCalendarPreview
             ScrollView(.horizontal, showsIndicators: false) {
@@ -819,22 +834,19 @@ struct CommunityFeedView: View {
         socialLoading = true
         defer { if generation == socialGeneration { socialLoading = false } }
         do {
-            let rows: [SocialPost] = try await client.from("social_posts")
+            async let postRows: [SocialPost] = client.from("social_posts")
                 .select("id,user_id,content,created_at,image_keys,movie_id,film_id").order("created_at", ascending: false).limit(50).execute().value
-            let hidden = try await ForumSafetyService.shared.hiddenAuthors()
+            async let hiddenAuthors = ForumSafetyService.shared.hiddenAuthors()
+            let (rows, hidden) = try await (postRows, hiddenAuthors)
             guard generation == socialGeneration, viewer == auth.session?.user.id, !Task.isCancelled else { return }
             let visible = rows.filter { !hidden.contains($0.user_id) }
             let ids = Array(Set(visible.map { $0.user_id.uuidString }))
-            let members: [SocialMember] = ids.isEmpty ? [] : try await client.from("social_profiles")
-                .select("user_id,username,display_name,avatar_url").in("user_id", values: ids).execute().value
             let movieIDs = Array(Set(visible.compactMap { $0.movie_id?.uuidString }))
-            let movies: [SocialCuratedMovie] = movieIDs.isEmpty ? [] : ((try? await client.from("social_movies")
-                .select("id,title,title_en,poster_key,release_year,synopsis,director,genre,discussion_prompt,is_featured")
-                .eq("is_published", value: true).in("id", values: movieIDs).execute().value) ?? [])
             let filmIDs = Array(Set(visible.compactMap { $0.film_id }))
-            let films: [SocialAvailableFilm] = filmIDs.isEmpty ? [] : ((try? await client.from("film_catalog")
-                .select("id,title,thumbnail_url,filmmaker,genre")
-                .eq("status", value: "approved").in("id", values: filmIDs.map { String($0) }).execute().value) ?? [])
+            async let memberRows = fetchSocialMembers(ids)
+            async let movieRows = fetchLinkedMovies(movieIDs)
+            async let filmRows = fetchLinkedFilms(filmIDs)
+            let (members, movies, films) = try await (memberRows, movieRows, filmRows)
             guard generation == socialGeneration, viewer == auth.session?.user.id, !Task.isCancelled else { return }
             socialBlocked = hidden
             linkedMovies = movies
@@ -850,6 +862,26 @@ struct CommunityFeedView: View {
             socialError = tr("تعذر تحميل منشورات سوشل", "Could not load Social posts")
         }
     }
+    private func fetchSocialMembers(_ ids: [String]) async throws -> [SocialMember] {
+        guard !ids.isEmpty else { return [] }
+        return try await client.from("social_profiles")
+            .select("user_id,username,display_name,avatar_url").in("user_id", values: ids).execute().value
+    }
+
+    private func fetchLinkedMovies(_ ids: [String]) async -> [SocialCuratedMovie] {
+        guard !ids.isEmpty else { return [] }
+        return (try? await client.from("social_movies")
+            .select("id,title,title_en,poster_key,release_year,synopsis,director,genre,discussion_prompt,is_featured")
+            .eq("is_published", value: true).in("id", values: ids).execute().value) ?? []
+    }
+
+    private func fetchLinkedFilms(_ ids: [Int]) async -> [SocialAvailableFilm] {
+        guard !ids.isEmpty else { return [] }
+        return (try? await client.from("film_catalog")
+            .select("id,title,thumbnail_url,filmmaker,genre")
+            .eq("status", value: "approved").in("id", values: ids.map { String($0) }).execute().value) ?? []
+    }
+
     private var engagementRequest: FeedEngagementRequest {
         let ids: [UUID]
         if section == .explore, exploreFilter == .all || exploreFilter == .posts {
@@ -1135,11 +1167,41 @@ struct CommunityFeedView: View {
             return
         }
         publishError = nil
+        postNotice = nil
         needsProfile = false
+        profileChecked = false
+        let viewer = auth.session?.user.id
+        if composerViewer != viewer {
+            draft = ""; photo = nil; photoData = nil; photoPreview = nil; preparedPhotoItem = nil
+            uploadedPhotoKey = nil; handle = ""; displayName = ""
+        }
+        composerViewer = viewer
         composing = true
     }
+
+    @MainActor private func checkComposerProfile() async {
+        guard let viewer = composerViewer, viewer == auth.session?.user.id, !profileCheckLoading else { return }
+        profileCheckLoading = true
+        profileChecked = false
+        publishError = nil
+        defer { profileCheckLoading = false }
+        do {
+            let profiles: [SocialMember] = try await client.from("social_profiles")
+                .select("user_id,username,display_name,avatar_url").eq("user_id", value: viewer.uuidString).limit(1).execute().value
+            guard !Task.isCancelled, viewer == auth.session?.user.id, viewer == composerViewer else { return }
+            needsProfile = profiles.isEmpty
+            profileChecked = true
+        } catch {
+            guard !Task.isCancelled, viewer == auth.session?.user.id else { return }
+            publishError = tr("تعذر التحقق من حساب المجتمع. أعد المحاولة.", "Could not check your community profile. Please retry.")
+        }
+    }
+
     @MainActor private func preparePhoto(_ item: PhotosPickerItem?) async {
+        guard !Task.isCancelled, item == photo else { return }
+        uploadedPhotoKey = nil
         photoData = nil
+        photoPreview = nil
         preparedPhotoItem = nil
         photoLoading = item != nil
         defer { if photo == item { photoLoading = false } }
@@ -1169,6 +1231,7 @@ struct CommunityFeedView: View {
             guard !Task.isCancelled, photo == item else { return }
             guard let compressed else { throw URLError(.cannotDecodeContentData) }
             photoData = compressed
+            photoPreview = UIImage(data: compressed)
             preparedPhotoItem = item
             publishError = nil
         } catch {
@@ -1184,10 +1247,20 @@ struct CommunityFeedView: View {
                     if auth.session == nil {
                         Text(tr("سجل دخولك بحساب فلميلا أولاً", "Sign in to Filmila first"))
                     } else {
+                        if profileCheckLoading {
+                            ProgressView(tr("جارٍ التحقق من حساب المجتمع", "Checking your community profile"))
+                        } else if !profileChecked {
+                            Button(tr("إعادة التحقق من الحساب", "Retry profile check")) {
+                                Task { await checkComposerProfile() }
+                            }.frame(minHeight: 44)
+                        }
                         if needsProfile {
-                            Text(tr("اختر اسمك في سوشل", "Set up your Social profile")).font(.headline)
-                            TextField(tr("الاسم الظاهر", "Display name"), text: $displayName).textFieldStyle(.roundedBorder)
+                            Text(tr("اختر اسمك في المجتمع", "Set up your community profile")).font(.headline)
+                            TextField(tr("الاسم الظاهر", "Display name"), text: $displayName).textFieldStyle(.roundedBorder).disabled(publishing)
                             TextField(tr("اسم المستخدم", "Username"), text: $handle).textInputAutocapitalization(.never).autocorrectionDisabled().textFieldStyle(.roundedBorder)
+                                .disabled(publishing)
+                            Text(tr("اسم المستخدم: 3–20 حرفًا إنجليزيًا أو رقمًا أو _، ويبدأ بحرف.", "Username: 3–20 English letters, numbers or _, starting with a letter."))
+                                .font(.caption).foregroundStyle(FilmilaColors.textSecondary)
                         }
                         ZStack(alignment: .topLeading) {
                             if draft.isEmpty { Text(tr("ما الذي تريد مشاركته مع المجتمع؟", "What would you like to share?")).foregroundStyle(FilmilaColors.textSecondary).padding(12).allowsHitTesting(false) }
@@ -1211,12 +1284,12 @@ struct CommunityFeedView: View {
                         if photoLoading {
                             ProgressView(tr("جاري تجهيز الصورة", "Preparing photo"))
                         }
-                        if let photoData, let image = UIImage(data: photoData) {
-                            Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 120)
+                        if let photoPreview {
+                            Image(uiImage: photoPreview).resizable().scaledToFit().frame(maxHeight: 120)
                         }
                         if photo != nil {
                             Button(tr("إزالة الصورة", "Remove photo")) {
-                                photo = nil; self.photoData = nil; preparedPhotoItem = nil; photoLoading = false; publishError = nil
+                                photo = nil; self.photoData = nil; photoPreview = nil; preparedPhotoItem = nil; uploadedPhotoKey = nil; photoLoading = false; publishError = nil
                             }.disabled(publishing)
                         }
                     }
@@ -1237,23 +1310,44 @@ struct CommunityFeedView: View {
                         else { Text(tr("نشر", "Post")) }
                     }
                         .accessibilityLabel(tr("نشر", "Post"))
-                        .disabled(publishing || photoLoading || (photo != nil && (photoData == nil || photo != preparedPhotoItem)) || auth.session == nil || draft.count > 2000 || (draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && photoData == nil))
+                        .disabled(!canPublishPost)
                 }
             }.interactiveDismissDisabled(publishing)
-        }.tint(FilmilaColors.accent)
+        }
+        .tint(FilmilaColors.accent)
+        .task { await checkComposerProfile() }
     }
+
+    private var validComposerProfile: Bool {
+        guard needsProfile else { return true }
+        let name = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let username = handle.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return !name.isEmpty && name.count <= 40
+            && username.range(of: "^[a-z][a-z0-9_]{2,19}$", options: .regularExpression) != nil
+    }
+
+    private var canPublishPost: Bool {
+        !publishing && !photoLoading && profileChecked && !profileCheckLoading
+            && composerViewer != nil && composerViewer == auth.session?.user.id && validComposerProfile
+            && (photo == nil || (photoData != nil && photo == preparedPhotoItem))
+            && draft.count <= 2000
+            && (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (photo != nil && photoData != nil))
+    }
+
     @MainActor private func publish() async {
         let content = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !publishing, !photoLoading, draft.count <= 2000,
-              photo == nil || (photoData != nil && photo == preparedPhotoItem), !content.isEmpty || (photo != nil && photoData != nil) else { return }
+        guard canPublishPost, let viewer = composerViewer else { return }
         let preparedPhoto = photo == nil ? nil : photoData
         publishing = true
         defer { publishing = false }
         publishError = nil
+        var failureMessage = tr("تعذر التحقق من حساب المجتمع. حاول مرة أخرى.", "Could not verify the community profile. Please retry.")
         do {
             let session = try await client.auth.session
             let id = session.user.id
+            guard id == viewer, id == auth.session?.user.id else { return }
             let profiles: [SocialMember] = try await client.from("social_profiles").select("user_id,username,display_name,avatar_url").eq("user_id", value: id.uuidString).limit(1).execute().value
+            guard id == auth.session?.user.id else { return }
             if profiles.isEmpty {
                 if !needsProfile { needsProfile = true; return }
                 let name = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1262,15 +1356,22 @@ struct CommunityFeedView: View {
                     publishError = tr("تحقق من الاسم واسم المستخدم", "Check your name and username"); return
                 }
                 struct Profile: Encodable { let user_id: UUID; let username: String; let display_name: String }
+                failureMessage = tr("تعذر إنشاء ملف المجتمع. تحقق من توفر اسم المستخدم وحاول مرة أخرى.", "Could not create the community profile. Check username availability and retry.")
                 try await client.from("social_profiles").insert(Profile(user_id: id, username: username, display_name: name)).execute()
             }
+            guard viewer == auth.session?.user.id else { return }
+            needsProfile = false
             var keys: [String] = []
-            if let data = preparedPhoto {
+            if let key = uploadedPhotoKey, preparedPhoto != nil {
+                keys = [key]
+            } else if let data = preparedPhoto {
+                failureMessage = tr("تعذر رفع الصورة. لم يُنشر المنشور، ويمكنك إعادة المحاولة.", "Could not upload the photo. The post was not sent; you can retry.")
                 guard data.count <= 3_500_000 else {
                     publishError = tr("الصورة كبيرة أو غير صالحة", "Image too large or invalid"); return
                 }
                 let boundary = UUID().uuidString
-                var request = URLRequest(url: URL(string: "https://social.filmila.com/api/social-image")!)
+                guard let uploadURL = URL(string: "https://social.filmila.com/api/social-image") else { throw URLError(.badURL) }
+                var request = URLRequest(url: uploadURL, timeoutInterval: 30)
                 request.httpMethod = "POST"
                 request.setValue("Bearer " + session.accessToken, forHTTPHeaderField: "Authorization")
                 request.setValue("multipart/form-data; boundary=" + boundary, forHTTPHeaderField: "Content-Type")
@@ -1281,15 +1382,26 @@ struct CommunityFeedView: View {
                 let (response, metadata) = try await URLSession.shared.data(for: request)
                 guard let http = metadata as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { throw URLError(.badServerResponse) }
                 struct Uploaded: Decodable { let key: String }
-                keys = [try JSONDecoder().decode(Uploaded.self, from: response).key]
+                let key = try JSONDecoder().decode(Uploaded.self, from: response).key
+                guard !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw URLError(.badServerResponse) }
+                guard viewer == auth.session?.user.id else { return }
+                uploadedPhotoKey = key
+                keys = [key]
             }
+            guard viewer == auth.session?.user.id else { return }
+            failureMessage = tr("تعذر تأكيد النشر. تحقق من أحدث المنشورات قبل إعادة المحاولة.", "Could not confirm publication. Check the latest posts before retrying.")
             struct NewPost: Encodable { let user_id: UUID; let content: String; let image_keys: [String] }
             try await client.from("social_posts").insert(NewPost(user_id: id, content: content, image_keys: keys)).execute()
-            draft = ""; photo = nil; photoData = nil; preparedPhotoItem = nil; composing = false
+            guard viewer == auth.session?.user.id else { return }
+            draft = ""; photo = nil; photoData = nil; photoPreview = nil; preparedPhotoItem = nil; uploadedPhotoKey = nil; composing = false
             newestFirst = true
             followingOnly = false
+            postNotice = tr("تم نشر مشاركتك بنجاح", "Your post was published.")
             await loadSocial()
-        } catch { publishError = tr("تعذر النشر، تحقق من حسابك وحاول مرة أخرى", "Could not publish. Check your account and retry.") }
+        } catch {
+            guard viewer == auth.session?.user.id else { return }
+            publishError = failureMessage
+        }
     }
 
     private func shortcut(_ title: String, icon: String, selected: Bool = false, action: @escaping () -> Void) -> some View {
@@ -2027,7 +2139,7 @@ private struct NativeSocialEngagement: View {
     }
 
     private var canSend: Bool {
-        !busy && repliesReady && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && draft.count <= 1000
+        auth.session != nil && !busy && repliesReady && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && draft.count <= 1000
     }
 
     @ViewBuilder private var errorView: some View {
@@ -2101,11 +2213,14 @@ private struct NativeSocialEngagement: View {
                 replyFocused = false
             }
             await load()
+            if uid == auth.session?.user.id, error != nil {
+                self.error = tr("تم إرسال الرد، لكن تعذر تحديث القائمة. أعد تحميل الردود.", "Reply sent, but the list could not refresh. Reload replies.")
+            }
         } catch {
             guard uid == auth.session?.user.id else { return }
             await load()
             guard uid == auth.session?.user.id else { return }
-            self.error = tr("تعذر إرسال الرد", "Could not send reply")
+            self.error = tr("تعذر تأكيد إرسال الرد. تحقق من الردود قبل المحاولة مجددًا.", "Could not confirm the reply. Check replies before trying again.")
         }
     }
 }

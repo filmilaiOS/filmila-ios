@@ -7,6 +7,7 @@ struct RootView: View {
     @EnvironmentObject private var network: NetworkMonitor
     @Environment(\.scenePhase) private var phase
     @State private var bootstrapTask: Task<Void, Never>?
+    @State private var selectedTab = 0
 
     var body: some View {
         Group {
@@ -15,7 +16,7 @@ struct RootView: View {
             } else {
                 // Always mount MainTabView so deep links and payment callbacks are consumed
                 // even when logged out; auth is presented from the drawer / My List sheets.
-                MainTabView(container: container)
+                MainTabView(container: container, selectedTab: $selectedTab)
                     .id(language.code)
             }
         }

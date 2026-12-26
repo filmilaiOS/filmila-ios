@@ -9,8 +9,12 @@ final class PostDetailViewModel: ObservableObject {
     @Published private(set) var errorMessage: String?
     @Published private(set) var isSubmittingComment = false
     @Published private(set) var commentError: String?
+    @Published private(set) var commentsNeedRefresh = false
+    @Published private(set) var viewerID: UUID?
 
     private var loadGeneration = 0
+    private var viewerGeneration = 0
+    private var commentsRevision = 0
     private let postId: Int
     private let repo: ForumRepositoryProtocol
 
@@ -19,40 +23,90 @@ final class PostDetailViewModel: ObservableObject {
         repo = container.forumRepo
     }
 
-    func submitComment(_ content: String) async -> Bool {
-        guard !isSubmittingComment else { return false }
+    init(postId: Int, repository: ForumRepositoryProtocol) {
+        self.postId = postId
+        repo = repository
+    }
+
+    func submitComment(_ content: String, viewer: UUID?) async -> Bool {
+        let clean = content.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let viewer, viewer == viewerID, !isSubmittingComment,
+              !clean.isEmpty, content.count <= 2000 else { return false }
+        let account = viewerGeneration
         isSubmittingComment = true
         commentError = nil
+        commentsRevision += 1
         defer { isSubmittingComment = false }
         do {
-            try await repo.createComment(postId: postId, content: content)
-            // A successful write must not be retried because a subsequent read failed.
-            do { comments = try await repo.fetchComments(postId: postId) }
-            catch { commentError = String(localized: "posted_refresh_failed") }
-            return true
+            try await repo.createComment(postId: postId, content: clean)
         } catch {
-            commentError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            if account == viewerGeneration {
+                commentError = (error as? LocalizedError)?.errorDescription ?? String(localized: "comment_failed")
+            }
             return false
         }
+        // A successful write is not a failed send just because refreshing fails.
+        if account == viewerGeneration { await refreshComments(account: account) }
+        return true
     }
 
-    func deleteComment(id: Int) async -> Bool {
+    func deleteComment(id: Int, viewer: UUID?) async -> Bool {
+        guard let viewer, viewer == viewerID, !isSubmittingComment,
+              comments.contains(where: { $0.id == id && $0.authorId == viewer }) else { return false }
+        let account = viewerGeneration
+        isSubmittingComment = true
         commentError = nil
+        commentsRevision += 1
+        defer { isSubmittingComment = false }
         do {
             try await repo.deleteComment(id: id)
-            comments.removeAll { $0.id == id }
-            do { comments = try await repo.fetchComments(postId: postId) }
-            catch { commentError = String(localized: "posted_refresh_failed") }
-            return true
         } catch {
-            commentError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            if account == viewerGeneration {
+                commentError = (error as? LocalizedError)?.errorDescription ?? String(localized: "auth_error_request_failed")
+            }
             return false
+        }
+        if account == viewerGeneration {
+            comments.removeAll { $0.id == id }
+            await refreshComments(account: account)
+        }
+        return true
+    }
+
+    func retryCommentRefresh() async {
+        guard !isSubmittingComment else { return }
+        await refreshComments(account: viewerGeneration)
+    }
+
+    private func refreshComments(account: Int) async {
+        commentsRevision += 1
+        let revision = commentsRevision
+        do {
+            let rows = try await repo.fetchComments(postId: postId)
+            guard account == viewerGeneration, revision == commentsRevision, !Task.isCancelled else { return }
+            comments = rows
+            commentsNeedRefresh = false
+            commentError = nil
+        } catch {
+            guard account == viewerGeneration, revision == commentsRevision else { return }
+            commentsNeedRefresh = true
+            commentError = String(localized: "posted_refresh_failed")
         }
     }
 
-    func load() async {
+    func load(viewer: UUID?) async {
+        if viewerID != viewer {
+            viewerGeneration += 1
+            commentsRevision += 1
+            viewerID = viewer
+            post = nil
+            comments = []
+            commentsNeedRefresh = false
+            commentError = nil
+        }
         loadGeneration += 1
         let request = loadGeneration
+        let revision = commentsRevision
         isLoading = true
         errorMessage = nil
         defer { if request == loadGeneration { isLoading = false } }
@@ -63,7 +117,10 @@ final class PostDetailViewModel: ObservableObject {
             let (newPost, newComments) = try await (postTask, commentsTask)
             guard request == loadGeneration, !Task.isCancelled else { return }
             post = newPost
-            comments = newComments
+            if revision == commentsRevision {
+                comments = newComments
+                commentsNeedRefresh = false
+            }
         } catch {
             guard request == loadGeneration, !Task.isCancelled, !(error is CancellationError) else { return }
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription

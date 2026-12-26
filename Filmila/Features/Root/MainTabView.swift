@@ -23,7 +23,7 @@ struct MainTabView: View {
 
     @State private var filmLogin = FilmLoginDestination()
     @State private var visibleFilmID: Int?
-    @State private var selectedTab = MainTabTag.home
+    @Binding private var selectedTab: Int
     @State private var isDrawerOpen = false
     @State private var linkedFilmAuth: AuthSheetDestination?
     @State private var authSheet: AuthSheetDestination?
@@ -33,8 +33,9 @@ struct MainTabView: View {
     @State private var externalSearchQuery: String?
     @State private var keyboardVisible = false
 
-    init(container: AppContainer) {
+    init(container: AppContainer, selectedTab: Binding<Int>) {
         self.container = container
+        _selectedTab = selectedTab
         let appearance = UITabBarAppearance()
         appearance.configureWithOpaqueBackground()
         appearance.backgroundColor = UIColor(FilmilaColors.background).withAlphaComponent(1)
@@ -430,7 +431,7 @@ private struct ProfileLoggedOutView: View {
 #if DEBUG
 #Preview {
     let app = PreviewContainer()
-    MainTabView(container: app)
+    MainTabView(container: app, selectedTab: .constant(0))
         .environment(\.container, app)
         .environmentObject(PreviewContainer.makeSignedInAuthForPreviews())
         .environmentObject(AppLanguageController.shared)
