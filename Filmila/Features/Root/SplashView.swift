@@ -15,22 +15,53 @@ struct SplashView: View {
         ZStack {
             FilmilaColors.splashBackground.ignoresSafeArea()
 
-            VStack(spacing: 12) {
+            RadialGradient(colors: [FilmilaColors.accent.opacity(0.20), .clear], center: .center, startRadius: 8, endRadius: 215)
+                .ignoresSafeArea()
+                .accessibilityHidden(true)
+            LinearGradient(colors: [.clear, FilmilaColors.cinemaBlue.opacity(0.09)], startPoint: .center, endPoint: .bottom)
+                .ignoresSafeArea()
+                .accessibilityHidden(true)
+
+            VStack(spacing: 18) {
+                Capsule()
+                    .fill(LinearGradient(colors: [FilmilaColors.cinemaBlue, FilmilaColors.cinemaCyan, FilmilaColors.accent], startPoint: .leading, endPoint: .trailing))
+                    .frame(width: 160, height: 4)
+                    .accessibilityHidden(true)
                 Image("FilmilaLogo")
                     .resizable()
                     .scaledToFit()
-                    .frame(width: logoWidth)
+                    .frame(width: logoWidth, height: logoWidth)
+                    .padding(12)
+                    .background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 24))
+                    .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(FilmilaColors.cardBorder))
+                    .shadow(color: FilmilaColors.accent.opacity(0.22), radius: 22)
                     .accessibilityHidden(true)
 
                 Text(verbatim: isArabic ? "فلميلا" : "Filmila")
                     .font(.filmilaDisplay)
                     .foregroundStyle(FilmilaColors.textPrimary)
 
-                Text(verbatim: isArabic ? "أفلام قصيرة تستاهل وقتك" : "Short films worth your time")
+                if isArabic {
+                    Text(verbatim: "FILMILA")
+                        .font(.system(.title2, design: .serif).bold())
+                        .tracking(4)
+                        .foregroundStyle(FilmilaColors.textPrimary)
+                        .accessibilityHidden(true)
+                }
+                Text(verbatim: isArabic ? "أفلام قصيرة.. تستاهل وقتك." : "Short films worth your time")
                     .font(.filmilaBody)
                     .foregroundStyle(FilmilaColors.textSecondary)
                     .multilineTextAlignment(.center)
                     .padding(.top, 4)
+                HStack(spacing: 12) {
+                    Rectangle().fill(FilmilaColors.cardBorder).frame(width: 32, height: 1)
+                    Text(verbatim: "NOW SHOWING")
+                        .font(.system(.caption, design: .monospaced).bold())
+                        .foregroundStyle(FilmilaColors.accent)
+                        .shadow(color: FilmilaColors.accent.opacity(0.65), radius: 5)
+                    Rectangle().fill(FilmilaColors.cardBorder).frame(width: 32, height: 1)
+                }
+                .accessibilityHidden(true)
             }
             .padding(.horizontal, 24)
             .opacity(reduceMotion ? 1 : logoOpacity)

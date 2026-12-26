@@ -58,8 +58,10 @@ struct NotificationsView: View {
     private var emptyState: some View {
         VStack(spacing: Spacing.md) {
             Image(systemName: "bell")
-                .font(.filmilaIconEmptyState)
-                .foregroundStyle(FilmilaColors.textMuted)
+                .font(.filmilaIconDetail)
+                .foregroundStyle(FilmilaColors.accent)
+                .frame(width: 72, height: 72)
+                .background(FilmilaColors.cinemaBlue.opacity(0.16), in: RoundedRectangle(cornerRadius: 18))
             Text(String(localized: "notifications_empty"))
                 .font(.filmilaBody)
                 .foregroundStyle(FilmilaColors.textSecondary)
@@ -73,8 +75,9 @@ struct NotificationsView: View {
         HStack(alignment: .top, spacing: Spacing.md) {
             Image(systemName: item.iconName ?? "bell.fill")
                 .font(.filmilaIconNotification)
-                .foregroundStyle(FilmilaColors.accent)
-                .frame(width: 36, alignment: .center)
+                .foregroundStyle(FilmilaColors.cinemaCyan)
+                .frame(width: 36, height: 36)
+                .background(FilmilaColors.surfaceBright, in: RoundedRectangle(cornerRadius: 10))
 
             VStack(alignment: .leading, spacing: Spacing.xs) {
                 Text(item.title)

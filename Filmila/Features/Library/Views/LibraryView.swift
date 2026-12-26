@@ -148,10 +148,10 @@ struct LibraryView: View {
                             .foregroundStyle(FilmilaColors.textSecondary)
                     }
                 }
-                .foregroundStyle(isSelected ? FilmilaColors.textPrimary : FilmilaColors.textSecondary)
+                .foregroundStyle(isSelected ? FilmilaColors.accent : FilmilaColors.textSecondary)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 Rectangle()
-                    .fill(isSelected ? FilmilaColors.textPrimary : FilmilaColors.cardBorder)
+                    .fill(isSelected ? FilmilaColors.accent : FilmilaColors.cardBorder)
                     .frame(height: 2)
             }
             .contentShape(Rectangle())

@@ -112,10 +112,18 @@ struct ProfileView: View {
             NavigationStack {
                 ScrollView {
                     VStack(alignment: .leading, spacing: Spacing.lg) {
-                        Text(resolvedEmail)
-                            .font(.filmilaBody)
-                            .foregroundStyle(FilmilaColors.textSecondary)
-                            .textSelection(.enabled)
+                        HStack(spacing: Spacing.md) {
+                            avatar.frame(width: 44, height: 44)
+                            Text(resolvedEmail)
+                                .font(.system(.footnote, design: .monospaced))
+                                .foregroundStyle(FilmilaColors.textPrimary)
+                                .environment(\.layoutDirection, .leftToRight)
+                                .textSelection(.enabled)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(Spacing.md)
+                        .background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 14))
+                        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(FilmilaColors.cardBorder))
                         accountManagementSection
                     }
                     .padding(Spacing.lg)
@@ -171,9 +179,10 @@ struct ProfileView: View {
                     showSettings = true
                 } label: {
                     Image(systemName: "gearshape")
-                        .font(.system(size: 22))
+                        .font(.system(size: 18))
                         .foregroundStyle(FilmilaColors.textPrimary)
                         .frame(width: 44, height: 44)
+                        .background(FilmilaColors.surfaceElevated, in: Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(language.localized("profile_account_management"))
@@ -186,11 +195,11 @@ struct ProfileView: View {
                     .multilineTextAlignment(.center)
                 if let roleLabel {
                     Text(roleLabel)
-                        .font(.filmilaCaption)
-                        .foregroundStyle(FilmilaColors.textSecondary)
+                        .font(.filmilaCaptionMd)
+                        .foregroundStyle(FilmilaColors.primaryActionForeground)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 5)
-                        .background(FilmilaColors.surface, in: Capsule())
+                        .background(FilmilaColors.primaryActionFill, in: Capsule())
                 }
             }
             .frame(maxWidth: .infinity)
@@ -448,13 +457,13 @@ struct ProfileView: View {
                     .overlay {
                         Text(initials)
                             .font(.filmilaAvatarInitial)
-                            .foregroundStyle(FilmilaColors.accent)
+                            .foregroundStyle(FilmilaColors.cinemaCyan)
                     }
             }
         }
         .overlay {
             Circle()
-                .stroke(FilmilaColors.accent.opacity(0.35), lineWidth: 2)
+                .stroke(FilmilaColors.cinemaBlue.opacity(0.7), lineWidth: 2)
         }
     }
 
@@ -477,12 +486,16 @@ struct ProfileView: View {
             NavigationLink {
                 NotificationsView(container: container)
             } label: {
-                settingsRowLabel(language.localized("notifications_title"))
+                settingsRowLabel(language.localized("notifications_title"), icon: "bell")
             }
 
             settingsDivider
 
             HStack {
+                Image(systemName: "globe")
+                    .foregroundStyle(FilmilaColors.accent)
+                    .frame(width: 26)
+                    .accessibilityHidden(true)
                 Text(language.localized("profile_language"))
                     .font(.filmilaBody)
                     .foregroundStyle(FilmilaColors.textPrimary)
@@ -506,18 +519,18 @@ struct ProfileView: View {
             NavigationLink {
                 BlockedUsersView()
             } label: {
-                settingsRowLabel(language.localized("safety_blocked_users"))
+                settingsRowLabel(language.localized("safety_blocked_users"), icon: "nosign")
             }
 
             settingsDivider
 
-            settingsButton(language.localized("profile_privacy")) {
+            settingsButton(language.localized("profile_privacy"), icon: "shield") {
                 openURL(Self.privacyPolicyURL)
             }
 
             settingsDivider
 
-            settingsButton(language.localized("profile_terms")) {
+            settingsButton(language.localized("profile_terms"), icon: "doc.text") {
                 openURL(Self.termsOfServiceURL)
             }
 
@@ -527,6 +540,9 @@ struct ProfileView: View {
                 showDeleteAccountConfirm = true
             } label: {
                 HStack {
+                    Image(systemName: "trash")
+                        .foregroundStyle(FilmilaColors.destructive)
+                        .accessibilityHidden(true)
                     Text(language.localized("profile_delete_account"))
                         .font(.filmilaBodyMedium)
                         .foregroundStyle(FilmilaColors.destructive)
@@ -577,8 +593,9 @@ struct ProfileView: View {
             if let icon {
                 Image(systemName: icon)
                     .font(.system(size: 18))
-                    .foregroundStyle(FilmilaColors.textSecondary)
+                    .foregroundStyle(icon == "bell" ? FilmilaColors.cinemaCyan : FilmilaColors.accent)
                     .frame(width: 26)
+                    .accessibilityHidden(true)
             }
             Text(title)
                 .font(.filmilaBody)
@@ -592,9 +609,9 @@ struct ProfileView: View {
         .padding(.vertical, Spacing.md)
     }
 
-    private func settingsButton(_ title: String, action: @escaping () -> Void) -> some View {
+    private func settingsButton(_ title: String, icon: String? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            settingsRowLabel(title)
+            settingsRowLabel(title, icon: icon)
         }
         .buttonStyle(.plain)
     }

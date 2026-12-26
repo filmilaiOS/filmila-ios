@@ -224,11 +224,11 @@ struct MainTabView: View {
 
     private var filmilaTabBar: some View {
         HStack(spacing: 0) {
-            tabButton(MainTabTag.home, language.localized("tab_home"), "house")
+            tabButton(MainTabTag.home, language.localized("tab_home"), "viewfinder")
             tabButton(MainTabTag.search, language.localized("tab_search"), "safari")
             tabButton(MainTabTag.community, language.prefersArabic ? "المجتمع" : "Community", "bubble.left.and.bubble.right")
-            tabButton(MainTabTag.watchlist, language.localized("tab_watchlist"), "bookmark")
-            tabButton(MainTabTag.profile, language.localized("tab_profile"), "person")
+            tabButton(MainTabTag.watchlist, language.localized("tab_watchlist"), "film")
+            tabButton(MainTabTag.profile, language.localized("tab_profile"), "person.crop.square")
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
@@ -250,12 +250,12 @@ struct MainTabView: View {
                     .font(.caption2.weight(active ? .semibold : .regular))
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
-                Capsule()
-                    .fill(active ? FilmilaColors.accent : Color.clear)
-                    .frame(width: 16, height: 3)
             }
             .foregroundStyle(active ? FilmilaColors.accent : FilmilaColors.textMuted)
             .frame(maxWidth: .infinity, minHeight: 48)
+            .background(active ? FilmilaColors.accentSubtle : Color.clear, in: Capsule())
+            .overlay(Capsule().strokeBorder(active ? FilmilaColors.accent.opacity(0.35) : Color.clear, lineWidth: 1))
+            .padding(.horizontal, 2)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

@@ -247,7 +247,9 @@ struct PushPreferences: View {
                 Image(systemName: "bell.badge")
                     .font(.title2)
                     .frame(width: 48, height: 48)
-                    .background(FilmilaColors.accent.opacity(0.15), in: RoundedRectangle(cornerRadius: 14))
+                    .foregroundStyle(FilmilaColors.accent)
+                    .background(FilmilaColors.cinemaBlue.opacity(0.18), in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(FilmilaColors.cinemaBlue.opacity(0.25)))
                 VStack(alignment: .leading, spacing: 4) {
                     Text(ar ? "الإشعارات" : "Notifications").font(.headline)
                     Text(ar ? "خلك قريب من السينما" : "Stay close to cinema")
@@ -295,7 +297,8 @@ struct PushPreferences: View {
                 }
             }
             .padding(16)
-            .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 14))
+            .background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(FilmilaColors.cardBorder))
 #if DEBUG
             if let installation = push.installation {
                 DisclosureGroup(ar ? "معلومات المطور" : "Developer information") {

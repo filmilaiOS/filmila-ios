@@ -115,7 +115,7 @@ struct HomeView: View {
                     HStack(spacing: 7) {
                         ForEach(vm.featured.indices, id: \.self) { index in
                             Capsule()
-                                .fill(index == featuredIndex ? FilmilaColors.textPrimary : FilmilaColors.textPrimary.opacity(0.3))
+                                .fill(index == featuredIndex ? FilmilaColors.accent : FilmilaColors.pageDotInactive)
                                 .frame(width: index == featuredIndex ? 18 : 5, height: 3)
                         }
                     }

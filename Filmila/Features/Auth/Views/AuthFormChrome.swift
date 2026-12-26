@@ -40,7 +40,17 @@ struct AuthScreenChrome<Content: View>: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Spacing.lg) {
                     VStack(alignment: .leading, spacing: Spacing.sm) {
-                        FilmilaWordmark(size: 28)
+                        HStack(spacing: Spacing.sm) {
+                            Image("FilmilaLogo")
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 48, height: 48)
+                                .padding(8)
+                                .background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 16))
+                                .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(FilmilaColors.cardBorder))
+                                .accessibilityHidden(true)
+                            FilmilaWordmark(size: 28)
+                        }
 
                         Text(title)
                             .font(.filmilaTitle)

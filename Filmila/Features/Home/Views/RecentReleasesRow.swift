@@ -21,7 +21,7 @@ struct RecentReleasesRow: View {
                             } label: {
                                 FilmPosterCard(
                                     film: film,
-                                    width: 130,
+                                    width: 144,
                                     averageRating: averageRatingByFilmId[film.id]
                                 )
                             }

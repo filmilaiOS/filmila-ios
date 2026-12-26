@@ -3,6 +3,13 @@ import SwiftUI
 extension Font {
     static let filmilaDisplay = Font.largeTitle.bold()
     static let filmilaDisplayMd = Font.title.bold()
+    static func filmilaFilmTitle(_ title: String) -> Font {
+        // Retain the native Arabic face for mixed/Arabic titles; serif for Latin film titles.
+        let hasArabic = title.unicodeScalars.contains {
+            (0x0600...0x08FF).contains($0.value) || (0xFB50...0xFDFF).contains($0.value) || (0xFE70...0xFEFF).contains($0.value)
+        }
+        return hasArabic ? filmilaDisplayMd : Font.system(.title, design: .serif).bold()
+    }
     static let filmilaTitle = Font.title3.weight(.semibold)
     static let filmilaTitleSm = Font.headline
     static let filmilaBody = Font.callout
@@ -23,17 +30,14 @@ extension Font {
     static let filmilaCapsBadge = Font.caption2.weight(.semibold)
 }
 
-/// Brand mark locked to LTR.
+/// Localized brand wordmark, with the supplied icon kept separate.
 struct FilmilaWordmark: View {
+    @Environment(\.locale) private var locale
     var size: CGFloat = 22
 
     var body: some View {
-        HStack(spacing: 0) {
-            Text("Filmila")
-        }
-        .font(.system(size: size, weight: .bold))
-        .foregroundStyle(FilmilaColors.textPrimary)
-        .environment(\.layoutDirection, .leftToRight)
-        .flipsForRightToLeftLayoutDirection(false)
+        Text(verbatim: locale.identifier.hasPrefix("ar") ? "فلميلا" : "Filmila")
+            .font(.system(size: size, weight: .bold))
+            .foregroundStyle(FilmilaColors.textPrimary)
     }
 }

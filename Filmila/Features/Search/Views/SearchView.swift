@@ -256,11 +256,8 @@ struct SearchView: View {
         .padding(.horizontal, Spacing.md)
         .padding(.vertical, 14)
         .background(FilmilaColors.surfaceElevated)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(FilmilaColors.cardBorder, lineWidth: 1)
-        )
+        .clipShape(Capsule())
+        .overlay(Capsule().strokeBorder(FilmilaColors.cardBorder, lineWidth: 1))
         .padding(.horizontal, Spacing.lg)
         .padding(.top, Spacing.sm)
     }
@@ -307,7 +304,8 @@ struct SearchView: View {
                                         }
                                     }
                                 }
-                                .clipShape(RoundedRectangle(cornerRadius: 10))
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(FilmilaColors.cinemaBlue.opacity(0.32)))
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)

@@ -36,9 +36,11 @@ struct PostDetailView: View {
                                     ForumSafetyMenu(postId: post.id, commentId: nil, authorId: post.authorId) {
                                         dismiss()
                                     }
+                                    .background(FilmilaColors.surfaceElevated, in: Circle())
                                 }
                                 Text(post.title)
-                                    .font(.title2.bold())
+                                    .font(.filmilaDisplayMd)
+                                    .foregroundStyle(FilmilaColors.textInverse)
                                     .accessibilityAddTraits(.isHeader)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                 postBody(post)
@@ -56,11 +58,13 @@ struct PostDetailView: View {
                                     Spacer()
                                 }
                                 .font(.subheadline)
-                                .foregroundStyle(FilmilaColors.textSecondary)
+                                .foregroundStyle(FilmilaColors.textInverse.opacity(0.72))
                             }
-                            .padding(.horizontal, 22)
-                            .padding(.bottom, 20)
+                            .padding(22)
                             .frame(maxWidth: 680)
+                            .background(FilmilaColors.textPrimary, in: RoundedRectangle(cornerRadius: 16))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
                             }
 
                             commentsSection
@@ -177,16 +181,17 @@ struct PostDetailView: View {
                         CachedAsyncImage(url: image, contentMode: .fit)
                             .frame(width: geometry.size.width, height: geometry.size.height)
                     }.clipped()
-                }.aspectRatio(1.95, contentMode: .fit)
+                }.aspectRatio(1.35, contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
             }
             VStack(alignment: .leading, spacing: 7) {
                 let parts = post.title.components(separatedBy: " (")
-                Text(parts.count == 2 ? parts[0] : post.title).font(.headline.bold())
+                Text(parts.count == 2 ? parts[0] : post.title)
+                    .font(.filmilaFilmTitle(parts.count == 2 ? parts[0] : post.title))
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if parts.count == 2 {
                     Text(parts[1].hasSuffix(")") ? String(parts[1].dropLast()) : parts[1])
-                        .font(.subheadline).foregroundStyle(FilmilaColors.textSecondary)
+                        .font(.subheadline).foregroundStyle(FilmilaColors.accent)
                 }
                 postBody(post)
                 HStack(spacing: 10) {
@@ -222,24 +227,24 @@ struct PostDetailView: View {
             if !post.isFilmClub {
                 Text(CommunityCategory.name(post.displayCategoryName, locale: locale))
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(FilmilaColors.accentBright)
+                    .foregroundStyle(FilmilaColors.primaryActionFill)
             }
 
             HStack(spacing: Spacing.sm) {
                 Image(systemName: "person.crop.circle.fill")
                     .font(.title2)
-                    .foregroundStyle(FilmilaColors.textMuted)
+                    .foregroundStyle(FilmilaColors.textInverse.opacity(0.60))
                     .accessibilityHidden(true)
                 Text(post.displayAuthorName)
                     .font(.filmilaCaption)
-                    .foregroundStyle(FilmilaColors.textSecondary)
+                    .foregroundStyle(FilmilaColors.textInverse.opacity(0.72))
 
                 if let createdAt = post.createdAt {
                     Text("·")
-                        .foregroundStyle(FilmilaColors.textMuted)
+                        .foregroundStyle(FilmilaColors.textInverse.opacity(0.60))
                     Text(CommunityDateFormatting.mediumDate(createdAt))
                         .font(.filmilaCaption)
-                        .foregroundStyle(FilmilaColors.textSecondary)
+                        .foregroundStyle(FilmilaColors.textInverse.opacity(0.72))
                 }
             }
 
@@ -254,10 +259,10 @@ struct PostDetailView: View {
                     }
                     .frame(minHeight: 44)
                 }
-                .foregroundStyle(FilmilaColors.accentBright)
+                .foregroundStyle(FilmilaColors.primaryActionFill)
             }
             .font(.filmilaCaptionMd)
-            .foregroundStyle(FilmilaColors.textMuted)
+            .foregroundStyle(FilmilaColors.textInverse.opacity(0.60))
         }
         .padding(.top, Spacing.md)
     }
@@ -279,7 +284,7 @@ struct PostDetailView: View {
         }
         .font(post.isFilmClub ? .subheadline : .body)
         .lineSpacing(post.isFilmClub ? 3 : 6)
-        .foregroundStyle(FilmilaColors.textPrimary)
+        .foregroundStyle(post.isFilmClub ? FilmilaColors.textPrimary : FilmilaColors.textInverse)
         .frame(maxWidth: .infinity, alignment: .leading)
         .textSelection(.enabled)
     }
@@ -328,7 +333,7 @@ struct PostDetailView: View {
                     .buttonStyle(.plain)
                     .foregroundStyle(.white)
                     .frame(width: 44, height: 44)
-                    .background(FilmilaColors.accent.opacity(commentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || vm.isSubmittingComment || commentDraft.count > 2000 ? 0.35 : 1), in: Circle())
+                    .background(FilmilaColors.primaryActionFill.opacity(commentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || vm.isSubmittingComment || commentDraft.count > 2000 ? 0.35 : 1), in: Circle())
                     .disabled(vm.isSubmittingComment || commentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || commentDraft.count > 2000)
                 }
                 if commentDraft.count > 1800 {

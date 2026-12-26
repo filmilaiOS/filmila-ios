@@ -23,7 +23,6 @@ struct AppHeaderView: View {
                         .accessibilityHidden(true)
                     FilmilaWordmark(size: 22)
                 }
-                .environment(\.layoutDirection, .leftToRight)
             }
             .buttonStyle(.plain)
             .frame(minHeight: 44)
@@ -52,6 +51,9 @@ struct AppHeaderView: View {
         .padding(.top, Spacing.sm)
         .padding(.bottom, Spacing.sm)
         .background(FilmilaColors.background)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(FilmilaColors.cardBorder).frame(height: 1)
+        }
     }
 
     private func headerIconButton(systemName: String, action: @escaping () -> Void) -> some View {
@@ -88,7 +90,7 @@ struct AppHeaderView: View {
                 .overlay {
                     Text(profileInitials)
                         .font(.system(size: 14, weight: .semibold, design: .rounded))
-                        .foregroundStyle(FilmilaColors.accent)
+                        .foregroundStyle(FilmilaColors.cinemaCyan)
                 }
                 .overlay(
                     Circle()

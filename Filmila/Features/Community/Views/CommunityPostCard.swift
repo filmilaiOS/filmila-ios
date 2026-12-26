@@ -38,7 +38,7 @@ struct CommunityPostCard: View {
                 if hasImage {
                     CachedAsyncImage(url: post.imageUrl)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 120).clipped()
+                        .frame(height: 172).clipped()
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                 }
             }
@@ -53,7 +53,7 @@ struct CommunityPostCard: View {
             }.font(.caption).foregroundStyle(FilmilaColors.textSecondary)
         }
         .multilineTextAlignment(.leading)
-        .padding(10)
+        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(FilmilaColors.cardBorder))

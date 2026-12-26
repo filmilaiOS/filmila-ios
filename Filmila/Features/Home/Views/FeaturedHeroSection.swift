@@ -45,12 +45,22 @@ struct FeaturedHeroSection: View {
                 )
 
                 VStack(alignment: .leading, spacing: Spacing.sm) {
-                    Text(verbatim: locale.identifier.hasPrefix("ar") ? "اختيارات فلميلا" : "Filmila Picks")
-                        .font(.filmilaCaptionMd)
-                        .foregroundStyle(FilmilaColors.textSecondary)
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(FilmilaColors.accent)
+                            .frame(width: 7, height: 7)
+                            .shadow(color: FilmilaColors.accent.opacity(0.7), radius: 4)
+                        Text(verbatim: locale.identifier.hasPrefix("ar") ? "اختيارات فلميلا" : "Filmila Picks")
+                            .font(.filmilaCaptionMd)
+                    }
+                    .foregroundStyle(FilmilaColors.accent)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(FilmilaColors.background.opacity(0.78), in: Capsule())
+                    .overlay(Capsule().strokeBorder(FilmilaColors.accent.opacity(0.55)))
 
                     Text(film.displayTitle)
-                        .font(.filmilaDisplayMd)
+                        .font(.filmilaFilmTitle(film.displayTitle))
                         .foregroundStyle(FilmilaColors.textPrimary)
                         .lineLimit(2)
                         .minimumScaleFactor(0.9)
@@ -113,9 +123,9 @@ struct FeaturedHeroSection: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .padding(.horizontal, 20)
-                .frame(minHeight: 44)
-                .foregroundStyle(FilmilaColors.background)
-                .background(FilmilaColors.textPrimary, in: RoundedRectangle(cornerRadius: 8))
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .foregroundStyle(FilmilaColors.primaryActionForeground)
+                .background(FilmilaColors.primaryActionFill, in: Capsule())
         }
         .buttonStyle(.plain)
     }
@@ -143,8 +153,13 @@ struct FeaturedHeroSection: View {
         } label: {
             Image(systemName: isInWatchlist ? "checkmark" : "plus")
                 .font(.system(size: 16, weight: .semibold))
+                .frame(width: 48, height: 48)
+                .foregroundStyle(FilmilaColors.textPrimary)
+                .background(FilmilaColors.surfaceBright, in: Circle())
+                .overlay(Circle().strokeBorder(FilmilaColors.cardBorder))
+                .contentShape(Circle())
         }
-        .buttonStyle(FilmilaAccentIconButtonStyle())
+        .buttonStyle(.plain)
         .disabled(isTogglingWatchlist)
         .accessibilityLabel(Text(watchlistButtonTitle))
     }
@@ -162,7 +177,7 @@ struct FeaturedHeroSection: View {
                 HStack(spacing: 4) {
                     Image(systemName: "star.fill")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(FilmilaColors.accent)
+                        .foregroundStyle(FilmilaColors.cinemaCyan)
                     Text(Film.formattedAverageRating(averageRating))
                         .font(.filmilaCaptionMd)
                         .foregroundStyle(FilmilaColors.textPrimary)

@@ -43,6 +43,10 @@ struct SearchResultRowCard: View {
             }
 
             Spacer(minLength: 0)
+            Image(systemName: "chevron.forward")
+                .font(.filmilaCapsBadge)
+                .foregroundStyle(FilmilaColors.textMuted)
+                .accessibilityHidden(true)
         }
         .padding(Spacing.md)
         .background(FilmilaColors.surfaceElevated)

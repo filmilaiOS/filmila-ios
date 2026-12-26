@@ -87,13 +87,13 @@ struct DirectorProfileView: View {
                     .overlay {
                         Text(directorInitials(profile))
                             .font(.filmilaAvatarInitial)
-                            .foregroundStyle(FilmilaColors.accent)
+                            .foregroundStyle(FilmilaColors.cinemaCyan)
                     }
             }
         }
         .overlay {
             Circle()
-                .stroke(FilmilaColors.surfaceBright, lineWidth: 2)
+                .stroke(FilmilaColors.cinemaBlue.opacity(0.85), lineWidth: 2)
         }
     }
 

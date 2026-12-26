@@ -48,7 +48,7 @@ struct FilmPosterCard: View {
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(FilmilaColors.cardBorder, lineWidth: 1)
+                    .stroke(FilmilaColors.cinemaBlue.opacity(0.24), lineWidth: 1)
             )
 
             VStack(alignment: .leading, spacing: 4) {

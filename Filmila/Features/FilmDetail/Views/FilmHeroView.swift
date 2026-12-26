@@ -43,8 +43,8 @@ struct FilmHeroView: View {
             ], startPoint: .top, endPoint: .bottom)
             VStack(alignment: .leading, spacing: Spacing.sm) {
                 Text(film.displayTitle)
-                    .font(.filmilaDisplayMd)
-                    .foregroundStyle(Color.white)
+                    .font(.filmilaFilmTitle(film.displayTitle))
+                    .foregroundStyle(FilmilaColors.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: Spacing.sm) { heroMetadata }
@@ -65,7 +65,7 @@ struct FilmHeroView: View {
         if let genre = film.localizedGenreLabel { Text(genre) }
         if ratingCount > 0 {
             Label(Film.formattedAverageRating(averageRating), systemImage: "star.fill")
-                .foregroundStyle(Color.yellow)
+                .foregroundStyle(FilmilaColors.cinemaCyan)
                 .accessibilityLabel(heroRatingAccessibilityLabel)
         }
     }

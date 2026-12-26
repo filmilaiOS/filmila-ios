@@ -149,8 +149,8 @@ struct FilmDetailView: View {
                     Label(film.formattedDurationForListing.map { "\(language.localized("home_watch_now")) (\($0))" } ?? language.localized("home_watch_now"), systemImage: "play.fill")
                         .font(.filmilaBodyMedium)
                         .frame(maxWidth: .infinity, minHeight: 48)
-                        .foregroundStyle(Color.white)
-                        .background(LinearGradient(colors: [Color(red: 0.76, green: 0.12, blue: 0.43), Color(red: 0.48, green: 0.22, blue: 0.73)], startPoint: .leading, endPoint: .trailing), in: Capsule())
+                        .foregroundStyle(FilmilaColors.primaryActionForeground)
+                        .background(FilmilaColors.primaryActionFill, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .disabled(vm.accessState == .checking)
@@ -209,6 +209,7 @@ struct FilmDetailView: View {
         HStack(spacing: 5) {
             Image(systemName: icon)
                 .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(FilmilaColors.cinemaCyan)
             Text(title)
                 .font(.filmilaCaption)
                 .multilineTextAlignment(.center)
@@ -232,17 +233,22 @@ struct FilmDetailView: View {
                 await vm.checkAccess()
             }
         }
-        .buttonStyle(FilmilaSecondaryButtonStyle())
+        .buttonStyle(FilmilaPrimaryButtonStyle())
         .disabled(retryingAccess)
     }
 
     private var lockedAccessCard: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
-            Text(auth.session == nil
-                ? (language.prefersArabic ? "سجّل الدخول لعرض مكتبتك" : "Sign in to view your library")
-                : language.localized("detail_locked_title"))
-                .font(.filmilaBodyMedium)
-                .foregroundStyle(FilmilaColors.textPrimary)
+            HStack(spacing: Spacing.sm) {
+                Image(systemName: "checkmark.shield")
+                    .foregroundStyle(FilmilaColors.cinemaCyan)
+                    .accessibilityHidden(true)
+                Text(auth.session == nil
+                    ? (language.prefersArabic ? "سجّل الدخول لعرض مكتبتك" : "Sign in to view your library")
+                    : language.localized("detail_locked_title"))
+                    .font(.filmilaBodyMedium)
+                    .foregroundStyle(FilmilaColors.textPrimary)
+            }
 
             if auth.session == nil {
                 Text(language.prefersArabic ? "سجّل الدخول للتحقق من الأفلام المتاحة لحسابك." : "Sign in to check which films are available on your account.")
@@ -270,7 +276,7 @@ struct FilmDetailView: View {
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(FilmilaColors.cardBorder, lineWidth: 1)
+                .stroke(FilmilaColors.cinemaBlue.opacity(0.48), lineWidth: 1)
         )
     }
 
@@ -378,7 +384,7 @@ struct FilmDetailView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(vm.ratingCount > 0 ? String(format: "%.1f / 5", vm.averageRating) : "—")
                         .font(.filmilaDisplayMd)
-                        .foregroundStyle(FilmilaColors.textPrimary)
+                        .foregroundStyle(FilmilaColors.cinemaCyan)
 
                     StarRatingView(
                         rating: .constant(Int(vm.averageRating.rounded())),
@@ -446,7 +452,8 @@ struct FilmDetailView: View {
                     .textFieldStyle(.plain)
                     .padding(Spacing.md)
                     .background(FilmilaColors.surfaceElevated)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(FilmilaColors.cardBorder))
                     .lineLimit(1 ... 4)
 
                 Button {
