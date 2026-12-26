@@ -74,7 +74,7 @@ struct ProfileView: View {
                             .toolbar(.visible, for: .navigationBar)
                             .toolbar(.hidden, for: .tabBar)
                     } label: {
-                        settingsRowLabel(language.prefersArabic ? "نشاطي السينمائي" : "My cinema activity", icon: "person.crop.circle")
+                        settingsRowLabel(language.prefersArabic ? "ملفي السينمائي" : "My cinema profile", icon: "person.crop.circle")
                     }
                     .buttonStyle(.plain)
                     settingsDivider
@@ -201,7 +201,20 @@ struct ProfileView: View {
                 .accessibilityLabel(language.localized("profile_account_management"))
             }
             VStack(spacing: 10) {
-                avatar.frame(width: 76, height: 76)
+                NavigationLink {
+                    NativeCinemaProfile(startEditing: true)
+                        .toolbar(.visible, for: .navigationBar)
+                        .toolbar(.hidden, for: .tabBar)
+                } label: {
+                    avatar.frame(width: 76, height: 76)
+                        .overlay(alignment: .bottomTrailing) {
+                            Image(systemName: "camera.fill").font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(FilmilaColors.background)
+                                .frame(width: 27, height: 27)
+                                .background(FilmilaColors.cinemaCyan, in: Circle())
+                        }
+                }.buttonStyle(.plain)
+                    .accessibilityLabel(language.prefersArabic ? "تعديل الصورة الشخصية" : "Edit profile photo")
                 Text(displayName)
                     .font(.filmilaDisplayMd)
                     .foregroundStyle(FilmilaColors.textPrimary)
@@ -459,10 +472,10 @@ struct ProfileView: View {
     }
 
     private var avatar: some View {
-        let trimmedAvatar = auth.profile?.avatarUrl?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let trimmedAvatar = auth.displayAvatarURL?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return Group {
             if !trimmedAvatar.isEmpty {
-                CachedAsyncImage(url: trimmedAvatar)
+                CachedAsyncImage(url: trimmedAvatar, placeholderSymbol: "person.crop.circle.fill")
                     .clipShape(Circle())
             } else {
                 Circle()

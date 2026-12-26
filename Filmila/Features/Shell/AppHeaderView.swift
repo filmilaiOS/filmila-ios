@@ -74,9 +74,9 @@ struct AppHeaderView: View {
 
     @ViewBuilder
     private var headerProfileAvatar: some View {
-        let trimmedAvatar = auth.profile?.avatarUrl?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let trimmedAvatar = auth.displayAvatarURL?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if auth.session != nil, !trimmedAvatar.isEmpty {
-            CachedAsyncImage(url: trimmedAvatar)
+            CachedAsyncImage(url: trimmedAvatar, placeholderSymbol: "person.crop.circle.fill")
                 .frame(width: 44, height: 44)
                 .clipShape(Circle())
                 .overlay(

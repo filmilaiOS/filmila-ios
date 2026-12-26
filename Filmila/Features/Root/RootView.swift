@@ -35,6 +35,7 @@ struct RootView: View {
         .onChange(of: phase) { value in
             if value == .active && auth.needsRestoreRetry { Task { await auth.restoreSession() } }
         }
+        .task(id: auth.session?.user.id) { await auth.refreshSocialAvatar() }
         .onAppear { startBootstrap() }
         .onChange(of: phase) { value in
             if value == .active && auth.isLoading { startBootstrap() }

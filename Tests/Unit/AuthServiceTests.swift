@@ -113,3 +113,19 @@ extension AuthServiceTests {
                        String(localized: "auth_error_connection"))
     }
 }
+
+extension AuthServiceTests {
+    func testSocialProfileMediaKeyMustMatchCurrentOwnerAndKind() {
+        let viewer = UUID(), other = UUID(), image = UUID()
+        let key = "social/avatars/\(viewer.uuidString.lowercased())/\(image.uuidString.lowercased()).webp"
+        XCTAssertTrue(SocialProfileMedia.isOwnedKey(key, kind: .avatar, viewer: viewer))
+        XCTAssertFalse(SocialProfileMedia.isOwnedKey(key, kind: .cover, viewer: viewer))
+        XCTAssertFalse(SocialProfileMedia.isOwnedKey(key, kind: .avatar, viewer: other))
+        XCTAssertFalse(SocialProfileMedia.isOwnedKey(key + "/extra", kind: .avatar, viewer: viewer))
+        XCTAssertFalse(SocialProfileMedia.isOwnedKey(key.replacingOccurrences(of: ".webp", with: ".jpg"), kind: .avatar, viewer: viewer))
+        let url = SocialProfileMedia.url(key).flatMap { URLComponents(string: $0) }
+        XCTAssertEqual(url?.host, "social.filmila.com")
+        XCTAssertEqual(url?.queryItems?.first?.value, key)
+        XCTAssertNil(SocialProfileMedia.url(nil))
+    }
+}

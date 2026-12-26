@@ -223,12 +223,12 @@ final class FilmDetailViewModel: ObservableObject {
             }
             if averageRating > 0 {
                 ratingFeedbackMessage = String(
-                    format: String(localized: "detail_rating_thanks_average_format"),
+                    format: AppLanguageController.shared.localized("detail_rating_thanks_average_format"),
                     Film.formattedAverageRating(averageRating)
                 )
             } else {
                 ratingFeedbackMessage = String(
-                    format: String(localized: "detail_rating_your_stars_format"),
+                    format: AppLanguageController.shared.localized("detail_rating_your_stars_format"),
                     rating
                 )
             }

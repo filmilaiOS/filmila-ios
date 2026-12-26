@@ -352,45 +352,21 @@ struct PostDetailView: View {
     private var commentComposer: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
             if auth.session != nil {
-                HStack(alignment: .bottom, spacing: 10) {
-                    TextField(vm.post?.isFilmClub == true ? tr("شارك برأيك في الفيلم...", "Share your thoughts...") : language.localized("community_write_comment"), text: $commentDraft, axis: .vertical)
-                        .lineLimit(1...4)
-                        .font(.subheadline)
-                        .foregroundStyle(pageInk)
-                        .environment(\.colorScheme, readingArticle ? .light : .dark)
-                        .padding(.horizontal, 14).padding(.vertical, 10)
-                        .background(readingArticle ? Color.white : FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 20))
-                        .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(readingArticle ? FilmilaColors.readingBorder : FilmilaColors.cardBorder) }
-                        .focused($isCommentFocused)
-                        .disabled(vm.isSubmittingComment)
-                    Button {
-                        Task {
-                            let text = commentDraft
-                            let viewer = auth.session?.user.id
-                            let submitted = await vm.submitComment(text, viewer: viewer)
-                            if submitted, viewer == auth.session?.user.id, commentDraft == text {
-                                commentDraft = ""
-                                isCommentFocused = false
-                                sentRevision += 1
-                            }
-                        }
-                    } label: {
-                        if vm.isSubmittingComment {
-                            ProgressView().tint(.white)
-                        } else {
-                            Image(systemName: "paperplane.fill")
-                                .accessibilityLabel(Text("community_send_comment"))
+                FilmilaReplyDock(text: $commentDraft, focus: $isCommentFocused,
+                    placeholder: vm.post?.isFilmClub == true ? tr("شارك برأيك في الفيلم…", "Share your thoughts…") : language.localized("community_write_comment"),
+                    sendTitle: tr("تعليق", "Comment"), avatarURL: auth.displayAvatarURL,
+                    canSend: !vm.isSubmittingComment && !commentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && commentDraft.count <= 2000,
+                    sending: vm.isSubmittingComment, count: commentDraft.count, limit: 2000, readingPaper: readingArticle) {
+                    let text = commentDraft
+                    let viewer = auth.session?.user.id
+                    Task {
+                        let submitted = await vm.submitComment(text, viewer: viewer)
+                        if submitted, viewer == auth.session?.user.id, commentDraft == text {
+                            commentDraft = ""
+                            isCommentFocused = false
+                            sentRevision += 1
                         }
                     }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .background((readingArticle ? FilmilaColors.readingInk : FilmilaColors.primaryActionFill).opacity(commentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || vm.isSubmittingComment || commentDraft.count > 2000 ? 0.35 : 1), in: Circle())
-                    .disabled(vm.isSubmittingComment || commentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || commentDraft.count > 2000)
-                }
-                if commentDraft.count > 1800 {
-                    Text("\(commentDraft.count)/2000").font(.caption)
-                        .foregroundStyle(commentDraft.count > 2000 ? (readingArticle ? FilmilaColors.primaryActionFill : FilmilaColors.destructive) : pageMuted)
                 }
                 if let error = vm.commentError {
                     Text(error)

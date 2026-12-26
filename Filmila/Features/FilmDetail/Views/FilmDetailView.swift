@@ -545,11 +545,6 @@ struct FilmDetailView: View {
 
     private var commentComposer: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if commentCharacterCount >= 900 {
-                Text("\(commentCharacterCount)/1000")
-                    .font(.filmilaCaption)
-                    .foregroundStyle(commentCharacterCount > 1000 ? FilmilaColors.destructive : FilmilaColors.textSecondary)
-            }
             if let message = vm.commentFeedbackMessage {
                 Text(message)
                     .font(.filmilaCaption)
@@ -558,47 +553,25 @@ struct FilmDetailView: View {
             }
 
             if let viewer = auth.session?.user.id {
-                HStack(alignment: .bottom, spacing: Spacing.sm) {
-                    TextField(language.localized("detail_comment_placeholder"), text: $commentDraft, axis: .vertical)
-                        .textFieldStyle(.plain)
-                        .font(.filmilaBody)
-                        .padding(Spacing.md)
-                        .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 22))
-                        .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(FilmilaColors.cardBorder))
-                        .lineLimit(1...4)
-                        .focused($commentFocused)
-                        .disabled(vm.sendingComment)
-                    Button {
-                        let text = commentDraft
-                        Task {
-                            if await vm.submitComment(text, viewer: viewer), viewer == auth.session?.user.id, commentDraft == text {
-                                commentDraft = ""
-                                commentFocused = false
-                                commentSentRevision += 1
-                            }
+                FilmilaReplyDock(text: $commentDraft, focus: $commentFocused,
+                    placeholder: language.localized("detail_comment_placeholder"),
+                    sendTitle: language.prefersArabic ? "تعليق" : "Comment",
+                    avatarURL: auth.displayAvatarURL, canSend: canSendComment,
+                    sending: vm.sendingComment, count: commentCharacterCount, limit: 1000) {
+                    let text = commentDraft
+                    Task {
+                        if await vm.submitComment(text, viewer: viewer), viewer == auth.session?.user.id, commentDraft == text {
+                            commentDraft = ""
+                            commentFocused = false
+                            commentSentRevision += 1
                         }
-                    } label: {
-                        Group {
-                            if vm.sendingComment {
-                                ProgressView().tint(FilmilaColors.primaryActionForeground)
-                            } else {
-                                Image(systemName: "arrow.up").font(.system(size: 17, weight: .semibold))
-                            }
-                        }
-                        .frame(width: 44, height: 44)
-                        .foregroundStyle(FilmilaColors.primaryActionForeground)
-                        .background(FilmilaColors.primaryActionFill.opacity(canSendComment ? 1 : 0.4), in: Circle())
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Text(language.localized("community_send_comment")))
-                    .disabled(!canSendComment)
                 }
             }
         }
         .padding(.horizontal, Spacing.lg)
         .padding(.vertical, 8)
-        .background(FilmilaColors.surfaceElevated)
-        .overlay(alignment: .top) { Rectangle().fill(FilmilaColors.cardBorder).frame(height: 1) }
+        .background(FilmilaColors.background)
     }
 
     private var commentCharacterCount: Int {

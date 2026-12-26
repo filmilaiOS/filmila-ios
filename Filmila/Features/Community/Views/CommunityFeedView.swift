@@ -292,7 +292,10 @@ struct CommunityFeedView: View {
             Text(tr("سيُحذف المنشور نهائيًا ولا يمكن التراجع.", "This post will be permanently deleted."))
         }
         .sheet(item: $selectedSocialProfile, onDismiss: {
-            if followingOnly { Task { await loadFollowing() } }
+            Task {
+                await loadSocial()
+                if followingOnly { await loadFollowing() }
+            }
         }) { route in
             NavigationStack {
                 NativePublicCinemaProfile(userID: route.id)
@@ -304,7 +307,7 @@ struct CommunityFeedView: View {
             }
         }
         .sheet(isPresented: $showingProfile, onDismiss: { Task { await loadSocial() } }) {
-            NavigationStack { NativeCinemaProfile() }
+            NavigationStack { NativeCinemaProfile(presentedAsSheet: true) }
         }
         .task(id: photo) {
             await preparePhoto(photo)
@@ -1006,8 +1009,8 @@ struct CommunityFeedView: View {
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Button { selectedSocialProfile = SocialProfileRoute(id: post.user_id) } label: {
-                    if let key = member?.avatar_url {
-                        CachedAsyncImage(url: imageURL(key)).frame(width: 36, height: 36).clipShape(Circle())
+                    if let url = post.user_id == auth.session?.user.id ? auth.displayAvatarURL : socialPosterURL(member?.avatar_url) {
+                        CachedAsyncImage(url: url, placeholderSymbol: "person.crop.circle.fill").frame(width: 36, height: 36).clipShape(Circle())
                     } else { Image(systemName: "person.crop.circle.fill").font(.system(size: 36)).foregroundStyle(lavender) }
                 }.buttonStyle(.plain).accessibilityLabel(tr("عرض الحساب", "View profile"))
                 VStack(alignment: .leading, spacing: 3) {
@@ -1074,11 +1077,7 @@ struct CommunityFeedView: View {
                 }.buttonStyle(.plain)
             }
             ForEach(Array((post.image_keys ?? []).enumerated()), id: \.offset) { entry in
-                CachedAsyncImage(url: imageURL(entry.element), contentMode: .fit)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 260)
-                    .background(FilmilaColors.background)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                SocialPostImage(url: imageURL(entry.element))
             }
             if !detail {
             HStack {
@@ -1350,11 +1349,18 @@ struct CommunityFeedView: View {
                                 if identitySaving { ProgressView() }
                             }.padding(12).background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 12))
                         }
-                        ZStack(alignment: .topLeading) {
-                            if draft.isEmpty { Text(tr("ما الذي تريد مشاركته مع المجتمع؟", "What would you like to share?")).foregroundStyle(FilmilaColors.textSecondary).padding(12).allowsHitTesting(false) }
-                            TextEditor(text: $draft).scrollContentBackground(.hidden).frame(minHeight: 150, maxHeight: 220).padding(4)
-                                .disabled(publishing)
-                        }
+                        HStack(alignment: .top, spacing: 12) {
+                            CachedAsyncImage(url: auth.displayAvatarURL, placeholderSymbol: "person.crop.circle.fill")
+                                .frame(width: 44, height: 44).clipShape(Circle())
+                            VStack(alignment: .leading, spacing: 8) {
+                                if let name = existingSocialName ?? primaryName { Text(name).font(.filmilaBodyMedium) }
+                                TextField("", text: $draft,
+                                    prompt: Text(tr("ما الذي تريد مشاركته مع المجتمع؟", "What would you like to share?")).foregroundColor(FilmilaColors.textSecondary), axis: .vertical)
+                                    .textFieldStyle(.plain).font(.filmilaBody)
+                                    .lineLimit(5...12).disabled(publishing)
+                                    .accessibilityLabel(tr("نص المنشور", "Post text"))
+                            }.frame(maxWidth: .infinity, alignment: .leading)
+                        }.padding(14)
                         .background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 16))
                         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(FilmilaColors.cardBorder))
                         HStack {
@@ -1677,11 +1683,103 @@ private struct SocialAvailableFilm: Decodable, Identifiable {
     let genre: String?
 }
 
-private func socialPosterURL(_ key: String?) -> String? {
-    guard let key, !key.isEmpty else { return nil }
-    var parts = URLComponents(string: "https://social.filmila.com/api/social-image")
-    parts?.queryItems = [URLQueryItem(name: "key", value: key)]
-    return parts?.url?.absoluteString
+private func socialPosterURL(_ key: String?) -> String? { SocialProfileMedia.url(key) }
+
+/// Filmila composer: compact at rest, expands to a multi-line editor above the keyboard.
+struct FilmilaReplyDock: View {
+    @Binding var text: String
+    var focus: FocusState<Bool>.Binding
+    var placeholder: String
+    var sendTitle: String
+    var avatarURL: String?
+    var canSend: Bool
+    var sending: Bool
+    var count: Int
+    var limit: Int
+    var readingPaper = false
+    var onSend: () -> Void
+
+    private var expanded: Bool { focus.wrappedValue || !text.isEmpty || sending }
+    private var ink: Color { readingPaper ? FilmilaColors.readingInk : FilmilaColors.textPrimary }
+    private var muted: Color { readingPaper ? FilmilaColors.readingMuted : FilmilaColors.textSecondary }
+    private var border: Color { readingPaper ? FilmilaColors.readingBorder : FilmilaColors.cardBorder }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 10) {
+                if expanded {
+                    CachedAsyncImage(url: avatarURL, placeholderSymbol: "person.crop.circle.fill")
+                        .frame(width: 32, height: 32).clipShape(Circle())
+                        .accessibilityHidden(true)
+                }
+                TextField("", text: $text, prompt: Text(placeholder).foregroundColor(muted), axis: .vertical)
+                    .font(.filmilaBody)
+                    .foregroundStyle(ink)
+                    .textFieldStyle(.plain)
+                    .lineLimit(expanded ? (2...5) : (1...1))
+                    .focused(focus)
+                    .disabled(sending)
+                    .accessibilityLabel(placeholder)
+                    .frame(minHeight: 28)
+            }
+            if expanded {
+                HStack(spacing: 8) {
+                    Text("\(count)/\(limit)").font(.caption.monospacedDigit())
+                        .foregroundStyle(count > limit ? FilmilaColors.destructive : muted)
+                        .accessibilityLabel("\(count) / \(limit)")
+                    Spacer(minLength: 0)
+                    Button(action: onSend) {
+                        HStack(spacing: 6) {
+                            if sending { ProgressView().tint(.white) }
+                            else { Image(systemName: "arrow.up.right").font(.caption.weight(.semibold)) }
+                            Text(sendTitle).font(.filmilaCaptionMd)
+                        }
+                        .padding(.horizontal, 16).frame(minHeight: 44)
+                        .foregroundStyle(.white)
+                        .background((readingPaper ? FilmilaColors.readingInk : FilmilaColors.primaryActionFill)
+                            .opacity(canSend ? 1 : 0.42), in: RoundedRectangle(cornerRadius: 14))
+                    }.buttonStyle(.plain).disabled(!canSend)
+                }
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .background(readingPaper ? Color.white : FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: expanded ? 18 : 24))
+        .overlay(RoundedRectangle(cornerRadius: expanded ? 18 : 24)
+            .strokeBorder(expanded && !readingPaper ? FilmilaColors.cinemaCyan.opacity(0.35) : border))
+    }
+}
+
+private struct SocialPostImage: View {
+    let url: String?
+    @State private var image: UIImage?
+    @State private var loadedURL: String?
+    @State private var failed = false
+
+    var body: some View {
+        Group {
+            if loadedURL == url, let image {
+                Image(uiImage: image).resizable().scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: 420)
+            } else {
+                ZStack {
+                    FilmilaColors.surface
+                    if failed { Image(systemName: "photo").foregroundStyle(FilmilaColors.textMuted) }
+                    else { ProgressView().tint(FilmilaColors.cinemaCyan) }
+                }.frame(height: 124)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .task(id: url) {
+            image = nil; loadedURL = nil; failed = false
+            guard let url, let remote = URL(string: url), remote.scheme == "https" else { failed = true; return }
+            do {
+                let result = try await FilmImageLoader.shared.image(url: remote, pixels: 1600)
+                guard !Task.isCancelled else { return }
+                image = result; loadedURL = url
+            } catch { if !Task.isCancelled { failed = true } }
+        }
+    }
 }
 
 private struct SocialMoviePoster: View {
@@ -2229,7 +2327,7 @@ private struct NativeSocialEngagement: View {
                 CommentAuthorCard(
                     displayName: CommentIdentity.displayName([author?.display_name, replyName?(reply.user_id), own?.resolvedDisplayName]),
                     username: author?.username,
-                    avatarURL: socialPosterURL(author?.avatar_url) ?? replyAvatar?(reply.user_id) ?? own?.avatarUrl,
+                    avatarURL: isOwn ? auth.displayAvatarURL : (socialPosterURL(author?.avatar_url) ?? replyAvatar?(reply.user_id)),
                     createdAt: reply.created_at.flatMap { socialCommentDate($0) },
                     content: reply.content,
                     isOwn: isOwn,
@@ -2241,37 +2339,16 @@ private struct NativeSocialEngagement: View {
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if draft.count > 900 {
-                Text("\(draft.count)/1000")
-                    .font(.caption)
-                    .foregroundStyle(draft.count > 1000 ? FilmilaColors.destructive : FilmilaColors.textSecondary)
-            }
             errorView
-            HStack(alignment: .bottom, spacing: 10) {
-                TextField(tr("اكتب ردك...", "Write a reply..."), text: $draft, axis: .vertical)
-                    .lineLimit(1...4)
-                    .focused($replyFocused)
-                    .padding(12)
-                    .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 20))
-                    .disabled(busy)
-                Button { Task { await send() } } label: {
-                    Group {
-                        if sendingReply { ProgressView().tint(FilmilaColors.primaryActionForeground) }
-                        else { Image(systemName: "arrow.up").font(.system(size: 17, weight: .semibold)) }
-                    }
-                    .foregroundStyle(FilmilaColors.primaryActionForeground)
-                    .frame(width: 44, height: 44)
-                    .background(FilmilaColors.primaryActionFill.opacity(canSend ? 1 : 0.35), in: Circle())
-                }
-                .buttonStyle(.plain)
-                .disabled(!canSend)
-                .accessibilityLabel(tr("إرسال", "Send"))
+            FilmilaReplyDock(text: $draft, focus: $replyFocused,
+                placeholder: tr("اكتب ردك…", "Write a reply…"),
+                sendTitle: tr("رد", "Reply"), avatarURL: auth.displayAvatarURL,
+                canSend: canSend, sending: sendingReply, count: draft.count, limit: 1000) {
+                Task { await send() }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .background(FilmilaColors.surfaceElevated)
-        .overlay(alignment: .top) { Rectangle().fill(FilmilaColors.cardBorder).frame(height: 1) }
+        .padding(.horizontal, 16).padding(.vertical, 8)
+        .background(FilmilaColors.background)
     }
 
     private var canSend: Bool {
@@ -2353,6 +2430,7 @@ private struct NativeSocialEngagement: View {
                 draft = ""
                 replyFocused = false
             }
+            sendingReply = false
             await load()
             if uid == auth.session?.user.id, error != nil {
                 self.error = tr("تم إرسال الرد، لكن تعذر تحديث القائمة. أعد تحميل الردود.", "Reply sent, but the list could not refresh. Reload replies.")
@@ -2465,7 +2543,235 @@ private struct NativeCinemaFilmActions: View {
     }
 }
 
+/// Shared public profile identity; no invented banner or follower statistics.
+private struct CinemaProfileHeader: View {
+    let name: String
+    let username: String
+    let avatarKey: String?
+    let coverKey: String?
+    var bio: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            GeometryReader { geo in
+                ZStack {
+                    if let url = socialPosterURL(coverKey) {
+                        CachedAsyncImage(url: url, placeholderSymbol: "photo")
+                    } else {
+                        LinearGradient(colors: [FilmilaColors.surfaceBright, FilmilaColors.cinemaBlue.opacity(0.26),
+                                                FilmilaColors.accent.opacity(0.22), FilmilaColors.background],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing)
+                        Image(systemName: "film.stack").font(.system(size: 40, weight: .ultraLight))
+                            .foregroundStyle(FilmilaColors.textSecondary.opacity(0.4))
+                    }
+                }.frame(width: geo.size.width, height: geo.size.height).clipped()
+            }
+            .aspectRatio(8.0 / 3.0, contentMode: .fit)
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(FilmilaColors.cardBorder))
+            HStack(alignment: .bottom, spacing: 12) {
+                Group {
+                    if let url = socialPosterURL(avatarKey) {
+                        CachedAsyncImage(url: url, placeholderSymbol: "person.crop.circle.fill")
+                    } else {
+                        Circle().fill(FilmilaColors.surfaceElevated)
+                            .overlay {
+                                Text(String(name.prefix(1))).font(.system(size: 31, weight: .semibold))
+                                    .foregroundStyle(FilmilaColors.cinemaCyan)
+                            }
+                    }
+                }.frame(width: 76, height: 76).clipShape(Circle())
+                    .overlay(Circle().strokeBorder(FilmilaColors.background, lineWidth: 4))
+                    .padding(.top, -30)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(name).font(.filmilaTitle).foregroundStyle(FilmilaColors.textPrimary)
+                    Text("@" + username).font(.filmilaCaption).foregroundStyle(FilmilaColors.textSecondary)
+                        .environment(\.layoutDirection, .leftToRight)
+                }.padding(.bottom, 3)
+                Spacer(minLength: 0)
+            }.padding(.horizontal, 10)
+            if let bio, !bio.isEmpty {
+                Text(bio).font(.filmilaBody).foregroundStyle(FilmilaColors.textPrimary)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
+            }
+        }
+    }
+}
+
+private struct SocialProfileImageEditor: View {
+    let kind: SocialProfileMedia.Kind
+    let viewer: UUID
+    let previousKey: String?
+    let onSaved: (String?) -> Void
+    @EnvironmentObject private var auth: AuthService
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
+    @State private var selection: PhotosPickerItem?
+    @State private var prepared: Data?
+    @State private var preview: UIImage?
+    @State private var preparedItem: PhotosPickerItem?
+    @State private var uploadedKey: String?
+    @State private var preparing = false
+    @State private var saving = false
+    @State private var confirmRemoval = false
+    @State private var error: String?
+    private var arabic: Bool { locale.language.languageCode?.identifier == "ar" }
+    private func tr(_ ar: String, _ en: String) -> String { arabic ? ar : en }
+    private var title: String { kind == .avatar ? tr("الصورة الشخصية", "Profile photo") : tr("صورة الغلاف", "Cover photo") }
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    Text(title).font(.filmilaDisplayMd)
+                    GeometryReader { geo in
+                        Group {
+                            if let preview {
+                                Image(uiImage: preview).resizable().scaledToFill()
+                            } else if let previousKey {
+                                CachedAsyncImage(url: socialPosterURL(previousKey), placeholderSymbol: kind == .avatar ? "person.crop.circle.fill" : "photo")
+                            } else {
+                                FilmilaColors.surfaceElevated.overlay {
+                                    Image(systemName: kind == .avatar ? "person.crop.circle.fill" : "photo")
+                                        .font(.system(size: 44)).foregroundStyle(FilmilaColors.textMuted)
+                                }
+                            }
+                        }.frame(width: geo.size.width, height: geo.size.height)
+                            .clipped()
+                    }
+                    .aspectRatio(kind == .avatar ? 1 : 8.0 / 3.0, contentMode: .fit)
+                    .frame(maxWidth: kind == .avatar ? 152 : .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: kind == .avatar ? 76 : 14))
+                    .frame(maxWidth: .infinity)
+                    Text(kind == .avatar ? tr("تُقص الصورة من المنتصف بشكل دائري.", "Your photo is center-cropped into a circle.") : tr("يفضل اختيار صورة أفقية بنسبة ٨:٣.", "A horizontal 8:3 image works best."))
+                        .font(.filmilaCaption).foregroundStyle(FilmilaColors.textSecondary)
+                    PhotosPicker(selection: $selection, matching: .images) {
+                        Label(tr("اختيار صورة", "Choose photo"), systemImage: "photo.on.rectangle")
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                    }.buttonStyle(.bordered).tint(FilmilaColors.cinemaCyan).disabled(saving)
+                    if preparing { ProgressView(tr("جارٍ تجهيز الصورة", "Preparing photo")) }
+                    if let error { Text(error).font(.filmilaCaption).foregroundStyle(FilmilaColors.destructive) }
+                    Button { Task { await save(remove: false) } } label: {
+                        HStack {
+                            if saving { ProgressView().tint(.white) }
+                            Text(tr("حفظ الصورة", "Save photo"))
+                        }
+                    }.buttonStyle(FilmilaPrimaryButtonStyle())
+                        .disabled(saving || preparing || prepared == nil || selection != preparedItem)
+                    if previousKey != nil {
+                        Button(tr("إزالة الصورة الحالية", "Remove current photo"), role: .destructive) { confirmRemoval = true }
+                            .frame(minHeight: 44).disabled(saving || preparing)
+                    }
+                }.padding(20)
+            }.background(FilmilaColors.background)
+            .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(tr("إلغاء", "Cancel")) { dismiss() }.disabled(saving)
+                }
+            }
+            .confirmationDialog(tr("إزالة الصورة الحالية؟", "Remove current photo?"), isPresented: $confirmRemoval, titleVisibility: .visible) {
+                Button(tr("إزالة", "Remove"), role: .destructive) { Task { await save(remove: true) } }
+                Button(tr("إلغاء", "Cancel"), role: .cancel) {}
+            }
+        }
+        .interactiveDismissDisabled(saving)
+        .task(id: selection) { await prepare(selection) }
+        .onChange(of: auth.session?.user.id) { _ in dismiss() }
+    }
+
+    @MainActor private func prepare(_ item: PhotosPickerItem?) async {
+        guard item == selection, !Task.isCancelled, !saving else { return }
+        prepared = nil; preview = nil; preparedItem = nil; uploadedKey = nil; error = nil
+        guard let item else { preparing = false; return }
+        preparing = true
+        defer { if selection == item { preparing = false } }
+        do {
+            guard let original = try await item.loadTransferable(type: Data.self) else { throw URLError(.cannotDecodeContentData) }
+            let maxPixels = kind == .avatar ? 1024 : 1600
+            let result = await Task.detached(priority: .userInitiated) {
+                let options: [CFString: Any] = [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceCreateThumbnailWithTransform: true,
+                    kCGImageSourceShouldCacheImmediately: true,
+                    kCGImageSourceThumbnailMaxPixelSize: maxPixels
+                ]
+                guard let source = CGImageSourceCreateWithData(original as CFData, nil),
+                      let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil as Data? }
+                let image = UIImage(cgImage: thumbnail)
+                for quality in [0.85, 0.7, 0.55] as [CGFloat] {
+                    if let data = image.jpegData(compressionQuality: quality), data.count <= 3_500_000 { return data }
+                }
+                return nil
+            }.value
+            guard !Task.isCancelled, selection == item, viewer == auth.session?.user.id else { return }
+            guard let result, let image = UIImage(data: result) else { throw URLError(.cannotDecodeContentData) }
+            prepared = result; preview = image; preparedItem = item
+        } catch {
+            guard !Task.isCancelled, selection == item else { return }
+            self.error = tr("تعذر تجهيز الصورة. اختر صورة أخرى.", "Could not prepare the image. Choose another.")
+        }
+    }
+
+    @MainActor private func save(remove: Bool) async {
+        guard !saving, !preparing, viewer == auth.session?.user.id,
+              remove || (selection == preparedItem && prepared != nil) else { return }
+        saving = true; error = nil
+        defer { saving = false }
+        let client = SupabaseManager.shared.client
+        do {
+            let session = try await client.auth.session
+            try CommentWriteIdentity.require(expected: viewer, actual: session.user.id)
+            guard viewer == auth.session?.user.id else { return }
+            var key: String? = nil
+            if !remove {
+                if let uploadedKey { key = uploadedKey }
+                else if let data = prepared {
+                    let boundary = UUID().uuidString
+                    guard let endpoint = URL(string: "https://social.filmila.com/api/social-image") else { throw URLError(.badURL) }
+                    var request = URLRequest(url: endpoint, timeoutInterval: 30)
+                    request.httpMethod = "POST"
+                    request.setValue("Bearer " + session.accessToken, forHTTPHeaderField: "Authorization")
+                    request.setValue("multipart/form-data; boundary=" + boundary, forHTTPHeaderField: "Content-Type")
+                    var body = Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"kind\"\r\n\r\n\(kind.rawValue)\r\n--\(boundary)\r\nContent-Disposition: form-data; name=\"image\"; filename=\"photo.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n".utf8)
+                    body.append(data); body.append(Data("\r\n--\(boundary)--\r\n".utf8))
+                    request.httpBody = body
+                    let (response, metadata) = try await URLSession.shared.data(for: request)
+                    guard viewer == auth.session?.user.id, let http = metadata as? HTTPURLResponse,
+                          (200..<300).contains(http.statusCode) else { throw URLError(.badServerResponse) }
+                    struct Uploaded: Decodable { let key: String }
+                    let returned = try JSONDecoder().decode(Uploaded.self, from: response).key
+                    guard SocialProfileMedia.isOwnedKey(returned, kind: kind, viewer: viewer) else { throw URLError(.badServerResponse) }
+                    uploadedKey = returned; key = returned
+                } else { throw URLError(.cannotDecodeContentData) }
+            }
+            try CommentWriteIdentity.require(expected: viewer, actual: try await client.auth.session.user.id)
+            guard viewer == auth.session?.user.id else { return }
+            // Explicit null removes only this field. Never rewrite a name, handle, or other media field.
+            let column = kind == .avatar ? "avatar_url" : "cover_url"
+            let value: AnyJSON = key.map { AnyJSON.string($0) } ?? .null
+            let payload: [String: AnyJSON] = [column: value]
+            struct Saved: Decodable { let user_id: UUID; let avatar_url: String?; let cover_url: String? }
+            let rows: [Saved] = try await client.from("social_profiles").update(payload)
+                .eq("user_id", value: viewer.uuidString).select("user_id,avatar_url,cover_url").execute().value
+            guard viewer == auth.session?.user.id else { return }
+            guard rows.count == 1, let row = rows.first, row.user_id == viewer,
+                  (kind == .avatar ? row.avatar_url : row.cover_url) == key else { throw URLError(.badServerResponse) }
+            if kind == .avatar { auth.applySocialAvatar(viewer: viewer, key: row.avatar_url) }
+            onSaved(key)
+            dismiss()
+        } catch {
+            guard viewer == auth.session?.user.id else { return }
+            self.error = tr("تعذر حفظ الصورة. يمكنك إعادة المحاولة.", "Could not confirm the photo change. You can retry.")
+        }
+    }
+}
+
 struct NativeCinemaProfile: View {
+    let presentedAsSheet: Bool
+    init(presentedAsSheet: Bool = false, startEditing: Bool = false) {
+        self.presentedAsSheet = presentedAsSheet
+        _editingProfile = State(initialValue: startEditing)
+    }
     @EnvironmentObject private var auth: AuthService
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
@@ -2482,6 +2788,9 @@ struct NativeCinemaProfile: View {
     @State private var libraryError = false
     @State private var loading = true
     @State private var notice: String?
+    @State private var mediaKind: SocialProfileMedia.Kind?
+    @State private var editingProfile = false
+    @State private var newHandle = ""
     @FocusState private var bioFocused: Bool
     private struct Profile: Decodable { let user_id: UUID; let username: String; let display_name: String; let bio: String; let avatar_url: String?; let cover_url: String? }
     private func tr(_ ar: String, _ en: String) -> String { locale.language.languageCode?.identifier == "ar" ? ar : en }
@@ -2489,29 +2798,33 @@ struct NativeCinemaProfile: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 if let profile, profile.user_id == auth.session?.user.id {
-                    VStack(alignment: .leading, spacing: 12) {
-                        if let cover = profile.cover_url, !cover.isEmpty {
-                            CachedAsyncImage(url: socialPosterURL(cover)).frame(height: 120).clipped()
-                                .clipShape(RoundedRectangle(cornerRadius: 12))
-                        }
-                        HStack(spacing: 12) {
-                            if let avatar = profile.avatar_url, !avatar.isEmpty {
-                                CachedAsyncImage(url: socialPosterURL(avatar)).frame(width: 64, height: 64).clipShape(Circle())
-                            } else {
-                                Image(systemName: "person.crop.circle.fill")
-                                    .font(.system(size: 44)).foregroundStyle(FilmilaColors.cinemaCyan)
-                                    .frame(width: 64, height: 64)
-                                    .background(FilmilaColors.background, in: Circle())
+                    CinemaProfileHeader(name: profile.display_name, username: profile.username,
+                                        avatarKey: profile.avatar_url, coverKey: profile.cover_url, bio: profile.bio)
+                    Button {
+                        editingProfile.toggle()
+                    } label: {
+                        Label(editingProfile ? tr("إنهاء التعديل", "Finish editing") : tr("تعديل الملف الشخصي", "Edit profile"),
+                              systemImage: "person.crop.circle.badge.pencil")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }.buttonStyle(.bordered).tint(FilmilaColors.cinemaCyan)
+                        .disabled(identitySaving || loadedViewer != auth.session?.user.id)
+                    if editingProfile {
+                        HStack(spacing: 10) {
+                            Button { mediaKind = .avatar } label: {
+                                Label(tr("الصورة الشخصية", "Profile photo"), systemImage: "camera")
+                                    .frame(maxWidth: .infinity, minHeight: 44)
                             }
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(profile.display_name).font(.filmilaTitle)
-                                Text("@" + profile.username).font(.filmilaCaption).foregroundStyle(FilmilaColors.textSecondary)
+                            Button { mediaKind = .cover } label: {
+                                Label(tr("الغلاف", "Cover photo"), systemImage: "photo")
+                                    .frame(maxWidth: .infinity, minHeight: 44)
                             }
-                            Spacer(minLength: 0)
-                        }
-                    }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 16))
-                        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(FilmilaColors.cardBorder))
+                        }.buttonStyle(.bordered).tint(FilmilaColors.textPrimary)
+                            .disabled(identitySaving || loadedViewer != auth.session?.user.id)
+                    }
+                    if let notice {
+                        Label(notice, systemImage: "checkmark.circle.fill")
+                            .font(.filmilaCaption).foregroundStyle(FilmilaColors.cinemaCyan)
+                    }
                     if let primaryName, primaryName != profile.display_name {
                         Text(tr("الاسم الأساسي الذي سيظهر للآخرين: ", "Primary name that will become public: ") + primaryName)
                         Text(tr("سيبقى اسمك الحالي حتى تؤكد اعتماد الاسم الأساسي.", "Your current name stays until you confirm the primary name."))
@@ -2526,6 +2839,7 @@ struct NativeCinemaProfile: View {
                         Text(tr("تعذر التحقق من الاسم الأساسي. لم يتم تغيير اسمك.", "Primary name unavailable. Your name has not changed."))
                             .font(.caption).foregroundStyle(.secondary)
                     }
+                    if editingProfile {
                     VStack(alignment: .leading, spacing: 10) {
                         Text(tr("نبذة عنك", "Bio")).font(.filmilaTitleSm)
                         TextField(tr("اكتب نبذة قصيرة عنك", "Write a short bio"), text: $bio, axis: .vertical)
@@ -2541,15 +2855,33 @@ struct NativeCinemaProfile: View {
                             }
                         }.buttonStyle(FilmilaPrimaryButtonStyle())
                             .disabled(identitySaving || loadedViewer != auth.session?.user.id || bio.count > 160 || bio == profile.bio)
-                        if let notice {
-                            Label(notice, systemImage: "checkmark.circle.fill")
-                                .font(.filmilaCaption).foregroundStyle(FilmilaColors.cinemaCyan)
-                        }
                     }.padding(16).background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 16))
+                    }
                 } else if loading {
                     ProgressView().frame(maxWidth: .infinity)
-                } else if error == nil {
-                    Text(tr("ابدأ نشاطك في المجتمع من شاشة إنشاء منشور.", "Start your community activity from the post composer."))
+                } else if loadedViewer == auth.session?.user.id, loadedViewer != nil {
+                    Text(tr("جهّز ملفك السينمائي", "Set up your cinema profile")).font(.filmilaTitleSm)
+                    if let primaryName {
+                        Text(tr("اسمك العام: ", "Public name: ") + primaryName)
+                        Text(tr("اختر معرّفًا واحدًا للمجتمع لتعديل صورتك وغلافك. لا تحتاج إلى نشر منشور.", "Choose one community handle to edit your photo and cover. No post is required."))
+                            .font(.filmilaCaption).foregroundStyle(FilmilaColors.textSecondary)
+                        TextField(tr("اسم المستخدم", "Username"), text: $newHandle)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                            .textFieldStyle(.roundedBorder).disabled(identitySaving)
+                        Text(tr("٣–٢٠ حرفًا إنجليزيًا أو رقمًا أو _، ويبدأ بحرف.", "3–20 English letters, digits or _, starting with a letter."))
+                            .font(.filmilaCaption).foregroundStyle(FilmilaColors.textSecondary)
+                        Button { Task { await createProfile() } } label: {
+                            HStack {
+                                if identitySaving { ProgressView().tint(.white) }
+                                Text(tr("إنشاء الملف باسمي الأساسي", "Create profile with my primary name"))
+                            }
+                        }.buttonStyle(FilmilaPrimaryButtonStyle())
+                            .disabled(identitySaving || normalizedHandle.range(of: "^[a-z][a-z0-9_]{2,19}$", options: .regularExpression) == nil)
+                    } else {
+                        Text(tr("تحقق من اسم حسابك الأساسي أولًا ثم أعد المحاولة.", "Check your primary account name first, then retry."))
+                            .font(.filmilaCaption).foregroundStyle(FilmilaColors.textSecondary)
+                        Button(tr("إعادة التحقق", "Retry")) { Task { await load() } }.disabled(identitySaving)
+                    }
                 }
                 Divider()
                 Text(tr("نشاط الأفلام في المجتمع", "Community film activity")).font(.headline)
@@ -2558,10 +2890,15 @@ struct NativeCinemaProfile: View {
                 if loading { ProgressView().frame(maxWidth: .infinity) }
                 else if libraryError { Text(tr("المكتبة غير متاحة حاليًا", "Library unavailable")).font(.caption) }
                 else {
-                    shelf(tr("المفضلة", "Favorites"), entries.filter { $0.movie_id != nil && $0.favorite })
-                    shelf(tr("قائمة المشاهدة", "Watchlist"), entries.filter { $0.movie_id != nil && $0.watchlist })
-                    shelf(tr("شاهدتها", "Watched"), entries.filter { $0.movie_id != nil && $0.watched })
-                    shelf(tr("التقييمات", "Ratings"), entries.filter { $0.movie_id != nil && $0.rating != nil })
+                    if entries.isEmpty {
+                        Text(tr("لا توجد اختيارات مجتمعية بعد", "No community selections yet"))
+                            .font(.filmilaCaption).foregroundStyle(FilmilaColors.textSecondary)
+                    } else {
+                        if entries.contains(where: { $0.movie_id != nil && $0.favorite }) { shelf(tr("المفضلة", "Favorites"), entries.filter { $0.movie_id != nil && $0.favorite }) }
+                        if entries.contains(where: { $0.movie_id != nil && $0.watchlist }) { shelf(tr("قائمة المشاهدة", "Watchlist"), entries.filter { $0.movie_id != nil && $0.watchlist }) }
+                        if entries.contains(where: { $0.movie_id != nil && $0.watched }) { shelf(tr("شاهدتها", "Watched"), entries.filter { $0.movie_id != nil && $0.watched }) }
+                        if entries.contains(where: { $0.movie_id != nil && $0.rating != nil }) { shelf(tr("التقييمات", "Ratings"), entries.filter { $0.movie_id != nil && $0.rating != nil }) }
+                    }
                     if entries.contains(where: { $0.film_id != nil }) {
                         shelf(tr("اختيارات فلميلا السابقة", "Previous Filmila selections"), entries.filter { $0.film_id != nil })
                     }
@@ -2584,10 +2921,25 @@ struct NativeCinemaProfile: View {
             .navigationBarTitleDisplayMode(.inline)
             .scrollDismissesKeyboard(.interactively)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(tr("إغلاق", "Close")) { dismiss() } }
+                if presentedAsSheet {
+                    ToolbarItem(placement: .cancellationAction) { Button(tr("إغلاق", "Close")) { dismiss() } }
+                }
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
                     Button(tr("تم", "Done")) { bioFocused = false }
+                }
+            }
+            .sheet(item: $mediaKind) { kind in
+                if let profile, profile.user_id == auth.session?.user.id {
+                    SocialProfileImageEditor(kind: kind, viewer: profile.user_id,
+                        previousKey: kind == .avatar ? profile.avatar_url : profile.cover_url) { key in
+                        guard let current = self.profile, current.user_id == auth.session?.user.id else { return }
+                        self.profile = Profile(user_id: current.user_id, username: current.username,
+                            display_name: current.display_name, bio: current.bio,
+                            avatar_url: kind == .avatar ? key : current.avatar_url,
+                            cover_url: kind == .cover ? key : current.cover_url)
+                        notice = tr("تم تحديث الصورة بنجاح", "Photo updated")
+                    }
                 }
             }
             .onChange(of: bio) { _ in notice = nil }
@@ -2606,6 +2958,7 @@ struct NativeCinemaProfile: View {
             let name = try? await PrimarySocialIdentity.read(uid, client: c)
             guard !Task.isCancelled, uid == auth.session?.user.id else { return }
             profile = rows.first; bio = profile?.bio ?? ""
+            if let profile { auth.applySocialAvatar(viewer: uid, key: profile.avatar_url) }
             primaryName = name; loadedViewer = uid
         } catch {
             guard !Task.isCancelled, uid == auth.session?.user.id else { return }
@@ -2654,6 +3007,32 @@ struct NativeCinemaProfile: View {
             }
         }
     }
+    private var normalizedHandle: String { newHandle.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+
+    @MainActor private func createProfile() async {
+        guard !identitySaving, profile == nil, let uid = loadedViewer, uid == auth.session?.user.id,
+              let name = primaryName, normalizedHandle.range(of: "^[a-z][a-z0-9_]{2,19}$", options: .regularExpression) != nil else { return }
+        identitySaving = true; error = nil
+        defer { identitySaving = false }
+        let handle = normalizedHandle
+        let c = SupabaseManager.shared.client
+        do {
+            guard try await PrimarySocialIdentity.read(uid, client: c) == name,
+                  uid == auth.session?.user.id else { throw PrimarySocialIdentity.Changed() }
+            struct Create: Encodable { let user_id: UUID; let username: String; let display_name: String }
+            try CommentWriteIdentity.require(expected: uid, actual: try await c.auth.session.user.id)
+            try await c.from("social_profiles").insert(Create(user_id: uid, username: handle, display_name: name)).execute()
+            guard uid == auth.session?.user.id else { return }
+            await load()
+            editingProfile = profile?.user_id == uid
+        } catch {
+            guard uid == auth.session?.user.id else { return }
+            await load()
+            if profile?.user_id == uid { editingProfile = true }
+            else { error = tr("تعذر إنشاء الملف. تحقق من توفر اسم المستخدم وراجع اسمك الأساسي.", "Could not create your profile. Check handle availability and your primary name.") }
+        }
+    }
+
     @MainActor private func adoptName() async {
         guard !identitySaving, let uid = loadedViewer, uid == auth.session?.user.id,
               let profile, profile.user_id == uid, let name = primaryName, name != profile.display_name else { return }
@@ -2709,6 +3088,7 @@ private struct NativePublicCinemaProfile: View {
     @State private var blockedIDs: Set<UUID> = []
     @State private var busy = false
     @State private var ready = false
+    @State private var editing = false
     @State private var error: String?
     private struct Profile: Decodable { let username: String; let display_name: String; let bio: String?; let avatar_url: String?; let cover_url: String? }
     private struct Post: Decodable, Identifiable { let id: UUID; let content: String; let image_keys: [String]? }
@@ -2719,20 +3099,19 @@ private struct NativePublicCinemaProfile: View {
             VStack(alignment: .leading, spacing: 16) {
                 if blocked { Text(tr("هذا الحساب محظور", "This account is blocked")) }
                 else if let profile {
-                    CachedAsyncImage(url: socialPosterURL(profile.cover_url)).frame(height: 140).clipped()
-                    HStack {
-                        CachedAsyncImage(url: socialPosterURL(profile.avatar_url)).frame(width: 64, height: 64).clipShape(Circle())
-                        VStack(alignment: .leading) {
-                            Text(profile.display_name).font(.title2.bold())
-                            Text("@" + profile.username).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        if let uid = auth.session?.user.id, uid != userID {
+                    CinemaProfileHeader(name: profile.display_name, username: profile.username,
+                                        avatarKey: profile.avatar_url, coverKey: profile.cover_url, bio: profile.bio)
+                    if let uid = auth.session?.user.id {
+                        if uid == userID {
+                            Button { editing = true } label: {
+                                Label(tr("تعديل الملف الشخصي", "Edit profile"), systemImage: "person.crop.circle.badge.pencil")
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }.buttonStyle(.bordered).tint(FilmilaColors.cinemaCyan)
+                        } else {
                             Button(following ? tr("إلغاء المتابعة", "Unfollow") : tr("متابعة", "Follow")) { Task { await toggle() } }
                                 .buttonStyle(.borderedProminent).disabled(busy || !ready)
                         }
                     }
-                    if let bio = profile.bio { Text(bio) }
                     Divider()
                     Text(tr("المنشورات والانطباعات", "Posts and impressions")).font(.headline)
                     if posts.isEmpty { Text(tr("لا توجد منشورات بعد", "No posts yet")).foregroundStyle(.secondary) }
@@ -2740,11 +3119,7 @@ private struct NativePublicCinemaProfile: View {
                         VStack(alignment: .leading, spacing: 10) {
                             Text(post.content)
                             ForEach(post.image_keys ?? [], id: \.self) { key in
-                                CachedAsyncImage(url: socialPosterURL(key), contentMode: .fit)
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 260)
-                                    .background(FilmilaColors.background)
-                                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                                SocialPostImage(url: socialPosterURL(key))
                             }
                             NativeSocialEngagement(postID: post.id, blocked: blockedIDs)
                         }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 12)
@@ -2754,6 +3129,10 @@ private struct NativePublicCinemaProfile: View {
                 if let error { Text(error).font(.caption).foregroundStyle(.secondary) }
             }.padding(20)
         }.background(FilmilaColors.background).navigationTitle(tr("الملف السينمائي", "Cinema profile"))
+            .navigationBarTitleDisplayMode(.inline)
+            .sheet(isPresented: $editing, onDismiss: { Task { await load() } }) {
+                NavigationStack { NativeCinemaProfile(presentedAsSheet: true, startEditing: true) }
+            }
             .task(id: auth.session?.user.id) { await load() }
     }
     @MainActor private func load() async {
