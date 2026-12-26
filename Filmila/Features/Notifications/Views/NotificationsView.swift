@@ -32,7 +32,7 @@ struct NotificationsView: View {
                             notificationRow(item)
                         }
                         .buttonStyle(.plain)
-                        .listRowBackground(FilmilaColors.surface)
+                        .listRowBackground(FilmilaColors.surfaceElevated)
                     }
                 }
                 .listStyle(.plain)
@@ -81,11 +81,12 @@ struct NotificationsView: View {
                 .font(.filmilaIconNotification)
                 .foregroundStyle(FilmilaColors.cinemaCyan)
                 .frame(width: 36, height: 36)
-                .background(FilmilaColors.surfaceBright, in: RoundedRectangle(cornerRadius: 10))
+                .background(FilmilaColors.cinemaBlue.opacity(0.14), in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(FilmilaColors.cinemaBlue.opacity(0.20)))
 
             VStack(alignment: .leading, spacing: Spacing.xs) {
                 Text(item.title)
-                    .font(.filmilaBodyMedium)
+                    .font(.filmilaTitleSm)
                     .foregroundStyle(FilmilaColors.textPrimary)
                     .multilineTextAlignment(.leading)
 

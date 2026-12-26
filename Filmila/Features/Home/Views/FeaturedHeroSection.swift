@@ -38,8 +38,8 @@ struct FeaturedHeroSection: View {
 
                 LinearGradient(
                     stops: [
-                        .init(color: .clear, location: 0),
-                        .init(color: Color.black.opacity(0.35), location: 0.40),
+                        .init(color: Color.black.opacity(0.08), location: 0),
+                        .init(color: Color.black.opacity(0.42), location: 0.40),
                         .init(color: FilmilaColors.background, location: 1)
                     ],
                     startPoint: .top,
@@ -52,10 +52,10 @@ struct FeaturedHeroSection: View {
                             .fill(FilmilaColors.accent)
                             .frame(width: 7, height: 7)
                             .shadow(color: FilmilaColors.accent.opacity(0.7), radius: 4)
-                        Text(verbatim: locale.identifier.hasPrefix("ar") ? "اختيارات فلميلا" : "Filmila Picks")
+                        Text(verbatim: locale.identifier.hasPrefix("ar") ? "يُعرض الآن" : "Now showing")
                             .font(.filmilaCaptionMd)
                     }
-                    .foregroundStyle(FilmilaColors.accent)
+                    .foregroundStyle(FilmilaColors.textPrimary)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
                     .background(FilmilaColors.background.opacity(0.78), in: Capsule())
@@ -131,7 +131,7 @@ struct FeaturedHeroSection: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .padding(.horizontal, 20)
-                .frame(maxWidth: .infinity, minHeight: 48)
+                .frame(maxWidth: .infinity, minHeight: 50)
                 .foregroundStyle(FilmilaColors.primaryActionForeground)
                 .background(FilmilaColors.primaryActionFill, in: Capsule())
         }
@@ -204,12 +204,8 @@ struct FeaturedHeroSection: View {
 
             if includeGenre, let genre = film.localizedGenreLabel {
                 Text(genre)
-                    .font(.filmilaCapsBadge)
-                    .foregroundStyle(FilmilaColors.textPrimary)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(FilmilaColors.surfaceElevated.opacity(0.85))
-                    .clipShape(Capsule())
+                    .font(.filmilaCaptionMd)
+                    .foregroundStyle(FilmilaColors.cinemaCyan)
                     .lineLimit(1)
             }
         }

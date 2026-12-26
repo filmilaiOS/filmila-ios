@@ -28,7 +28,7 @@ struct FilmHeroView: View {
     private var heroBanner: some View {
         ZStack(alignment: .bottomLeading) {
             Color.clear
-                .aspectRatio(1.12, contentMode: .fit)
+                .aspectRatio(1.35, contentMode: .fit)
                 .overlay {
                     CachedAsyncImage(url: film.thumbnailUrl)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -51,7 +51,7 @@ struct FilmHeroView: View {
                     VStack(alignment: .leading, spacing: 4) { heroMetadata }
                 }
                 .font(.filmilaCaptionMd)
-                .foregroundStyle(Color.white.opacity(0.85))
+                .foregroundStyle(FilmilaColors.textSecondary)
             }
             .padding(.horizontal, Spacing.lg)
             .padding(.vertical, Spacing.md)
@@ -62,7 +62,7 @@ struct FilmHeroView: View {
     @ViewBuilder
     private var heroMetadata: some View {
         if let durationText { Text(durationText) }
-        if let genre = film.localizedGenreLabel { Text(genre) }
+        if let genre = film.localizedGenreLabel { Text(genre).foregroundStyle(FilmilaColors.cinemaCyan) }
         if Film.hasDisplayableAverageRating(averageRating) {
             Label(Film.formattedAverageRating(averageRating), systemImage: "star.fill")
                 .foregroundStyle(FilmilaColors.cinemaCyan)

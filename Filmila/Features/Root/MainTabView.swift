@@ -117,9 +117,11 @@ struct MainTabView: View {
             .tag(MainTabTag.search)
 
             NavigationStack {
-                CommunityFeedView(container: container, embeddedInTab: true)
-                    .id(auth.session?.user.id)
-                    .toolbar(.hidden, for: .navigationBar)
+                AppShellView(isDrawerOpen: $isDrawerOpen) {
+                    CommunityFeedView(container: container, embeddedInTab: true)
+                        .id(auth.session?.user.id)
+                        .toolbar(.hidden, for: .navigationBar)
+                }
                 .safeAreaInset(edge: .bottom, spacing: 0) { rootTabBar }
                 .toolbar(.hidden, for: .tabBar)
             }
@@ -225,13 +227,13 @@ struct MainTabView: View {
     private var filmilaTabBar: some View {
         HStack(spacing: 0) {
             tabButton(MainTabTag.home, language.localized("tab_home"), "viewfinder")
-            tabButton(MainTabTag.search, language.localized("tab_search"), "safari")
-            tabButton(MainTabTag.community, language.prefersArabic ? "المجتمع" : "Community", "bubble.left.and.bubble.right")
+            tabButton(MainTabTag.search, language.localized("tab_search"), "diamond")
+            tabButton(MainTabTag.community, language.prefersArabic ? "المجتمع" : "Community", "rectangle.on.rectangle")
             tabButton(MainTabTag.watchlist, language.localized("tab_watchlist"), "film")
             tabButton(MainTabTag.profile, language.localized("tab_profile"), "person.crop.square")
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 6)
+        .padding(.vertical, 7)
         .background(FilmilaColors.tabBarBackground.ignoresSafeArea(edges: .bottom))
         .overlay(alignment: .top) {
             Rectangle().fill(FilmilaColors.cardBorder).frame(height: 1)
@@ -252,7 +254,7 @@ struct MainTabView: View {
                     .minimumScaleFactor(0.75)
             }
             .foregroundStyle(active ? FilmilaColors.accent : FilmilaColors.textMuted)
-            .frame(maxWidth: .infinity, minHeight: 48)
+            .frame(maxWidth: .infinity, minHeight: 50)
             .background(active ? FilmilaColors.accentSubtle : Color.clear, in: Capsule())
             .overlay(Capsule().strokeBorder(active ? FilmilaColors.accent.opacity(0.35) : Color.clear, lineWidth: 1))
             .padding(.horizontal, 2)

@@ -16,6 +16,11 @@ struct PostDetailView: View {
     @State private var sentRevision = 0
     @State private var scrolledRevision = 0
 
+    private var readingArticle: Bool { vm.viewerID == auth.session?.user.id && vm.post?.isFilmClub == false }
+    private var pageBackground: Color { readingArticle ? FilmilaColors.readingPaper : FilmilaColors.background }
+    private var pageInk: Color { readingArticle ? FilmilaColors.readingInk : FilmilaColors.textPrimary }
+    private var pageMuted: Color { readingArticle ? FilmilaColors.readingMuted : FilmilaColors.textSecondary }
+
     private func tr(_ ar: String, _ en: String) -> String { locale.identifier.hasPrefix("ar") ? ar : en }
 
     init(postId: Int, container: AppContainer) {
@@ -64,8 +69,8 @@ struct PostDetailView: View {
                             }
                             .padding(22)
                             .frame(maxWidth: 680)
-                            .background(FilmilaColors.textPrimary, in: RoundedRectangle(cornerRadius: 16))
-                            .padding(.horizontal, 12)
+                            .background(FilmilaColors.readingPaper)
+                            .padding(.horizontal, 4)
                             .padding(.vertical, 8)
                             }
 
@@ -75,7 +80,7 @@ struct PostDetailView: View {
                                 .padding(.bottom, 12)
                                 .frame(maxWidth: 680)
                                 .frame(maxWidth: .infinity)
-                                .background(FilmilaColors.background)
+                                .background(pageBackground)
                                 .id("comments")
                             Color.clear.frame(height: 1).id("forum-comments-end")
                                 .accessibilityHidden(true)
@@ -96,8 +101,8 @@ struct PostDetailView: View {
                         commentComposer
                             .padding(.horizontal, 16)
                             .padding(.vertical, 5)
-                            .background(FilmilaColors.surfaceElevated)
-                            .overlay(alignment: .top) { Divider() }
+                            .background(readingArticle ? FilmilaColors.readingPaper : FilmilaColors.surfaceElevated)
+                            .overlay(alignment: .top) { Rectangle().fill(readingArticle ? FilmilaColors.readingBorder : FilmilaColors.cardBorder).frame(height: 1) }
                     }
                 }
             } else if vm.isLoading {
@@ -120,7 +125,10 @@ struct PostDetailView: View {
                 .padding(.horizontal, Spacing.lg)
             }
         }
-        .background(FilmilaColors.background.ignoresSafeArea())
+        .background(pageBackground.ignoresSafeArea())
+        .toolbarBackground(pageBackground, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbarColorScheme(readingArticle ? .light : .dark, for: .navigationBar)
         .task(id: vm.comments.compactMap(\.authorId) + [vm.post?.authorId].compactMap { $0 }) { await loadAvatars() }
         .navigationTitle(vm.post?.isFilmClub == true ? Text("community_film_club_title") : Text("community_discussion_title"))
         .toolbar {
@@ -348,9 +356,11 @@ struct PostDetailView: View {
                     TextField(vm.post?.isFilmClub == true ? tr("شارك برأيك في الفيلم...", "Share your thoughts...") : language.localized("community_write_comment"), text: $commentDraft, axis: .vertical)
                         .lineLimit(1...4)
                         .font(.subheadline)
+                        .foregroundStyle(pageInk)
+                        .environment(\.colorScheme, readingArticle ? .light : .dark)
                         .padding(.horizontal, 14).padding(.vertical, 10)
-                        .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 20))
-                        .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(FilmilaColors.textMuted.opacity(0.2)) }
+                        .background(readingArticle ? Color.white : FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 20))
+                        .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(readingArticle ? FilmilaColors.readingBorder : FilmilaColors.cardBorder) }
                         .focused($isCommentFocused)
                         .disabled(vm.isSubmittingComment)
                     Button {
@@ -375,12 +385,12 @@ struct PostDetailView: View {
                     .buttonStyle(.plain)
                     .foregroundStyle(.white)
                     .frame(width: 44, height: 44)
-                    .background(FilmilaColors.primaryActionFill.opacity(commentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || vm.isSubmittingComment || commentDraft.count > 2000 ? 0.35 : 1), in: Circle())
+                    .background((readingArticle ? FilmilaColors.readingInk : FilmilaColors.primaryActionFill).opacity(commentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || vm.isSubmittingComment || commentDraft.count > 2000 ? 0.35 : 1), in: Circle())
                     .disabled(vm.isSubmittingComment || commentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || commentDraft.count > 2000)
                 }
                 if commentDraft.count > 1800 {
                     Text("\(commentDraft.count)/2000").font(.caption)
-                        .foregroundStyle(commentDraft.count > 2000 ? FilmilaColors.destructive : FilmilaColors.textMuted)
+                        .foregroundStyle(commentDraft.count > 2000 ? (readingArticle ? FilmilaColors.primaryActionFill : FilmilaColors.destructive) : pageMuted)
                 }
                 if let error = vm.commentError {
                     Text(error)
@@ -395,7 +405,7 @@ struct PostDetailView: View {
             } else {
                 Text(String(localized: "community_sign_in_to_comment"))
                     .font(.filmilaBody)
-                    .foregroundStyle(FilmilaColors.textSecondary)
+                    .foregroundStyle(pageMuted)
             }
         }
     }
@@ -404,13 +414,14 @@ struct PostDetailView: View {
         VStack(alignment: .leading, spacing: Spacing.md) {
             HStack(spacing: 10) {
                 Image(systemName: "bubble.left.and.bubble.right.fill")
-                    .foregroundStyle(FilmilaColors.accentBright)
-                Text(tr("الردود والنقاشات", "Replies and discussion"))
-                Text("\(vm.comments.count)").foregroundStyle(FilmilaColors.textSecondary)
+                    .foregroundStyle(readingArticle ? FilmilaColors.primaryActionFill : FilmilaColors.accentBright)
+                Text(tr("الردود والنقاشات", "Replies and discussion")).foregroundStyle(pageInk)
+                Text("\(vm.comments.count)").foregroundStyle(pageMuted)
                 Spacer()
                 Menu { Button(tr("الأحدث", "Newest")) { newestFirst = true }; Button(tr("الأقدم", "Oldest")) { newestFirst = false } } label: { Label(newestFirst ? tr("الأحدث", "Newest") : tr("الأقدم", "Oldest"), systemImage: "chevron.down").font(.caption).frame(minHeight: 44) }
             }
             .font(.headline)
+            .foregroundStyle(pageInk)
             .overlay(alignment: .bottomLeading) { Rectangle().fill(FilmilaColors.accent).frame(width: 120, height: 2) }
 
             Divider()
@@ -418,7 +429,7 @@ struct PostDetailView: View {
             if vm.comments.isEmpty {
                 Text(tr("كن أول من يشارك برأيه", "Be the first to share your thoughts"))
                     .font(.filmilaBody)
-                    .foregroundStyle(FilmilaColors.textSecondary)
+                    .foregroundStyle(pageMuted)
             } else {
                 ForEach(newestFirst ? Array(vm.comments.reversed()) : vm.comments) { comment in
                     ForumCommentRow(comment: comment, currentUserId: auth.session?.user.id, currentProfile: auth.profile, avatar: comment.authorId.flatMap { avatars[$0] }) { commentToDelete = comment.id }

@@ -245,11 +245,11 @@ struct PushPreferences: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 Image(systemName: "bell.badge")
-                    .font(.title2)
+                    .font(.system(size: 22, weight: .semibold))
                     .frame(width: 48, height: 48)
                     .foregroundStyle(FilmilaColors.accent)
-                    .background(FilmilaColors.cinemaBlue.opacity(0.18), in: RoundedRectangle(cornerRadius: 14))
-                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(FilmilaColors.cinemaBlue.opacity(0.25)))
+                    .background(FilmilaColors.cinemaBlue.opacity(0.23), in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(FilmilaColors.cinemaBlue.opacity(0.30)))
                 VStack(alignment: .leading, spacing: 4) {
                     Text(ar ? "الإشعارات" : "Notifications").font(.headline)
                     Text(ar ? "خلك قريب من السينما" : "Stay close to cinema")
@@ -259,7 +259,7 @@ struct PushPreferences: View {
             VStack(alignment: .leading, spacing: 8) {
                 Toggle(ar ? "الأفلام الجديدة والعروض" : "New films and offers",
                        isOn: Binding(get: { push.consent }, set: { push.setConsent($0) }))
-                    .tint(FilmilaColors.accent)
+                    .tint(FilmilaColors.primaryActionFill)
                     .frame(minHeight: 44)
                 Text(ar ? "أوافق على تلقي إشعارات الأفلام الجديدة والعروض التسويقية. يمكنك إيقافها في أي وقت." : "I agree to receive new film alerts and marketing offers. You can opt out at any time.")
                     .font(.footnote)

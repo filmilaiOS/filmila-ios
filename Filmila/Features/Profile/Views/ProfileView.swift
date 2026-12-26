@@ -90,6 +90,7 @@ struct ProfileView: View {
                 }
             }
             .padding(.horizontal, Spacing.lg)
+            .padding(.top, Spacing.md)
             .padding(.bottom, Spacing.xxl)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -192,7 +193,7 @@ struct ProfileView: View {
             VStack(spacing: 10) {
                 avatar.frame(width: 76, height: 76)
                 Text(displayName)
-                    .font(.filmilaTitle)
+                    .font(.filmilaDisplayMd)
                     .foregroundStyle(FilmilaColors.textPrimary)
                     .multilineTextAlignment(.center)
                 if let roleLabel {
@@ -205,7 +206,7 @@ struct ProfileView: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 24)
+            .padding(.vertical, 28)
             .background(FilmilaColors.surfaceElevated)
             .clipShape(RoundedRectangle(cornerRadius: 16))
             .overlay {
@@ -465,7 +466,7 @@ struct ProfileView: View {
         }
         .overlay {
             Circle()
-                .stroke(FilmilaColors.cinemaBlue.opacity(0.7), lineWidth: 2)
+                .stroke(FilmilaColors.cinemaBlue.opacity(0.75), lineWidth: 1.5)
         }
     }
 

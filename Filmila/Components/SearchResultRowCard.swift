@@ -9,10 +9,11 @@ struct SearchResultRowCard: View {
                 .frame(width: FilmListingPosterMetrics.rowWidth, height: FilmListingPosterMetrics.rowHeight)
                 .clipped()
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(FilmilaColors.cinemaBlue.opacity(0.28)))
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(film.displayTitle)
-                    .font(.filmilaBodyMedium)
+                    .font(.filmilaTitleSm)
                     .foregroundStyle(FilmilaColors.textPrimary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
@@ -40,6 +41,11 @@ struct SearchResultRowCard: View {
                 }
                 .font(.filmilaCaptionMd)
                 .foregroundStyle(FilmilaColors.textSecondary)
+                if let rating = film.averageRating, Film.hasDisplayableAverageRating(rating) {
+                    Label(Film.formattedAverageRating(rating), systemImage: "star.fill")
+                        .font(.system(.caption, design: .monospaced).weight(.medium))
+                        .foregroundStyle(FilmilaColors.cinemaCyan)
+                }
             }
 
             Spacer(minLength: 0)

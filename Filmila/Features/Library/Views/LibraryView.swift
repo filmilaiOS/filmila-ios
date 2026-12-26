@@ -148,15 +148,15 @@ struct LibraryView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     if count > 0 {
                         Text("\(count)")
-                            .font(.filmilaCaption)
-                            .foregroundStyle(FilmilaColors.textSecondary)
+                            .font(.system(.caption, design: .monospaced))
+                            .foregroundStyle(isSelected ? FilmilaColors.accent : FilmilaColors.textSecondary)
                     }
                 }
                 .foregroundStyle(isSelected ? FilmilaColors.accent : FilmilaColors.textSecondary)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 Rectangle()
                     .fill(isSelected ? FilmilaColors.accent : FilmilaColors.cardBorder)
-                    .frame(height: 2)
+                    .frame(height: isSelected ? 3 : 1)
             }
             .contentShape(Rectangle())
         }

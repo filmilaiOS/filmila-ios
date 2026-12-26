@@ -144,14 +144,17 @@ struct SearchView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.lg) {
-                Text(AppLanguage.prefersArabic ? "اكتشف" : "Discover")
-                    .font(.filmilaDisplay)
-                    .foregroundStyle(FilmilaColors.textPrimary)
-                    .padding(.horizontal, Spacing.lg)
-                Text(language.prefersArabic ? "ابحث عن أفلام قصيرة تستحق وقتك" : "Discover short films worth your time")
-                    .font(.filmilaCaption)
-                    .foregroundStyle(FilmilaColors.textSecondary)
-                    .padding(.horizontal, Spacing.lg)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(AppLanguage.prefersArabic ? "اكتشف" : "Discover")
+                        .font(.filmilaDisplayMd)
+                        .foregroundStyle(FilmilaColors.textPrimary)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(language.prefersArabic ? "أفلام قصيرة.. تستاهل وقتك." : "Short films worth your time.")
+                        .font(.filmilaCaption)
+                        .foregroundStyle(FilmilaColors.textSecondary)
+                }
+                .padding(.horizontal, Spacing.lg)
+                .padding(.top, Spacing.lg)
                 searchField
                 if vm.selectedGenre != nil || trimmedQuery.count >= 2 {
                     genreChips
@@ -269,7 +272,7 @@ struct SearchView: View {
             }
         }
         .padding(.horizontal, Spacing.md)
-        .padding(.vertical, 14)
+        .frame(minHeight: 50)
         .background(FilmilaColors.surfaceElevated)
         .clipShape(Capsule())
         .overlay(Capsule().strokeBorder(FilmilaColors.cardBorder, lineWidth: 1))
@@ -312,10 +315,17 @@ struct SearchView: View {
                                                     .clipped()
                                             }
                                             LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom)
-                                            Text(Film.localizedGenreName(genre))
-                                                .font(.filmilaBodyMedium)
-                                                .foregroundStyle(.white)
-                                                .padding(12)
+                                            HStack(alignment: .bottom, spacing: 6) {
+                                                Text(Film.localizedGenreName(genre))
+                                                    .font(.filmilaBodyMedium)
+                                                    .foregroundStyle(FilmilaColors.textPrimary)
+                                                    .lineLimit(2)
+                                                Spacer(minLength: 4)
+                                                Text("\(catalog.lazy.filter { $0.genre == genre }.count)")
+                                                    .font(.system(.caption, design: .monospaced).weight(.medium))
+                                                    .foregroundStyle(FilmilaColors.cinemaCyan)
+                                            }
+                                            .padding(12)
                                         }
                                     }
                                 }
@@ -347,11 +357,12 @@ struct SearchView: View {
                     } label: {
                         Text(item.label)
                             .font(.filmilaCaptionMd)
-                            .foregroundStyle(isSelected ? FilmilaColors.textInverse : FilmilaColors.textSecondary)
+                            .foregroundStyle(isSelected ? FilmilaColors.primaryActionForeground : FilmilaColors.textSecondary)
                             .padding(.horizontal, Spacing.md)
-                            .padding(.vertical, 10)
-                            .background(isSelected ? FilmilaColors.accent : FilmilaColors.surfaceElevated)
+                            .frame(minHeight: 44)
+                            .background(isSelected ? FilmilaColors.primaryActionFill : FilmilaColors.surfaceElevated)
                             .clipShape(Capsule())
+                            .overlay(Capsule().strokeBorder(FilmilaColors.cardBorder))
                     }
                     .buttonStyle(.plain)
                 }

@@ -5,7 +5,7 @@ struct SplashView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var logoOpacity = 0.0
 
-    private let logoWidth: CGFloat = 88
+    private let logoWidth: CGFloat = 96
 
     private var isArabic: Bool {
         locale.identifier.hasPrefix("ar")
@@ -15,17 +15,17 @@ struct SplashView: View {
         ZStack {
             FilmilaColors.splashBackground.ignoresSafeArea()
 
-            RadialGradient(colors: [FilmilaColors.accent.opacity(0.20), .clear], center: .center, startRadius: 8, endRadius: 215)
+            RadialGradient(colors: [FilmilaColors.accent.opacity(0.20), .clear], center: .center, startRadius: 8, endRadius: 240)
                 .ignoresSafeArea()
                 .accessibilityHidden(true)
             LinearGradient(colors: [.clear, FilmilaColors.cinemaBlue.opacity(0.09)], startPoint: .center, endPoint: .bottom)
                 .ignoresSafeArea()
                 .accessibilityHidden(true)
 
-            VStack(spacing: 18) {
+            VStack(spacing: 20) {
                 Capsule()
                     .fill(LinearGradient(colors: [FilmilaColors.cinemaBlue, FilmilaColors.cinemaCyan, FilmilaColors.accent], startPoint: .leading, endPoint: .trailing))
-                    .frame(width: 160, height: 4)
+                    .frame(width: 184, height: 4)
                     .accessibilityHidden(true)
                 Image("FilmilaLogo")
                     .resizable()
@@ -34,11 +34,11 @@ struct SplashView: View {
                     .padding(12)
                     .background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 24))
                     .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(FilmilaColors.cardBorder))
-                    .shadow(color: FilmilaColors.accent.opacity(0.22), radius: 22)
+                    .shadow(color: FilmilaColors.accent.opacity(0.24), radius: 25)
                     .accessibilityHidden(true)
 
                 Text(verbatim: isArabic ? "فلميلا" : "Filmila")
-                    .font(.filmilaDisplay)
+                    .font(.filmilaDisplayMd)
                     .foregroundStyle(FilmilaColors.textPrimary)
 
                 if isArabic {

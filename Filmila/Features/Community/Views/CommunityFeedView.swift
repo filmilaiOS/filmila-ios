@@ -316,18 +316,22 @@ struct CommunityFeedView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 4) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(tr("المجتمع", "Community")).font(.title.bold())
+                    Text(tr("المجتمع", "Community")).font(.filmilaDisplayMd).accessibilityAddTraits(.isHeader)
                     Text(tr("ملتقى صنّاع وعشاق الأفلام القصيرة", "A space for short film lovers and creators"))
                         .font(.caption).foregroundStyle(FilmilaColors.textSecondary)
                 }
                 Spacer(minLength: 0)
                 if auth.session != nil {
                     Button { showingProfile = true } label: {
-                        Image(systemName: "person.crop.circle").font(.title2).foregroundStyle(FilmilaColors.textPrimary).frame(width: 44, height: 44)
+                        Image(systemName: "person.crop.circle").font(.system(size: 19, weight: .medium)).foregroundStyle(FilmilaColors.cinemaCyan).frame(width: 44, height: 44)
+                            .background(FilmilaColors.surfaceElevated, in: Circle())
+                            .overlay(Circle().strokeBorder(FilmilaColors.cardBorder))
                     }.accessibilityLabel(tr("نشاطي السينمائي", "My cinema activity"))
                 }
                 Button { section = .explore } label: {
-                    Image(systemName: "magnifyingglass").font(.title2).foregroundStyle(FilmilaColors.textPrimary).frame(width: 44, height: 44)
+                    Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .medium)).foregroundStyle(FilmilaColors.textPrimary).frame(width: 44, height: 44)
+                        .background(FilmilaColors.surfaceElevated, in: Circle())
+                        .overlay(Circle().strokeBorder(FilmilaColors.cardBorder))
                 }.accessibilityLabel(tr("استكشف المجتمع", "Explore community"))
             }
             .padding(.vertical, 8)
@@ -409,7 +413,7 @@ struct CommunityFeedView: View {
                                 Label(tr("انضم للنقاش", "Join the discussion"), systemImage: "arrow.forward")
                                     .font(.caption.bold()).foregroundStyle(Color.white)
                                     .padding(.horizontal, 10).padding(.vertical, 6)
-                                    .background(FilmilaColors.accent, in: Capsule())
+                                    .background(FilmilaColors.primaryActionFill, in: Capsule())
                                     .frame(maxWidth: .infinity, alignment: .trailing)
                             }.frame(maxWidth: .infinity, alignment: .leading)
                         }
@@ -444,8 +448,8 @@ struct CommunityFeedView: View {
 
     private var cinemaCalendarPreview: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(tr("الأجندة السينمائية", "Cinema calendar"))
-                .font(.title2.bold())
+            Text(tr("تقويم السينما", "Cinema calendar"))
+                .font(.filmilaTitle)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
                     calendarPreviewCard(tr("عروض الأفلام", "Film screenings"), icon: "film")
@@ -466,10 +470,10 @@ struct CommunityFeedView: View {
                 .font(.caption2)
                 .foregroundStyle(FilmilaColors.textSecondary)
         }
-        .frame(width: 150, alignment: .leading)
+        .frame(width: 140, alignment: .leading)
         .padding(12)
-        .background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(FilmilaColors.cardBorder))
+        .background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(FilmilaColors.cardBorder))
     }
 
     // Local vector artwork: no network requests or external assets.
