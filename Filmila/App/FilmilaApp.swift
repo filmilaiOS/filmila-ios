@@ -22,6 +22,9 @@ struct FilmilaApp: App {
 
     var body: some Scene {
         WindowGroup {
+#if DEBUG && FILMILA_ISOLATED_TEST_HOST
+            Color.clear
+#else
             RootView()
                 .environment(\.container, container)
                 .environment(\.locale, language.locale)
@@ -37,6 +40,7 @@ struct FilmilaApp: App {
                 .onOpenURL { url in
                     container.deepLinkHandler.handle(url)
                 }
+#endif
         }
     }
 }

@@ -273,3 +273,55 @@ final class LibraryGridMetricsTests: XCTestCase {
             CGFloat(metrics.columns - 1) * Spacing.md + Spacing.lg * 2, 650.01)
     }
 }
+
+extension PlaybackBoundaryTests {
+    func testPrivateObjectKeysRequireSigningRatherThanBecomingNetworkURLs() {
+        for path in ["films/86/movie.mp4", "films/bunny/87", "/films/86/movie.mp4", "folder.with.dot/movie.mp4"] {
+            XCTAssertNil(PlaybackURLNormalizer.url(from: path))
+            let film = Film(id: 86, title: "Private fixture", videoUrl: path, price: 13,
+                            status: .approved, createdAt: Date())
+            XCTAssertNil(film.directPlaybackURL)
+        }
+    }
+
+    func testPlaybackURLRequiresHTTPSAndRejectsUserInfo() {
+        for raw in ["http://cdn.example.com/film.mp4", "file:///tmp/film.mp4",
+                    "javascript:alert(1)", "https://user:pass@cdn.example.com/film.mp4",
+                    "https://films/86/movie.mp4", "https://localhost/film.mp4"] {
+            XCTAssertNil(PlaybackURLNormalizer.url(from: raw))
+        }
+        XCTAssertNotNil(PlaybackURLNormalizer.url(from: "https://cdn.example.com/film.m3u8"))
+        XCTAssertNotNil(PlaybackURLNormalizer.url(from: "//cdn.example.com/film.m3u8"))
+    }
+
+    func testCatalogSignedURLsAreRefreshedButSigningResponseRemainsUsable() {
+        for raw in ["https://bucket.s3.amazonaws.com/movie.mp4",
+                    "https://cdn.example.com/movie.mp4?Expires=10&Signature=example&Key-Pair-Id=test",
+                    "https://bucket.s3.amazonaws.com/movie.mp4?X-Amz-Signature=test"] {
+            guard let url = PlaybackURLNormalizer.url(from: raw) else {
+                XCTFail("Valid HTTPS signing response rejected")
+                continue
+            }
+            XCTAssertTrue(PlaybackURLNormalizer.requiresPlaybackSigning(url))
+            let film = Film(id: 87, title: "Signed fixture", videoUrl: raw, price: 13,
+                            status: .approved, createdAt: Date())
+            XCTAssertNil(film.directPlaybackURL)
+        }
+        let publicFilm = Film(id: 99, title: "Public fixture", hlsUrl: "https://cdn.example.com/public.m3u8",
+                              price: 0, status: .approved, createdAt: Date())
+        XCTAssertEqual(publicFilm.directPlaybackURL?.host, "cdn.example.com")
+        let paidFilm = Film(id: 98, title: "Paid fixture", hlsUrl: "https://cdn.example.com/paid.m3u8",
+                            price: 13, status: .approved, createdAt: Date())
+        XCTAssertNil(paidFilm.directPlaybackURL)
+    }
+}
+
+#if FILMILA_ISOLATED_TEST_HOST
+final class IsolatedHostTests: XCTestCase {
+    func testTestBuildCannotUseProductionEndpoints() {
+        XCTAssertEqual(Env.supabaseURL.host, "filmila-ci.invalid")
+        XCTAssertEqual(Env.apiBaseURL.host, "filmila-ci.invalid")
+        XCTAssertEqual(Env.supabaseAnonKey, "filmila-test-no-credentials")
+    }
+}
+#endif

@@ -13,16 +13,27 @@ final class DeepLinkHandler: DeepLinkHandlerProtocol, ObservableObject {
     func handle(_ url: URL) {
         Task { @MainActor in
             let route = Self.parseRoute(from: url)
-            let fields = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-            let hasAuthPayload = fields.contains { ["code", "access_token"].contains($0.name) }
-                || url.fragment?.contains("access_token=") == true
-            if route == nil || hasAuthPayload {
+            if Self.canConsumeAuthCallback(url) {
                 if (try? await SupabaseManager.shared.client.auth.session(from: url)) != nil {
                     await LiveAppContainer.shared?.sharedAuthService.restoreSession()
                 }
             }
             if let route { self.pendingRoute = route }
         }
+    }
+
+    /// Only explicitly credential-bearing links on the app's trusted schemes/hosts
+    /// should be handed to the auth SDK. A malformed content link is not an auth callback.
+    static func canConsumeAuthCallback(_ url: URL) -> Bool {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              components.user == nil, components.password == nil else { return false }
+        let scheme = components.scheme?.lowercased()
+        let host = components.host?.lowercased() ?? ""
+        guard scheme == "filmila" || (scheme == "https" &&
+            (host == "filmila.com" || host.hasSuffix(".filmila.com"))) else { return false }
+        return components.queryItems?.contains {
+            ["code", "access_token"].contains($0.name) && !($0.value ?? "").isEmpty
+        } == true || components.fragment?.contains("access_token=") == true
     }
 
     /// Parses filmila.com / `filmila://` routes. Hosts: `filmila.com`, `www.filmila.com`; scheme `filmila` as fallback.
@@ -50,16 +61,16 @@ final class DeepLinkHandler: DeepLinkHandlerProtocol, ObservableObject {
                     .first(where: { $0.name == "filmId" })?
                     .value
                     .flatMap(Int.init)
-                return .paymentComplete(filmId: filmId)
+                return .paymentComplete(filmId: filmId.flatMap { $0 > 0 ? $0 : nil })
             }
             if host == "payment-cancelled" {
                 let filmId = components.queryItems?
                     .first(where: { $0.name == "filmId" })?
                     .value
                     .flatMap(Int.init)
-                return .paymentCancelled(filmId: filmId)
+                return .paymentCancelled(filmId: filmId.flatMap { $0 > 0 ? $0 : nil })
             }
-            if host == "films", let id = segments.first.flatMap(Int.init) {
+            if host == "films", let id = segments.first.flatMap(Int.init), id > 0 {
                 return .filmDetail(filmId: id)
             }
             if host == "profile", segments.isEmpty {
@@ -80,7 +91,7 @@ final class DeepLinkHandler: DeepLinkHandlerProtocol, ObservableObject {
             }
         }
 
-        if segments.first == "films", segments.count >= 2, let id = Int(segments[1]) {
+        if segments.first == "films", segments.count >= 2, let id = Int(segments[1]), id > 0 {
             return .filmDetail(filmId: id)
         }
 

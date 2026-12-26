@@ -55,3 +55,28 @@ final class AuthServiceTests: XCTestCase {
         XCTAssertNoThrow(try AuthViewerRoleValidator.requireAllowedProfileRole("  filmmaker  "))
     }
 }
+
+extension AuthServiceTests {
+    func testMalformedFilmIDsCannotOpenViewerDetails() {
+        for value in ["filmila://films/0", "filmila://films/-1",
+                      "https://filmila.com/films/0", "https://www.filmila.com/films/-3"] {
+            XCTAssertNil(DeepLinkHandler.parseRoute(from: URL(string: value)!))
+        }
+        XCTAssertEqual(DeepLinkHandler.parseRoute(from: URL(string: "filmila://payment-complete?filmId=-1")!),
+                       .paymentComplete(filmId: nil))
+        XCTAssertEqual(DeepLinkHandler.parseRoute(from: URL(string: "filmila://payment-complete?filmId=87")!),
+                       .paymentComplete(filmId: 87))
+    }
+}
+
+extension AuthServiceTests {
+    func testAuthCallbackRequiresTrustedOriginAndAuthPayload() {
+        XCTAssertTrue(DeepLinkHandler.canConsumeAuthCallback(URL(string: "filmila://auth/callback?code=sample")!))
+        XCTAssertTrue(DeepLinkHandler.canConsumeAuthCallback(URL(string: "https://www.filmila.com/auth#access_token=sample")!))
+        for raw in ["filmila://films/87", "filmila://auth/callback?code=",
+                    "https://example.org/auth?code=sample", "http://filmila.com/auth?code=sample",
+                    "https://filmila.com.example.org/auth?code=sample"] {
+            XCTAssertFalse(DeepLinkHandler.canConsumeAuthCallback(URL(string: raw)!))
+        }
+    }
+}

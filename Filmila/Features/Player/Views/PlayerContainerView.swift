@@ -123,7 +123,8 @@ struct PlayerContainerView: View {
         vm.playerService.cleanup()
         do {
             let result = try await SupabaseManager.shared.client.from("films")
-                .select("video_provider").eq("id", value: filmId).single().execute()
+                .select("video_provider").eq("id", value: filmId)
+                .eq("status", value: "approved").single().execute()
             let selected = try PlaybackProvider.decode(result.data, legacyPath: legacyVideoPath)
             guard !Task.isCancelled, !isClosing, run == attempt, !loadFailed, viewer == auth.session?.user.id else { return }
             provider = selected

@@ -1,3 +1,4 @@
+import Combine
 import AVFoundation
 import Foundation
 
@@ -514,7 +515,7 @@ final class HLSPlayerService: ObservableObject {
             "resolvePlaybackURL forceSignedRefresh=\(forceSignedRefresh)",
             filmId: film.id
         )
-        if !forceSignedRefresh, let direct = film.directPlaybackURL {
+        if let direct = film.directPlaybackURL {
             PlaybackLogger.log("resolvePlaybackURL using direct catalog URL (no signing)", filmId: film.id)
             return direct
         }
