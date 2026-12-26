@@ -50,6 +50,8 @@ struct NotificationsView: View {
         .refreshable { await vm.load() }
         .navigationTitle(String(localized: "notifications_title"))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .toolbar(.hidden, for: .tabBar)
         .task {
             await vm.load()
         }

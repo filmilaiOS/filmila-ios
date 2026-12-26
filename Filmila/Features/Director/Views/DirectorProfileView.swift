@@ -45,6 +45,8 @@ struct DirectorProfileView: View {
         .background(FilmilaColors.background.ignoresSafeArea())
         .navigationTitle(vm.profile?.resolvedDisplayName ?? language.localized("director_profile_title"))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .toolbar(.hidden, for: .tabBar)
         .task {
             await vm.load()
         }

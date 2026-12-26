@@ -155,6 +155,7 @@ struct CommunityFeedView: View {
             .frame(maxWidth: .infinity)
         }
         .background(FilmilaColors.background.ignoresSafeArea())
+        .scrollDismissesKeyboard(.interactively)
         .navigationDestination(isPresented: Binding(get: { selectedPostID != nil }, set: { if !$0 { selectedPostID = nil; detailFilm = nil } })) {
             Group {
                 if let id = selectedPostID, let post = socialPosts.first(where: { $0.id == id }) {
@@ -189,6 +190,7 @@ struct CommunityFeedView: View {
             .background(FilmilaColors.background.ignoresSafeArea())
             .navigationTitle(tr("المنشور", "Post"))
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.visible, for: .navigationBar)
             .toolbar(.hidden, for: .tabBar)
         }
         .navigationBarTitleDisplayMode(.inline)
@@ -207,17 +209,19 @@ struct CommunityFeedView: View {
         .sheet(isPresented: $composing) { composer }
         .sheet(item: $editingPost) { post in
             NavigationStack {
-                VStack(alignment: .leading, spacing: 12) {
-                    TextEditor(text: $editDraft)
-                        .scrollContentBackground(.hidden)
-                        .frame(minHeight: 120, maxHeight: 220)
-                        .padding(8)
-                        .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 12))
-                    Text("\(editDraft.count)/2000").font(.caption).foregroundStyle(FilmilaColors.textSecondary)
-                    if let editError { Text(editError).font(.caption).foregroundStyle(FilmilaColors.destructive) }
-                    Spacer()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        TextEditor(text: $editDraft)
+                            .scrollContentBackground(.hidden)
+                            .frame(minHeight: 120, maxHeight: 220)
+                            .padding(8)
+                            .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 12))
+                        Text("\(editDraft.count)/2000").font(.caption).foregroundStyle(editDraft.count > 2000 ? FilmilaColors.destructive : FilmilaColors.textSecondary)
+                        if let editError { Text(editError).font(.caption).foregroundStyle(FilmilaColors.destructive) }
+                    }
+                    .padding(20)
                 }
-                .padding(20)
+                .scrollDismissesKeyboard(.interactively)
                 .background(FilmilaColors.background)
                 .navigationTitle(tr("تعديل المنشور", "Edit post"))
                 .navigationBarTitleDisplayMode(.inline)
@@ -1191,54 +1195,64 @@ struct CommunityFeedView: View {
 
     private var composer: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 16) {
-                if auth.session == nil {
-                    Text(tr("سجل دخولك بحساب فلميلا أولاً", "Sign in to Filmila first"))
-                } else {
-                    if needsProfile {
-                        Text(tr("اختر اسمك في سوشل", "Set up your Social profile")).font(.headline)
-                        TextField(tr("الاسم الظاهر", "Display name"), text: $displayName).textFieldStyle(.roundedBorder)
-                        TextField(tr("اسم المستخدم", "Username"), text: $handle).textInputAutocapitalization(.never).autocorrectionDisabled().textFieldStyle(.roundedBorder)
-                    }
-                    ZStack(alignment: .topLeading) {
-                        if draft.isEmpty { Text(tr("ما الذي تريد مشاركته مع المجتمع؟", "What would you like to share?")).foregroundStyle(FilmilaColors.textSecondary).padding(12).allowsHitTesting(false) }
-                        TextEditor(text: $draft).scrollContentBackground(.hidden).frame(minHeight: 150, maxHeight: 220).padding(4)
-                            .disabled(publishing)
-                    }
-                    .background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 16))
-                    .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(FilmilaColors.cardBorder))
-                    HStack {
-                        PhotosPicker(selection: $photo, matching: .images) {
-                            Label(tr("إضافة صورة", "Add photo"), systemImage: "photo")
-                                .foregroundStyle(FilmilaColors.accent)
-                                .frame(minHeight: 44)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if auth.session == nil {
+                        Text(tr("سجل دخولك بحساب فلميلا أولاً", "Sign in to Filmila first"))
+                    } else {
+                        if needsProfile {
+                            Text(tr("اختر اسمك في سوشل", "Set up your Social profile")).font(.headline)
+                            TextField(tr("الاسم الظاهر", "Display name"), text: $displayName).textFieldStyle(.roundedBorder)
+                            TextField(tr("اسم المستخدم", "Username"), text: $handle).textInputAutocapitalization(.never).autocorrectionDisabled().textFieldStyle(.roundedBorder)
                         }
-                        .disabled(publishing)
-                        Spacer()
-                        Text("\(draft.count)/2000")
-                            .font(.system(.caption, design: .monospaced))
-                            .foregroundStyle(FilmilaColors.textSecondary)
+                        ZStack(alignment: .topLeading) {
+                            if draft.isEmpty { Text(tr("ما الذي تريد مشاركته مع المجتمع؟", "What would you like to share?")).foregroundStyle(FilmilaColors.textSecondary).padding(12).allowsHitTesting(false) }
+                            TextEditor(text: $draft).scrollContentBackground(.hidden).frame(minHeight: 150, maxHeight: 220).padding(4)
+                                .disabled(publishing)
+                        }
+                        .background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 16))
+                        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(FilmilaColors.cardBorder))
+                        HStack {
+                            PhotosPicker(selection: $photo, matching: .images) {
+                                Label(tr("إضافة صورة", "Add photo"), systemImage: "photo")
+                                    .foregroundStyle(FilmilaColors.accent)
+                                    .frame(minHeight: 44)
+                            }
+                            .disabled(publishing)
+                            Spacer()
+                            Text("\(draft.count)/2000")
+                                .font(.system(.caption, design: .monospaced))
+                                .foregroundStyle(draft.count > 2000 ? FilmilaColors.destructive : FilmilaColors.textSecondary)
+                        }
+                        if photoLoading {
+                            ProgressView(tr("جاري تجهيز الصورة", "Preparing photo"))
+                        }
+                        if let photoData, let image = UIImage(data: photoData) {
+                            Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 120)
+                        }
+                        if photo != nil {
+                            Button(tr("إزالة الصورة", "Remove photo")) {
+                                photo = nil; self.photoData = nil; preparedPhotoItem = nil; photoLoading = false; publishError = nil
+                            }.disabled(publishing)
+                        }
                     }
-                    if photoLoading {
-                        ProgressView(tr("جاري تجهيز الصورة", "Preparing photo"))
-                    }
-                    if let photoData, let image = UIImage(data: photoData) {
-                        Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 120)
-                    }
-                    if photo != nil {
-                        Button(tr("إزالة الصورة", "Remove photo")) {
-                            photo = nil; self.photoData = nil; preparedPhotoItem = nil; photoLoading = false; publishError = nil
-                        }.disabled(publishing)
-                    }
+                    if let publishError { Text(publishError).font(.caption).foregroundStyle(FilmilaColors.destructive) }
                 }
-                if let publishError { Text(publishError).font(.caption).foregroundStyle(FilmilaColors.destructive) }
-                Spacer()
-            }.padding(20).background(FilmilaColors.background)
+                .padding(20)
+                .frame(maxWidth: 650)
+                .frame(maxWidth: .infinity, alignment: .top)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .background(FilmilaColors.background)
             .navigationTitle(tr("منشور جديد", "New post")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("إلغاء", "Cancel")) { composing = false }.disabled(publishing) }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(tr("نشر", "Post")) { Task { await publish() } }
+                    Button { Task { await publish() } } label: {
+                        if publishing { ProgressView().tint(FilmilaColors.accent) }
+                        else { Text(tr("نشر", "Post")) }
+                    }
+                        .accessibilityLabel(tr("نشر", "Post"))
                         .disabled(publishing || photoLoading || (photo != nil && (photoData == nil || photo != preparedPhotoItem)) || auth.session == nil || draft.count > 2000 || (draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && photoData == nil))
                 }
             }.interactiveDismissDisabled(publishing)
@@ -1765,6 +1779,8 @@ private struct SocialCuratedMovieDetailView: View {
         }
         .background(FilmilaColors.background.ignoresSafeArea())
         .navigationTitle(movie.title).navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .toolbar(.hidden, for: .tabBar)
         .task { await load() }
     }
 
@@ -1851,6 +1867,7 @@ private struct NativeSocialEngagement: View {
     @State private var expanded = false
     @State private var draft = ""
     @State private var busy = false
+    @State private var sendingReply = false
     @State private var error: String?
     private struct Like: Codable { let user_id: UUID }
     private struct Reply: Decodable, Identifiable { let id: UUID; let user_id: UUID; let content: String; let created_at: String? }
@@ -1873,7 +1890,7 @@ private struct NativeSocialEngagement: View {
                         Divider()
                         Text(tr("الردود والنقاش", "Replies and discussion")).font(.headline)
                         replyList
-                        errorView
+                        if auth.session == nil { errorView }
                     }.padding(16)
                 }
                 .scrollDismissesKeyboard(.interactively)
@@ -1887,10 +1904,15 @@ private struct NativeSocialEngagement: View {
                         replyList
                         if auth.session != nil { composer }
                     }
-                    errorView
+                    if !(expanded || showReplies) || auth.session == nil { errorView }
                 }
             }
-        }.task(id: EngagementTaskKey(postID: postID, viewer: auth.session?.user.id,
+        }
+        .onChange(of: auth.session?.user.id) { _ in
+            draft = ""
+            replyFocused = false
+        }
+        .task(id: EngagementTaskKey(postID: postID, viewer: auth.session?.user.id,
                                     full: needsFullReplies, feedState: feedState)) {
             await synchronizeEngagement()
         }
@@ -1986,21 +2008,38 @@ private struct NativeSocialEngagement: View {
     }
 
     private var composer: some View {
-        HStack(alignment: .bottom, spacing: 10) {
-            TextField(tr("اكتب ردك...", "Write a reply..."), text: $draft, axis: .vertical)
-                .lineLimit(1...5)
-                .focused($replyFocused)
-                .padding(12)
-                .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 20))
-            Button { Task { await send() } } label: {
-                Image(systemName: "arrow.up").font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(Color.white)
+        VStack(alignment: .leading, spacing: 6) {
+            if draft.count > 900 {
+                Text("\(draft.count)/1000")
+                    .font(.caption)
+                    .foregroundStyle(draft.count > 1000 ? FilmilaColors.destructive : FilmilaColors.textSecondary)
+            }
+            errorView
+            HStack(alignment: .bottom, spacing: 10) {
+                TextField(tr("اكتب ردك...", "Write a reply..."), text: $draft, axis: .vertical)
+                    .lineLimit(1...4)
+                    .focused($replyFocused)
+                    .padding(12)
+                    .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 20))
+                    .disabled(busy)
+                Button { Task { await send() } } label: {
+                    Group {
+                        if sendingReply { ProgressView().tint(FilmilaColors.primaryActionForeground) }
+                        else { Image(systemName: "arrow.up").font(.system(size: 17, weight: .semibold)) }
+                    }
+                    .foregroundStyle(FilmilaColors.primaryActionForeground)
                     .frame(width: 44, height: 44)
-                    .background(FilmilaColors.accent.opacity(canSend ? 1 : 0.35), in: Circle())
-            }.buttonStyle(.plain).disabled(!canSend)
+                    .background(FilmilaColors.primaryActionFill.opacity(canSend ? 1 : 0.35), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!canSend)
                 .accessibilityLabel(tr("إرسال", "Send"))
-        }.padding(.horizontal, 16).padding(.vertical, 10)
-            .background(FilmilaColors.background)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(FilmilaColors.surfaceElevated)
+        .overlay(alignment: .top) { Rectangle().fill(FilmilaColors.cardBorder).frame(height: 1) }
     }
 
     private var canSend: Bool {
@@ -2065,15 +2104,23 @@ private struct NativeSocialEngagement: View {
         guard let uid = auth.session?.user.id, !busy else { return }
         let content = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !content.isEmpty, content.count <= 1000 else { return }
-        busy = true; defer { busy = false }
+        busy = true
+        sendingReply = true
+        defer { busy = false; sendingReply = false }
         do {
             loadGeneration += 1
             likesReady = false
             try await client.from("social_post_replies").insert(NewReply(post_id: postID, user_id: uid, content: content)).execute()
-            if draft.trimmingCharacters(in: .whitespacesAndNewlines) == content { draft = "" }
+            guard uid == auth.session?.user.id else { return }
+            if draft.trimmingCharacters(in: .whitespacesAndNewlines) == content {
+                draft = ""
+                replyFocused = false
+            }
             await load()
         } catch {
+            guard uid == auth.session?.user.id else { return }
             await load()
+            guard uid == auth.session?.user.id else { return }
             self.error = tr("تعذر إرسال الرد", "Could not send reply")
         }
     }

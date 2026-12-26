@@ -286,3 +286,5 @@
 
 "film_comments_load_failed" = "Could not load comments.";
 "film_comment_refresh_failed" = "Your comment was sent, but the list could not refresh. Reload comments.";
+
+"detail_sign_in_to_comment" = "Sign in to comment on the film";

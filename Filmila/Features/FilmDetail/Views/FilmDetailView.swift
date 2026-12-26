@@ -20,6 +20,7 @@ struct FilmDetailView: View {
     @Environment(\.shellNavigation) private var shellNavigation
     @StateObject private var vm: FilmDetailViewModel
     @State private var commentDraft = ""
+    @FocusState private var commentFocused: Bool
     @State private var playbackFilm: Film?
     @State private var userStarBinding: Int = 0
     @State private var showRatingSheet = false
@@ -34,40 +35,49 @@ struct FilmDetailView: View {
     var body: some View {
         Group {
             if let film = vm.film {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: Spacing.lg) {
-                        FilmHeroView(
-                            film: film,
-                            container: container,
-                            averageRating: vm.averageRating,
-                            ratingCount: vm.ratingCount,
-                            filmmaker: vm.filmmakerProfile,
-                            showsDirector: false
-                        )
-                        actionButtons(film: film)
-                        if let message = vm.errorMessage {
-                            Text(message)
-                                .font(.filmilaCaption)
-                                .foregroundStyle(FilmilaColors.destructive)
-                                .padding(.horizontal, Spacing.lg)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: Spacing.lg) {
+                            FilmHeroView(
+                                film: film,
+                                container: container,
+                                averageRating: vm.averageRating,
+                                ratingCount: vm.ratingCount,
+                                filmmaker: vm.filmmakerProfile,
+                                showsDirector: false
+                            )
+                            actionButtons(film: film)
+                            if let message = vm.errorMessage {
+                                Text(message)
+                                    .font(.filmilaCaption)
+                                    .foregroundStyle(FilmilaColors.destructive)
+                                    .padding(.horizontal, Spacing.lg)
+                            }
+                            descriptionSection(film: film)
+                            if let filmmaker = vm.filmmakerProfile {
+                                FilmHeroView(film: film, container: container).directorSection(filmmaker)
+                            }
+                            Divider().padding(.horizontal, Spacing.lg)
+                            ratingReviewsSection
+                            if vm.ratingsFailed {
+                                Button(language.localized("home_retry")) { Task { await vm.refreshRatingSummary() } }
+                                    .font(.filmilaCaptionMd)
+                                    .frame(minHeight: 44)
+                                    .padding(.horizontal, Spacing.lg)
+                            }
+                            commentsSection
+                                .id("film-comments")
                         }
-                        descriptionSection(film: film)
-                        if let filmmaker = vm.filmmakerProfile {
-                            FilmHeroView(film: film, container: container).directorSection(filmmaker)
-                        }
-                        Divider().padding(.horizontal, Spacing.lg)
-                        ratingReviewsSection
-                        if vm.ratingsFailed {
-                            Button(language.localized("home_retry")) { Task { await vm.refreshRatingSummary() } }
-                                .font(.filmilaCaptionMd)
-                                .frame(minHeight: 44)
-                                .padding(.horizontal, Spacing.lg)
-                        }
-                        commentsSection
+                        .padding(.bottom, Spacing.xxl)
                     }
-                    .padding(.bottom, Spacing.xxl)
+                    .scrollDismissesKeyboard(.interactively)
+                    .onChange(of: commentFocused) { focused in
+                        if focused { proxy.scrollTo("film-comments", anchor: .top) }
+                    }
                 }
-                .scrollDismissesKeyboard(.interactively)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if auth.session != nil { commentComposer }
+                }
                 .background(FilmilaColors.background.ignoresSafeArea())
                 .fullScreenCover(item: $playbackFilm) { film in
                     PlayerContainerView(film: film, container: container, networkMonitor: networkMonitor)
@@ -142,8 +152,11 @@ struct FilmDetailView: View {
         }
         .navigationTitle(vm.film?.displayTitle ?? language.localized("detail_title"))
         .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: auth.session?.user.id) { viewer in
-            if viewer == nil { commentDraft = "" }
+        .toolbar(.visible, for: .navigationBar)
+        .toolbar(.hidden, for: .tabBar)
+        .onChange(of: auth.session?.user.id) { _ in
+            commentDraft = ""
+            commentFocused = false
         }
         .task(id: auth.session?.user.id) {
             await vm.load(viewer: auth.session?.user.id)
@@ -444,7 +457,7 @@ struct FilmDetailView: View {
     }
 
     private var commentsSection: some View {
-        VStack(alignment: .leading, spacing: Spacing.sm) {
+        LazyVStack(alignment: .leading, spacing: Spacing.sm) {
             Text(language.localized("detail_comments_heading"))
                 .font(.filmilaTitleSm)
                 .foregroundStyle(FilmilaColors.textPrimary)
@@ -472,32 +485,80 @@ struct FilmDetailView: View {
                     .padding(.horizontal, Spacing.lg)
             }
 
-            HStack(alignment: .bottom, spacing: Spacing.sm) {
-                TextField(language.localized("detail_comment_placeholder"), text: $commentDraft, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .padding(Spacing.md)
-                    .background(FilmilaColors.surfaceElevated)
-                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(FilmilaColors.cardBorder))
-                    .lineLimit(1 ... 4)
-
-                Button {
-                    guard auth.session != nil else { shellNavigation.presentFilmLogin(filmId); return }
-                    let text = commentDraft
-                    Task {
-                        if await vm.submitComment(text), commentDraft == text { commentDraft = "" }
-                    }
-                } label: {
-                    Image(systemName: "arrow.up.circle.fill")
-                        .font(.filmilaIconDetail)
-                        .frame(width: 44, height: 44)
+            if vm.comments.isEmpty && !vm.commentsLoading && !vm.commentsFailed {
+                Text(language.localized("community_comments_empty"))
+                    .font(.filmilaBody)
+                    .foregroundStyle(FilmilaColors.textSecondary)
+                    .padding(.horizontal, Spacing.lg)
+            }
+            if auth.session == nil {
+                Button { shellNavigation.presentFilmLogin(filmId) } label: {
+                    Label(language.localized("detail_sign_in_to_comment"), systemImage: "bubble.left")
+                        .font(.filmilaBodyMedium)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                         .foregroundStyle(FilmilaColors.accent)
                 }
-                .accessibilityLabel(Text(language.localized("community_send_comment")))
-                .disabled(vm.sendingComment || commentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .buttonStyle(.plain)
+                .padding(.horizontal, Spacing.lg)
             }
-            .padding(.horizontal, Spacing.lg)
         }
+    }
+
+    private var commentComposer: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let message = vm.commentFeedbackMessage {
+                Text(message)
+                    .font(.filmilaCaption)
+                    .foregroundStyle(FilmilaColors.textSecondary)
+                    .accessibilityLabel(Text(message))
+            }
+
+            if let viewer = auth.session?.user.id {
+                HStack(alignment: .bottom, spacing: Spacing.sm) {
+                    TextField(language.localized("detail_comment_placeholder"), text: $commentDraft, axis: .vertical)
+                        .textFieldStyle(.plain)
+                        .font(.filmilaBody)
+                        .padding(Spacing.md)
+                        .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 22))
+                        .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(FilmilaColors.cardBorder))
+                        .lineLimit(1...4)
+                        .focused($commentFocused)
+                        .disabled(vm.sendingComment)
+                    Button {
+                        let text = commentDraft
+                        Task {
+                            if await vm.submitComment(text), viewer == auth.session?.user.id, commentDraft == text {
+                                commentDraft = ""
+                                commentFocused = false
+                            }
+                        }
+                    } label: {
+                        Group {
+                            if vm.sendingComment {
+                                ProgressView().tint(FilmilaColors.primaryActionForeground)
+                            } else {
+                                Image(systemName: "arrow.up").font(.system(size: 17, weight: .semibold))
+                            }
+                        }
+                        .frame(width: 44, height: 44)
+                        .foregroundStyle(FilmilaColors.primaryActionForeground)
+                        .background(FilmilaColors.primaryActionFill.opacity(canSendComment ? 1 : 0.4), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(language.localized("community_send_comment")))
+                    .disabled(!canSendComment)
+                }
+            }
+        }
+        .padding(.horizontal, Spacing.lg)
+        .padding(.vertical, 8)
+        .background(FilmilaColors.surfaceElevated)
+        .overlay(alignment: .top) { Rectangle().fill(FilmilaColors.cardBorder).frame(height: 1) }
+    }
+
+    private var canSendComment: Bool {
+        auth.session != nil && vm.viewerID == auth.session?.user.id && !vm.sendingComment &&
+            !commentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
 }

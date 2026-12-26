@@ -31,7 +31,6 @@ struct MainTabView: View {
     @State private var comingSoonTitle: String?
     @State private var presentedFilm: PresentedFilm?
     @State private var externalSearchQuery: String?
-    @State private var visibleRoots: Set<Int> = []
     @State private var keyboardVisible = false
 
     init(container: AppContainer) {
@@ -88,8 +87,7 @@ struct MainTabView: View {
                         onWatchlistAuthRequired: { authSheet = .login }
                     )
                 }
-                .onAppear { visibleRoots.insert(MainTabTag.home) }
-                .onDisappear { visibleRoots.remove(MainTabTag.home) }
+                .safeAreaInset(edge: .bottom, spacing: 0) { rootTabBar }
                 .toolbar(.hidden, for: .tabBar)
             }
             .tabItem {
@@ -108,8 +106,7 @@ struct MainTabView: View {
                         )
                     )
                 }
-                .onAppear { visibleRoots.insert(MainTabTag.search) }
-                .onDisappear { visibleRoots.remove(MainTabTag.search) }
+                .safeAreaInset(edge: .bottom, spacing: 0) { rootTabBar }
                 .toolbar(.hidden, for: .tabBar)
             }
             .tabItem {
@@ -122,8 +119,7 @@ struct MainTabView: View {
                 CommunityFeedView(container: container, embeddedInTab: true)
                     .id(auth.session?.user.id)
                     .toolbar(.hidden, for: .navigationBar)
-                .onAppear { visibleRoots.insert(MainTabTag.community) }
-                .onDisappear { visibleRoots.remove(MainTabTag.community) }
+                .safeAreaInset(edge: .bottom, spacing: 0) { rootTabBar }
                 .toolbar(.hidden, for: .tabBar)
             }
             .tabItem {
@@ -141,8 +137,7 @@ struct MainTabView: View {
                     )
                     .id(auth.session?.user.id)
                 }
-                .onAppear { visibleRoots.insert(MainTabTag.watchlist) }
-                .onDisappear { visibleRoots.remove(MainTabTag.watchlist) }
+                .safeAreaInset(edge: .bottom, spacing: 0) { rootTabBar }
                 .toolbar(.hidden, for: .tabBar)
             }
             .tabItem {
@@ -158,8 +153,7 @@ struct MainTabView: View {
                         onCreateAccount: { authSheet = .register }
                     )
                 }
-                .onAppear { visibleRoots.insert(MainTabTag.profile) }
-                .onDisappear { visibleRoots.remove(MainTabTag.profile) }
+                .safeAreaInset(edge: .bottom, spacing: 0) { rootTabBar }
                 .toolbar(.hidden, for: .tabBar)
             }
             .tabItem {
@@ -171,11 +165,6 @@ struct MainTabView: View {
         .background(FilmilaColors.background.ignoresSafeArea())
         .tint(FilmilaColors.accent)
         .toolbar(.hidden, for: .tabBar)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !isDrawerOpen && !keyboardVisible && visibleFilmID == nil && visibleRoots.contains(selectedTab) {
-                filmilaTabBar
-            }
-        }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             keyboardVisible = true
         }
@@ -189,6 +178,7 @@ struct MainTabView: View {
                 authSheet = nil
                 linkedFilmAuth = nil
             } else {
+                isDrawerOpen = false
                 selectedTab = MainTabTag.home
             }
         }
@@ -219,6 +209,15 @@ struct MainTabView: View {
             }
         } message: {
             Text(String(localized: "shell_coming_soon_body"))
+        }
+    }
+
+    // Each navigation root owns its own chrome. Pushed destinations cannot
+    // inherit a parent-level overlay, even during keyboard or back transitions.
+    @ViewBuilder
+    private var rootTabBar: some View {
+        if !isDrawerOpen && !keyboardVisible {
+            filmilaTabBar
         }
     }
 

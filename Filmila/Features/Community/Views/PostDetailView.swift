@@ -123,6 +123,10 @@ struct PostDetailView: View {
         .toolbar(.visible, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: auth.session?.user.id) { _ in
+            commentDraft = ""
+            isCommentFocused = false
+        }
         .task {
             await vm.load()
         }
@@ -316,8 +320,10 @@ struct PostDetailView: View {
                         .disabled(vm.isSubmittingComment)
                     Button {
                         Task {
-                            let submitted = await vm.submitComment(commentDraft)
-                            if submitted {
+                            let text = commentDraft
+                            let viewer = auth.session?.user.id
+                            let submitted = await vm.submitComment(text)
+                            if submitted, viewer == auth.session?.user.id, commentDraft == text {
                                 commentDraft = ""
                                 isCommentFocused = false
                             }
@@ -337,7 +343,8 @@ struct PostDetailView: View {
                     .disabled(vm.isSubmittingComment || commentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || commentDraft.count > 2000)
                 }
                 if commentDraft.count > 1800 {
-                    Text("\(commentDraft.count)/2000").font(.caption).foregroundStyle(FilmilaColors.textMuted)
+                    Text("\(commentDraft.count)/2000").font(.caption)
+                        .foregroundStyle(commentDraft.count > 2000 ? FilmilaColors.destructive : FilmilaColors.textMuted)
                 }
                 if let error = vm.commentError {
                     Text(error)

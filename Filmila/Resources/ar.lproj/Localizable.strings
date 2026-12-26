@@ -286,3 +286,5 @@
 
 "film_comments_load_failed" = "تعذّر تحميل التعليقات.";
 "film_comment_refresh_failed" = "تم إرسال تعليقك، لكن تعذّر تحديث القائمة. أعد تحميل التعليقات.";
+
+"detail_sign_in_to_comment" = "سجّل الدخول للتعليق على الفيلم";

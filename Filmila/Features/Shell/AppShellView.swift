@@ -8,40 +8,42 @@ struct AppShellView<Content: View>: View {
     @Environment(\.shellNavigation) private var shellNavigation
 
     var body: some View {
-        ZStack(alignment: .leading) {
-            VStack(spacing: 0) {
-                if showsHeader {
-                    AppHeaderView {
-                        withAnimation(.easeInOut(duration: 0.25)) {
-                            isDrawerOpen = true
+        GeometryReader { geometry in
+            ZStack(alignment: .leading) {
+                VStack(spacing: 0) {
+                    if showsHeader {
+                        AppHeaderView {
+                            withAnimation(.easeInOut(duration: 0.25)) {
+                                isDrawerOpen = true
+                            }
                         }
                     }
+
+                    content()
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                content()
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            if isDrawerOpen {
-                Color.black.opacity(0.55)
-                    .ignoresSafeArea()
-                    .onTapGesture {
-                        withAnimation(.easeInOut(duration: 0.25)) {
-                            isDrawerOpen = false
+                if isDrawerOpen {
+                    Color.black.opacity(0.55)
+                        .ignoresSafeArea()
+                        .onTapGesture {
+                            withAnimation(.easeInOut(duration: 0.25)) {
+                                isDrawerOpen = false
+                            }
                         }
-                    }
-                    .transition(.opacity)
+                        .transition(.opacity)
 
-                HStack(spacing: 0) {
-                    MenuDrawerView {
-                        withAnimation(.easeInOut(duration: 0.25)) {
-                            isDrawerOpen = false
+                    HStack(spacing: 0) {
+                        MenuDrawerView {
+                            withAnimation(.easeInOut(duration: 0.25)) {
+                                isDrawerOpen = false
+                            }
                         }
-                    }
-                    .frame(width: min(320, UIScreen.main.bounds.width * 0.86))
-                    .transition(.move(edge: .leading))
+                        .frame(width: min(320, geometry.size.width * 0.86))
+                        .transition(.move(edge: .leading))
 
-                    Spacer(minLength: 0)
+                        Spacer(minLength: 0)
+                    }
                 }
             }
         }

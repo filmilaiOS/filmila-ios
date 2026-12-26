@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct WatchlistGridCard: View {
+    @Environment(\.container) private var container
     let film: Film
     var averageRating: Double?
     var width: CGFloat
@@ -8,11 +9,16 @@ struct WatchlistGridCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
-            FilmPosterCard(
-                film: film,
-                width: width,
-                averageRating: averageRating
-            )
+            NavigationLink {
+                FilmDetailView(filmId: film.id, container: container)
+            } label: {
+                FilmPosterCard(
+                    film: film,
+                    width: width,
+                    averageRating: averageRating
+                )
+            }
+            .buttonStyle(.plain)
 
             if let onRemove {
                 Button(action: onRemove) {

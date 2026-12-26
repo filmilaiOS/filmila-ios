@@ -26,6 +26,8 @@ struct CategoryPostsView: View {
                         .foregroundStyle(FilmilaColors.textSecondary)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, Spacing.lg)
+                    Button(language.localized("home_retry")) { Task { await vm.load() } }
+                        .frame(minHeight: 44)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if vm.posts.isEmpty {
@@ -63,6 +65,8 @@ struct CategoryPostsView: View {
         .background(FilmilaColors.background.ignoresSafeArea())
         .navigationTitle(CommunityCategory.name(vm.category.name, locale: locale))
         .navigationBarTitleDisplayMode(.large)
+        .toolbar(.visible, for: .navigationBar)
+        .toolbar(.hidden, for: .tabBar)
         .task {
             await vm.load()
         }

@@ -191,6 +191,7 @@ struct SearchView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(FilmilaColors.background.ignoresSafeArea())
+        .scrollDismissesKeyboard(.interactively)
         .toolbar(.hidden, for: .navigationBar)
         .task {
             if let value = externalSearchQuery {
@@ -222,6 +223,7 @@ struct SearchView: View {
             }
         }
         .onDisappear {
+            searchFocused = false
             vm.cancelPendingSearch()
         }
         .alert(
@@ -250,6 +252,8 @@ struct SearchView: View {
                 .font(.filmilaBody)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
+                .submitLabel(.search)
+                .onSubmit { searchFocused = false }
 
             if !vm.query.isEmpty {
                 Button {

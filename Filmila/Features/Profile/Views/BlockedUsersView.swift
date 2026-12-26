@@ -49,6 +49,8 @@ struct BlockedUsersView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(FilmilaColors.background.ignoresSafeArea())
         .navigationTitle(String(localized: "safety_blocked_users"))
+        .toolbar(.visible, for: .navigationBar)
+        .toolbar(.hidden, for: .tabBar)
         .task { await loadUsers() }
         .alert(String(localized: "safety_title"), isPresented: Binding(
             get: { errorMessage != nil },

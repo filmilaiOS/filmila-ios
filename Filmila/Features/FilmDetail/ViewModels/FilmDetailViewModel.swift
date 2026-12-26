@@ -28,6 +28,7 @@ final class FilmDetailViewModel: ObservableObject {
     @Published private(set) var isInFavorites: Bool = false
     @Published private(set) var isLoading: Bool = false
     @Published private(set) var errorMessage: String?
+    @Published private(set) var commentFeedbackMessage: String?
     @Published private(set) var commentsFailed = false
     @Published private(set) var commentsLoading = false
     @Published private(set) var ratingsFailed = false
@@ -60,6 +61,7 @@ final class FilmDetailViewModel: ObservableObject {
         verification += 1
         accessState = .checking
         errorMessage = nil
+        commentFeedbackMessage = nil
         commentsFailed = false
         commentsLoading = false
         ratingsFailed = false
@@ -237,7 +239,7 @@ final class FilmDetailViewModel: ObservableObject {
         guard !sendingComment, !trimmed.isEmpty else { return false }
         let request = generation
         sendingComment = true
-        errorMessage = nil
+        commentFeedbackMessage = nil
         defer { sendingComment = false }
         do {
             try await filmsRepo.insertComment(filmId: filmId, text: trimmed)
@@ -245,24 +247,25 @@ final class FilmDetailViewModel: ObservableObject {
             await refreshComments(generation: request)
             // Do not invite a duplicate submission if the insert succeeded but the read failed.
             if request == generation, commentsFailed {
-                errorMessage = String(localized: "film_comment_refresh_failed")
+                commentFeedbackMessage = String(localized: "film_comment_refresh_failed")
             }
             return true
         } catch {
-            if request == generation { errorMessage = String(localized: "comment_failed") }
+            if request == generation { commentFeedbackMessage = String(localized: "comment_failed") }
             return false
         }
     }
 
     func deleteComment(id: UUID) async {
         let request = generation
+        commentFeedbackMessage = nil
         do {
             try await filmsRepo.deleteComment(id: id, filmId: filmId)
             guard request == generation else { return }
             comments.removeAll { $0.id == id }
             await refreshComments(generation: request)
         } catch {
-            if request == generation { errorMessage = String(localized: "auth_error_request_failed") }
+            if request == generation { commentFeedbackMessage = String(localized: "auth_error_request_failed") }
         }
     }
 

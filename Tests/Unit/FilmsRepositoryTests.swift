@@ -249,3 +249,27 @@ final class NativePlaybackResumeTests: XCTestCase {
         XCTAssertNil(NativePlaybackResume.seekSeconds(saved: 32, duration: 0))
     }
 }
+
+final class LibraryGridMetricsTests: XCTestCase {
+    func testCompactPhoneAndRegularPhoneFitWithinContainer() {
+        for width in [CGFloat(280), 320, 390, 430] {
+            let metrics = LibraryGridMetrics(availableWidth: width, accessibility: false)
+            let total = CGFloat(metrics.columns) * metrics.posterWidth +
+                CGFloat(metrics.columns - 1) * Spacing.md + Spacing.lg * 2
+            XCTAssertLessThanOrEqual(total, width + 0.01)
+        }
+    }
+
+    func testAccessibilityUsesSingleColumn() {
+        let metrics = LibraryGridMetrics(availableWidth: 390, accessibility: true)
+        XCTAssertEqual(metrics.columns, 1)
+        XCTAssertGreaterThan(metrics.posterWidth, 0)
+    }
+
+    func testLargeWindowCapsContentWidth() {
+        let metrics = LibraryGridMetrics(availableWidth: 1100, accessibility: false)
+        XCTAssertEqual(metrics.columns, 3)
+        XCTAssertLessThanOrEqual(CGFloat(metrics.columns) * metrics.posterWidth +
+            CGFloat(metrics.columns - 1) * Spacing.md + Spacing.lg * 2, 650.01)
+    }
+}

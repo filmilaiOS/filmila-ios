@@ -27,38 +27,35 @@ struct LibraryView: View {
         self.onLogIn = onLogIn
     }
 
-    private var posterColumnWidth: CGFloat {
-        let screen = UIScreen.main.bounds.width
-        let pad = Spacing.lg * 2
-        let mid = Spacing.md
-        return max(1, (screen - pad - mid) / 2)
-    }
-
     var body: some View {
-        ScrollView {
-            Group {
-                if auth.session == nil {
-                    MyListLoggedOutView(
-                        recommendedFilms: homeVM.recentlyAdded,
-                        averageRatingByFilmId: homeVM.averageRatingByFilmId,
-                        onCreateAccount: onCreateAccount,
-                        onLogIn: onLogIn
-                    )
-                } else {
-                    VStack(alignment: .leading, spacing: Spacing.lg) {
-                        watchlistHeader
-                        librarySegmentedControl
-                        if vm.failed.contains(vm.selectedTab) {
-                            Text(language.localized("library_failed"))
-                                .foregroundStyle(FilmilaColors.textSecondary)
-                            Button(language.localized("home_retry")) { Task { await reload() } }
-                                .frame(minHeight: 44)
+        GeometryReader { geometry in
+            ScrollView {
+                Group {
+                    if auth.session == nil {
+                        MyListLoggedOutView(
+                            recommendedFilms: homeVM.recentlyAdded,
+                            averageRatingByFilmId: homeVM.averageRatingByFilmId,
+                            onCreateAccount: onCreateAccount,
+                            onLogIn: onLogIn
+                        )
+                    } else {
+                        VStack(alignment: .leading, spacing: Spacing.lg) {
+                            watchlistHeader
+                            librarySegmentedControl
+                            if vm.failed.contains(vm.selectedTab) {
+                                Text(language.localized("library_failed"))
+                                    .foregroundStyle(FilmilaColors.textSecondary)
+                                Button(language.localized("home_retry")) { Task { await reload() } }
+                                    .frame(minHeight: 44)
+                            }
+                            tabContent(availableWidth: geometry.size.width)
                         }
-                        tabContent
                     }
                 }
+                .padding(.bottom, Spacing.xxl)
+                .frame(maxWidth: 650)
+                .frame(maxWidth: .infinity, alignment: .top)
             }
-            .padding(.bottom, Spacing.xxl)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(FilmilaColors.background.ignoresSafeArea())
@@ -190,14 +187,14 @@ struct LibraryView: View {
     }
 
     @ViewBuilder
-    private var tabContent: some View {
+    private func tabContent(availableWidth: CGFloat) -> some View {
         switch vm.selectedTab {
         case .watchlist:
-            libraryGrid(films: vm.watchlist, emptyState: .watchlist, allowsRemove: true)
+            libraryGrid(films: vm.watchlist, emptyState: .watchlist, allowsRemove: true, availableWidth: availableWidth)
         case .favorites:
-            libraryGrid(films: vm.favorites, emptyState: .favorites, allowsRemove: false)
+            libraryGrid(films: vm.favorites, emptyState: .favorites, allowsRemove: false, availableWidth: availableWidth)
         case .purchases:
-            libraryGrid(films: vm.purchasedFilms, emptyState: .purchases, allowsRemove: false)
+            libraryGrid(films: vm.purchasedFilms, emptyState: .purchases, allowsRemove: false, availableWidth: availableWidth)
         }
     }
 
@@ -208,7 +205,7 @@ struct LibraryView: View {
     }
 
     @ViewBuilder
-    private func libraryGrid(films: [Film], emptyState: LibraryEmptyKind, allowsRemove: Bool) -> some View {
+    private func libraryGrid(films: [Film], emptyState: LibraryEmptyKind, allowsRemove: Bool, availableWidth: CGFloat) -> some View {
         Group {
             if films.isEmpty && vm.loading.contains(vm.selectedTab) {
                 ProgressView()
@@ -220,27 +217,22 @@ struct LibraryView: View {
             } else if films.isEmpty {
                 emptyStateView(for: emptyState)
             } else {
+                let metrics = LibraryGridMetrics(availableWidth: availableWidth, accessibility: typeSize.isAccessibilitySize)
                 LazyVGrid(
-                    columns: [
-                        GridItem(.fixed(posterColumnWidth), spacing: Spacing.md),
-                        GridItem(.fixed(posterColumnWidth), spacing: Spacing.md)
-                    ],
+                    columns: Array(repeating: GridItem(.fixed(metrics.posterWidth), spacing: Spacing.md), count: metrics.columns),
+                    alignment: .leading,
                     spacing: Spacing.lg
                 ) {
                     ForEach(films) { film in
-                        NavigationLink {
-                            FilmDetailView(filmId: film.id, container: container)
-                        } label: {
-                            WatchlistGridCard(
-                                film: film,
-                                averageRating: film.averageRating,
-                                width: posterColumnWidth,
-                                onRemove: allowsRemove ? { removeFromWatchlist(film) } : nil
-                            )
-                        }
-                        .buttonStyle(.plain)
+                        WatchlistGridCard(
+                            film: film,
+                            averageRating: film.averageRating,
+                            width: metrics.posterWidth,
+                            onRemove: allowsRemove ? { removeFromWatchlist(film) } : nil
+                        )
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, Spacing.lg)
             }
         }
@@ -353,3 +345,16 @@ private struct LibraryEmptyState: View {
     .preferredColorScheme(.dark)
 }
 #endif
+
+
+// Calculate from the current container, not the global device screen.
+struct LibraryGridMetrics {
+    let columns: Int
+    let posterWidth: CGFloat
+
+    init(availableWidth: CGFloat, accessibility: Bool) {
+        let contentWidth = max(1, min(650, availableWidth) - Spacing.lg * 2)
+        columns = accessibility || contentWidth < 240 ? 1 : (contentWidth >= 540 ? 3 : 2)
+        posterWidth = min(300, max(1, (contentWidth - CGFloat(columns - 1) * Spacing.md) / CGFloat(columns)))
+    }
+}
