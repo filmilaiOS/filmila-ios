@@ -226,7 +226,7 @@ private final class PreviewIAPService: IAPServiceProtocol {
 }
 
 private final class PreviewProgressRepository: ProgressRepositoryProtocol {
-    func saveProgress(filmId: Int, seconds: Int) async throws {}
+    @MainActor func enqueueProgress(filmId: Int, seconds: Int, viewerID: UUID) {}
     func fetchProgress(filmId: Int) async throws -> FilmProgress? { nil }
 
     func fetchContinueWatching() async throws -> [FilmProgress] {

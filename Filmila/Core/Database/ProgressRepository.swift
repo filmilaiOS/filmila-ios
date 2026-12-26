@@ -2,7 +2,7 @@ import Foundation
 import Supabase
 
 protocol ProgressRepositoryProtocol: AnyObject {
-    func saveProgress(filmId: Int, seconds: Int) async throws
+    @MainActor func enqueueProgress(filmId: Int, seconds: Int, viewerID: UUID)
     func fetchProgress(filmId: Int) async throws -> FilmProgress?
     func fetchContinueWatching() async throws -> [FilmProgress]
 }
@@ -20,13 +20,49 @@ final class LiveProgressRepository: ProgressRepositoryProtocol {
         try await client.auth.session.user.id
     }
 
-    func saveProgress(filmId: Int, seconds: Int) async throws {
-        let userId = try await currentUserId()
-        let existing = try await fetchProgress(filmId: filmId)
-        let id = existing?.id ?? UUID()
+    private struct ProgressKey: Hashable {
+        let filmId: Int
+        let viewerID: UUID
+    }
+
+    // One writer for the shared repository. Slow requests are coalesced, not
+    // launched concurrently or allowed to overwrite a newer local sample.
+    @MainActor private var pending: [ProgressKey: Int] = [:]
+    @MainActor private var writer: Task<Void, Never>?
+
+    @MainActor
+    func enqueueProgress(filmId: Int, seconds: Int, viewerID: UUID) {
+        guard seconds > 0 else { return }
+        pending[ProgressKey(filmId: filmId, viewerID: viewerID)] = seconds
+        guard writer == nil else { return }
+        writer = Task { [weak self] in
+            guard let self else { return }
+            defer { self.writer = nil }
+            while let entry = self.pending.first {
+                self.pending.removeValue(forKey: entry.key)
+                do {
+                    try await self.saveProgress(filmId: entry.key.filmId, seconds: entry.value,
+                                                viewerID: entry.key.viewerID)
+                } catch {
+                    // Retry once for transient failures; a newer position always wins.
+                    guard (try? await self.currentUserId()) == entry.key.viewerID,
+                          self.pending[entry.key] == nil else { continue }
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                    guard self.pending[entry.key] == nil else { continue }
+                    try? await self.saveProgress(filmId: entry.key.filmId, seconds: entry.value,
+                                                 viewerID: entry.key.viewerID)
+                }
+            }
+        }
+    }
+
+    private func saveProgress(filmId: Int, seconds: Int, viewerID: UUID) async throws {
+        guard try await currentUserId() == viewerID else { throw CancellationError() }
+        let existing = try await fetchProgress(filmId: filmId, viewerID: viewerID)
+        guard try await currentUserId() == viewerID else { throw CancellationError() }
         let row = FilmProgressUpsert(
-            id: id.uuidString,
-            userId: userId.uuidString,
+            id: (existing?.id ?? UUID()).uuidString,
+            userId: viewerID.uuidString,
             filmId: filmId,
             progressSeconds: seconds,
             completedAt: existing?.completedAt.map { Self.iso8601.string(from: $0) },
@@ -39,9 +75,15 @@ final class LiveProgressRepository: ProgressRepositoryProtocol {
 
     func fetchProgress(filmId: Int) async throws -> FilmProgress? {
         let userId = try await currentUserId()
+        let progress = try await fetchProgress(filmId: filmId, viewerID: userId)
+        guard try await currentUserId() == userId else { throw CancellationError() }
+        return progress
+    }
+
+    private func fetchProgress(filmId: Int, viewerID: UUID) async throws -> FilmProgress? {
         let rows: [FilmProgress] = try await client.from("film_progress")
             .select()
-            .eq("viewer_id", value: userId.uuidString)
+            .eq("viewer_id", value: viewerID.uuidString)
             .eq("film_id", value: filmId)
             .limit(1)
             .execute()

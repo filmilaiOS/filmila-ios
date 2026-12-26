@@ -14,7 +14,7 @@ struct PlayerContainerView: View {
     @State private var provider: PlaybackProvider?
     @State private var loadFailed = false
     @State private var resolving = true
-    @State private var embedReady = false
+    @State private var embedDocumentLoaded = false
     private let filmId: Int
     private let legacyVideoPath: String?
 
@@ -26,24 +26,27 @@ struct PlayerContainerView: View {
     }
 
     var body: some View {
-        ZStack {
+        let currentAttempt = attempt
+        return ZStack {
             FilmilaColors.playerChrome.ignoresSafeArea()
 
             if !isClosing, provider == .bunny, let bunnyURL, !loadFailed {
                 BunnyEmbedView(url: bunnyURL) { url, success in
-                    guard url == self.bunnyURL, !isClosing else { return }
-                    if success { embedReady = true }
+                    guard currentAttempt == attempt, url == self.bunnyURL, !isClosing else { return }
+                    if success { embedDocumentLoaded = true }
                     else { loadFailed = true }
                 }
+                .id(currentAttempt)
                 .ignoresSafeArea()
                 .task(id: bunnyURL) {
                     do { try await Task.sleep(nanoseconds: 25_000_000_000) }
                     catch { return }
-                    if !embedReady, self.bunnyURL == bunnyURL { loadFailed = true }
+                    if !embedDocumentLoaded, currentAttempt == attempt, self.bunnyURL == bunnyURL, !isClosing { loadFailed = true }
                 }
-            } else if !isClosing, provider == .native, vm.playerService.player != nil {
+            } else if !isClosing, provider == .native {
                 VideoPlayerView(service: vm.playerService)
                     .ignoresSafeArea()
+                    .allowsHitTesting(!vm.isLoading && !resolving && !loadFailed && !vm.showRetry)
             }
 
             VStack {
@@ -55,7 +58,7 @@ struct PlayerContainerView: View {
             .animation(.easeInOut(duration: 0.22), value: networkMonitor.isConnected)
 
             if !isClosing && !loadFailed && (resolving || (provider == .native && vm.isLoading) ||
-                (provider == .bunny && !embedReady)) {
+                (provider == .bunny && !embedDocumentLoaded)) {
                 ProgressView()
                     .tint(FilmilaColors.textPrimary)
                     .allowsHitTesting(false)
@@ -85,14 +88,20 @@ struct PlayerContainerView: View {
                 .padding(.top, Spacing.xs)
                 .zIndex(10)
         }
-        .task(id: attempt) { await start() }
+        .task(id: attempt) { await start(run: currentAttempt) }
         .task(id: attempt) {
             do { try await Task.sleep(nanoseconds: 20_000_000_000) }
             catch { return }
-            if provider == nil, resolving, !isClosing {
+            if currentAttempt == attempt, provider == nil, resolving, !isClosing {
                 resolving = false
                 loadFailed = true
             }
+        }
+        .onChange(of: networkMonitor.isConnected) { connected in
+            // Retry a failed startup on reconnection, not a paused or playing film.
+            guard connected, !isClosing, !resolving, loadFailed else { return }
+            resolving = true
+            attempt += 1
         }
         .onChange(of: auth.session?.user.id) { _ in closePlayer() }
         .onDisappear {
@@ -103,12 +112,12 @@ struct PlayerContainerView: View {
     }
 
     @MainActor
-    private func start() async {
-        guard !isClosing else { return }
+    private func start(run: Int) async {
+        guard !isClosing, run == attempt else { return }
         let viewer = auth.session?.user.id
         provider = nil
         loadFailed = false
-        embedReady = false
+        embedDocumentLoaded = false
         bunnyURL = nil
         resolving = true
         vm.playerService.cleanup()
@@ -116,19 +125,20 @@ struct PlayerContainerView: View {
             let result = try await SupabaseManager.shared.client.from("films")
                 .select("video_provider").eq("id", value: filmId).single().execute()
             let selected = try PlaybackProvider.decode(result.data, legacyPath: legacyVideoPath)
-            guard !Task.isCancelled, !isClosing, !loadFailed, viewer == auth.session?.user.id else { return }
+            guard !Task.isCancelled, !isClosing, run == attempt, !loadFailed, viewer == auth.session?.user.id else { return }
             provider = selected
             switch selected {
             case .bunny:
                 let url = try await signedEmbed(viewer: viewer)
-                guard !Task.isCancelled, !isClosing, !loadFailed, viewer == auth.session?.user.id else { return }
+                guard !Task.isCancelled, !isClosing, run == attempt, !loadFailed, viewer == auth.session?.user.id else { return }
                 bunnyURL = url
             case .native:
-                try await vm.startPlayback()
+                try await vm.startPlayback(viewerID: viewer)
             }
+            guard !Task.isCancelled, !isClosing, run == attempt, !loadFailed, viewer == auth.session?.user.id else { return }
             resolving = false
         } catch {
-            guard !Task.isCancelled, !isClosing else { return }
+            guard !Task.isCancelled, !isClosing, run == attempt, viewer == auth.session?.user.id else { return }
             resolving = false
             loadFailed = true
             PlaybackLogger.logError("Player startup failed", error: error)
@@ -247,15 +257,18 @@ private struct BunnyEmbedView: UIViewRepresentable {
 
         init(completion: @escaping (URL, Bool) -> Void) { self.completion = completion }
 
+        // This confirms the wrapper document only, not media readiness.
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             if let loadedURL { completion(loadedURL, true) }
         }
 
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            guard (error as NSError).code != NSURLErrorCancelled else { return }
             failed()
         }
 
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            guard (error as NSError).code != NSURLErrorCancelled else { return }
             failed()
         }
 

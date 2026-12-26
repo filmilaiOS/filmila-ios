@@ -44,6 +44,12 @@ final class HLSPlayerService: ObservableObject {
     private let s3Service: S3SignedURLServiceProtocol
     private let progressRepo: ProgressRepositoryProtocol
 
+    private var generation = UUID()
+    private var viewerID: UUID?
+    private var isPreparing = false
+    private var canSaveProgress = false
+    private var lastLocalPosition: (filmID: Int, viewerID: UUID, seconds: Int)?
+    private var lastSavedSeconds: Int?
     private var preparedFilm: Film?
     private var observedItem: AVPlayerItem?
     private var stallRecoveryCount = 0
@@ -64,12 +70,16 @@ final class HLSPlayerService: ObservableObject {
         self.networkMonitor = networkMonitor
     }
 
-    func preparePlayback(film: Film, resumeFrom: FilmProgress?) async throws {
+    func preparePlayback(film: Film, resumeFrom: FilmProgress?, viewerID: UUID?) async throws {
         PlaybackLogger.log(
             "preparePlayback START resumeSeconds=\(resumeFrom?.progressSeconds ?? 0)",
             filmId: film.id
         )
         cleanup()
+        let run = generation
+        self.viewerID = viewerID
+        isPreparing = true
+        defer { if generation == run { isPreparing = false } }
         preparedFilm = film
         currentFilmId = film.id
         stallRecoveryCount = 0
@@ -83,17 +93,21 @@ final class HLSPlayerService: ObservableObject {
         PlaybackLogger.log("resolvePlaybackURL SUCCESS url=\(PlaybackLogger.redactedURL(url))", filmId: film.id)
 
         try Task.checkCancellation()
-        try await startPlayer(with: url, resumeFrom: resumeFrom)
+        guard generation == run else { throw CancellationError() }
+        let local = lastLocalPosition.flatMap { position in
+            position.filmID == film.id && position.viewerID == viewerID ? position.seconds : nil
+        }
+        let remote = resumeFrom.flatMap { $0.userId == viewerID ? $0.progressSeconds : nil }
+        try await startPlayer(with: url, resumeSeconds: local ?? remote ?? 0)
         PlaybackLogger.log("preparePlayback COMPLETE state=\(playbackState)", filmId: film.id)
     }
 
-    private func startPlayer(with url: URL, resumeFrom: FilmProgress?) async throws {
+    private func startPlayer(with url: URL, resumeSeconds: Int) async throws {
         PlaybackLogger.log("startPlayer START url=\(PlaybackLogger.redactedURL(url))", filmId: currentFilmId)
-        let asset = AVURLAsset(url: url, options: [
-            AVURLAssetPreferPreciseDurationAndTimingKey: false
-        ])
-        let item = AVPlayerItem(asset: asset)
-        item.preferredForwardBufferDuration = 30
+        let run = generation
+        let item = await StallRecoveryAssetBuilder.buildPlayerItem(for: url)
+        try Task.checkCancellation()
+        guard generation == run else { throw CancellationError() }
 
         let newPlayer = AVPlayer(playerItem: item)
         player = newPlayer
@@ -114,9 +128,12 @@ final class HLSPlayerService: ObservableObject {
             filmId: currentFilmId
         )
 
-        if let resumeFrom, resumeFrom.progressSeconds > 10 {
-            PlaybackLogger.log("seeking to resume position \(resumeFrom.progressSeconds)s", filmId: currentFilmId)
-            let seekTime = CMTime(seconds: Double(resumeFrom.progressSeconds), preferredTimescale: 600)
+        try Task.checkCancellation()
+        guard newPlayer === player else { throw CancellationError() }
+        let itemDuration = CMTimeGetSeconds(item.duration)
+        if let resume = NativePlaybackResume.seekSeconds(saved: resumeSeconds, duration: itemDuration) {
+            PlaybackLogger.log("seeking to resume position \(resumeSeconds)s", filmId: currentFilmId)
+            let seekTime = CMTime(seconds: resume, preferredTimescale: 600)
             await newPlayer.seek(to: seekTime, toleranceBefore: .zero, toleranceAfter: .zero)
         }
 
@@ -126,6 +143,7 @@ final class HLSPlayerService: ObservableObject {
         )
         try Task.checkCancellation()
         guard newPlayer === player else { throw CancellationError() }
+        canSaveProgress = true
         newPlayer.play()
         // readyToPlay means the item is prepared, not that frames have started rendering.
         // Preserve the buffering state until AVPlayer actually transitions into playback.
@@ -151,7 +169,7 @@ final class HLSPlayerService: ObservableObject {
                     "AVPlayerItem.status KVO → \(PlaybackLogger.playerItemStatus(status)) (was=\(change.oldValue.map { PlaybackLogger.playerItemStatus($0) } ?? "nil"))",
                     filmId: self.currentFilmId
                 )
-                if status == .failed {
+                if status == .failed, !self.isPreparing {
                     PlaybackLogger.logError(
                         "AVPlayerItem.status failed item.error",
                         error: observed.error,
@@ -174,8 +192,9 @@ final class HLSPlayerService: ObservableObject {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor in
-                PlaybackLogger.log("notification AVPlayerItemPlaybackStalled", filmId: self?.currentFilmId)
-                self?.scheduleStallRecovery()
+                guard let self, item === self.observedItem else { return }
+                PlaybackLogger.log("notification AVPlayerItemPlaybackStalled", filmId: self.currentFilmId)
+                self.scheduleStallRecovery()
             }
         }
     }
@@ -189,9 +208,16 @@ final class HLSPlayerService: ObservableObject {
                 if status == .playing {
                     self.isBuffering = false
                     self.playbackState = .playing
-                } else if status == .waitingToPlayAtSpecifiedRate {
+                } else if status == .waitingToPlayAtSpecifiedRate, !self.isRecoveringFromStall,
+                          self.playbackState != .stalled {
                     self.isBuffering = true
                     self.playbackState = .loading
+                } else if status == .paused, !self.isPreparing, !self.isRecoveringFromStall,
+                          self.canSaveProgress {
+                    if case .failed = self.playbackState { return }
+                    self.isBuffering = false
+                    self.playbackState = .paused
+                    self.saveCurrentProgress()
                 }
                 PlaybackLogger.log(
                     "AVPlayer.timeControlStatus KVO → \(PlaybackLogger.timeControlStatus(status)) reason=\(PlaybackLogger.waitingReason(observed.reasonForWaitingToPlay)) (was=\(change.oldValue.map { PlaybackLogger.timeControlStatus($0) } ?? "nil"))",
@@ -215,12 +241,14 @@ final class HLSPlayerService: ObservableObject {
             queue: .main
         ) { [weak self] notification in
             Task { @MainActor in
+                guard let self, item === self.observedItem else { return }
                 let error = notification.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
                 PlaybackLogger.logError(
                     "notification AVPlayerItemFailedToPlayToEndTime",
                     error: error,
-                    filmId: self?.currentFilmId
+                    filmId: self.currentFilmId
                 )
+                self.scheduleStallRecovery()
             }
         }
     }
@@ -250,15 +278,16 @@ final class HLSPlayerService: ObservableObject {
 
     private func observeProgress(for player: AVPlayer) {
         let interval = CMTime(seconds: 10, preferredTimescale: 600)
-        timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
+        timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self, weak player] _ in
             Task { @MainActor in
-                self?.progressTick(time: time)
+                guard let self, let player, player === self.player else { return }
+                self.progressTick(time: player.currentTime())
             }
         }
     }
 
     private func progressTick(time: CMTime) {
-        guard let player, let filmId = currentFilmId else { return }
+        guard let player, canSaveProgress, !isRecoveringFromStall else { return }
         let seconds = CMTimeGetSeconds(time)
         guard seconds.isFinite else { return }
         currentTime = seconds
@@ -270,14 +299,26 @@ final class HLSPlayerService: ObservableObject {
             }
         }
 
-        Task {
-            let secs = Int(floor(seconds))
-            guard secs > 0 else { return }
-            try? await progressRepo.saveProgress(filmId: filmId, seconds: secs)
-        }
+        saveProgress(seconds: seconds)
+    }
+
+    private func saveCurrentProgress() {
+        guard let player, canSaveProgress, !isRecoveringFromStall else { return }
+        saveProgress(seconds: CMTimeGetSeconds(player.currentTime()))
+    }
+
+    private func saveProgress(seconds: Double) {
+        guard let filmId = currentFilmId, let viewerID,
+              seconds.isFinite, seconds >= 1, seconds < Double(Int.max) else { return }
+        let secs = Int(floor(seconds))
+        guard lastSavedSeconds != secs else { return }
+        lastSavedSeconds = secs
+        lastLocalPosition = (filmId, viewerID, secs)
+        progressRepo.enqueueProgress(filmId: filmId, seconds: secs, viewerID: viewerID)
     }
 
     private func handlePlaybackFailure(item: AVPlayerItem) async {
+        guard observedItem === item else { return }
         guard !isRecoveringFromStall else {
             PlaybackLogger.log("handlePlaybackFailure skipped — already recovering from stall", filmId: currentFilmId)
             return
@@ -291,8 +332,15 @@ final class HLSPlayerService: ObservableObject {
     /// Schedules stall recovery on a cancellable task so `cleanup()` / dismiss are not blocked by `await handleStall()`.
     /// When `maxStallRecoveries == 0`, fail immediately — re-fetching the same CloudFront/S3 object cannot fix bitrate/faststart issues.
     func scheduleStallRecovery() {
-        guard preparedFilm != nil else {
+        guard !isPreparing, preparedFilm != nil else {
             PlaybackLogger.log("scheduleStallRecovery aborted — no preparedFilm")
+            return
+        }
+        if networkMonitor?.isConnected == false {
+            if player?.timeControlStatus != .paused || observedItem?.status == .failed {
+                playbackState = .stalled
+                isBuffering = true
+            }
             return
         }
         if maxStallRecoveries == 0 {
@@ -310,13 +358,16 @@ final class HLSPlayerService: ObservableObject {
             return
         }
         stallRecoveryTask?.cancel()
+        let run = generation
         stallRecoveryTask = Task { @MainActor in
+            guard generation == run else { return }
+            defer { if generation == run { stallRecoveryTask = nil } }
             await performStallRecovery()
         }
     }
 
     private func performStallRecovery() async {
-        guard let film = preparedFilm else {
+        guard let film = preparedFilm, let recoveringPlayer = player else {
             PlaybackLogger.log("performStallRecovery aborted — no preparedFilm")
             return
         }
@@ -338,10 +389,13 @@ final class HLSPlayerService: ObservableObject {
             return
         }
 
+        saveCurrentProgress()
+        let run = generation
         isRecoveringFromStall = true
         defer {
-            isRecoveringFromStall = false
-            stallRecoveryTask = nil
+            if generation == run {
+                isRecoveringFromStall = false
+            }
         }
 
         stallRecoveryCount += 1
@@ -352,7 +406,7 @@ final class HLSPlayerService: ObservableObject {
         playbackState = .stalled
         isBuffering = true
 
-        let resumeSeconds = CMTimeGetSeconds(player?.currentTime() ?? .zero)
+        let resumeSeconds = CMTimeGetSeconds(recoveringPlayer.currentTime())
 
         do {
             try Task.checkCancellation()
@@ -365,6 +419,7 @@ final class HLSPlayerService: ObservableObject {
             let item = await StallRecoveryAssetBuilder.buildPlayerItem(for: url)
             try Task.checkCancellation()
 
+            guard generation == run, recoveringPlayer === player else { throw CancellationError() }
             removeItemObservers()
             observedItem = item
             observeStalls(for: item)
@@ -380,21 +435,22 @@ final class HLSPlayerService: ObservableObject {
             )
             try Task.checkCancellation()
 
-            if resumeSeconds.isFinite, resumeSeconds > 0 {
+            if resumeSeconds.isFinite, resumeSeconds > 0, !CMTimeGetSeconds(item.duration).isFinite || resumeSeconds < CMTimeGetSeconds(item.duration) {
                 let seekTime = CMTime(seconds: resumeSeconds, preferredTimescale: 600)
                 await player?.seek(to: seekTime, toleranceBefore: .zero, toleranceAfter: .zero)
             }
 
             try Task.checkCancellation()
-            player?.play()
-            playbackState = .playing
-            isBuffering = false
+            guard generation == run, recoveringPlayer === player else { throw CancellationError() }
+            recoveringPlayer.play()
+            isBuffering = recoveringPlayer.timeControlStatus != .playing
+            playbackState = isBuffering ? .loading : .playing
             PlaybackLogger.log("performStallRecovery SUCCESS", filmId: film.id)
         } catch is CancellationError {
             PlaybackLogger.log("performStallRecovery CANCELLED (dismiss/cleanup)", filmId: film.id)
         } catch {
             PlaybackLogger.logError("performStallRecovery FAILED", error: error, filmId: film.id)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, generation == run else { return }
             playbackState = .failed((error as? PlaybackError)?.errorDescription ?? String(localized: "player_error_unavailable"))
             isBuffering = false
         }
@@ -406,25 +462,26 @@ final class HLSPlayerService: ObservableObject {
             filmId: currentFilmId
         )
         if isConnected {
-            switch playbackState {
-            case .stalled:
+            // AVPlayer resumes its own buffering. Only recover a genuinely stalled
+            // item; never call play() merely because the network returned.
+            if playbackState == .stalled,
+               (player?.timeControlStatus != .paused || observedItem?.status == .failed) {
                 scheduleStallRecovery()
-            case .paused where player != nil:
-                player?.play()
-                playbackState = .playing
-            default:
-                break
             }
         } else {
-            // AVPlayer controls can pause without updating our last observed playing state.
-            guard case .playing = playbackState, player?.timeControlStatus == .playing else { return }
-            player?.pause()
-            playbackState = .paused
+            // Let buffered media continue without changing the user's play/pause intent.
+            saveCurrentProgress()
         }
     }
 
     func cleanup() {
         PlaybackLogger.log("cleanup START", filmId: currentFilmId)
+        saveCurrentProgress()
+        generation = UUID()
+        viewerID = nil
+        canSaveProgress = false
+        isPreparing = false
+        lastSavedSeconds = nil
         // Cancel recovery first so dismiss never waits on AVFoundation work.
         stallRecoveryTask?.cancel()
         stallRecoveryTask = nil
@@ -541,10 +598,9 @@ final class HLSPlayerService: ObservableObject {
     }
 }
 
-// MARK: - Stall recovery asset builder (off-main-thread; stall-recovery path only)
+// MARK: - Playback asset builder
 
-/// Keeps heavy `AVURLAsset` / readiness polling off `@MainActor` during stall recovery.
-/// Initial `preparePlayback` / `startPlayer` are unchanged and still use main-actor construction.
+/// Keeps asset/item construction off the main actor for initial loading and recovery.
 private enum StallRecoveryAssetBuilder {
     static func buildPlayerItem(for url: URL) async -> AVPlayerItem {
         await Task.detached(priority: .userInitiated) {
@@ -586,5 +642,15 @@ private enum StallRecoveryAssetBuilder {
             filmId: filmId
         )
         throw PlaybackError.loadTimeout
+    }
+}
+
+// Keep invalid or end-of-film positions from producing an unplayable initial seek.
+enum NativePlaybackResume {
+    static func seekSeconds(saved: Int, duration: Double) -> Double? {
+        guard saved > 10, duration.isNaN || duration > 0 else { return nil }
+        let seconds = Double(saved)
+        guard !duration.isFinite || seconds < duration else { return nil }
+        return seconds
     }
 }

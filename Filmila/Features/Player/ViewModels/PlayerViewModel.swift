@@ -12,6 +12,7 @@ final class PlayerViewModel: ObservableObject {
     private let film: Film
     private let progressRepo: ProgressRepositoryProtocol
     private let networkMonitor: NetworkMonitor
+    private var generation = UUID()
     private var cancellables = Set<AnyCancellable>()
 
     init(film: Film, container: AppContainer, networkMonitor: NetworkMonitor) {
@@ -24,18 +25,18 @@ final class PlayerViewModel: ObservableObject {
             networkMonitor: networkMonitor
         )
 
-        networkMonitor.objectWillChange
+        networkMonitor.$isConnected
+            .removeDuplicates()
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
-                guard let self else { return }
-                self.playerService.handleNetworkChange(isConnected: self.networkMonitor.isConnected)
+            .sink { [weak self] connected in
+                self?.playerService.handleNetworkChange(isConnected: connected)
             }
             .store(in: &cancellables)
 
         playerService.$playbackState
             .receive(on: DispatchQueue.main)
             .sink { [weak self] state in
-                guard let self else { return }
+                guard let self, state == self.playerService.playbackState else { return }
                 PlaybackLogger.log("PlayerViewModel playbackState → \(state)", filmId: self.film.id)
                 switch state {
                 case let .failed(message):
@@ -53,7 +54,9 @@ final class PlayerViewModel: ObservableObject {
         playerService.handleNetworkChange(isConnected: networkMonitor.isConnected)
     }
 
-    func startPlayback() async throws {
+    func startPlayback(viewerID: UUID?) async throws {
+        let run = UUID()
+        generation = run
         PlaybackLogger.log(
             "PlayerViewModel.startPlayback START networkConnected=\(networkMonitor.isConnected)",
             filmId: film.id
@@ -62,7 +65,7 @@ final class PlayerViewModel: ObservableObject {
         errorMessage = nil
         showRetry = false
         defer {
-            isLoading = false
+            if generation == run { isLoading = false }
             PlaybackLogger.log(
                 "PlayerViewModel.startPlayback END isLoading=false showRetry=\(showRetry) errorMessage=\(errorMessage ?? "nil") playerExists=\(playerService.player != nil)",
                 filmId: film.id
@@ -76,11 +79,15 @@ final class PlayerViewModel: ObservableObject {
                 filmId: film.id
             )
             try Task.checkCancellation()
-            try await playerService.preparePlayback(film: film, resumeFrom: progress)
+            guard generation == run else { throw CancellationError() }
+            try await playerService.preparePlayback(film: film, resumeFrom: progress, viewerID: viewerID)
+            guard generation == run else { throw CancellationError() }
             PlaybackLogger.log("preparePlayback returned successfully", filmId: film.id)
         } catch {
             PlaybackLogger.logError("PlayerViewModel.startPlayback FAILED", error: error, filmId: film.id)
             try Task.checkCancellation()
+            guard generation == run else { throw CancellationError() }
+            playerService.cleanup()
             let message = (error as? PlaybackError)?.errorDescription ?? String(localized: "player_error_unavailable")
             errorMessage = message
             showRetry = true
@@ -88,12 +95,10 @@ final class PlayerViewModel: ObservableObject {
         }
     }
 
-    func retryPlayback() async throws {
-        try await startPlayback()
-    }
-
     func cleanup() {
         PlaybackLogger.log("PlayerViewModel.cleanup", filmId: film.id)
+        generation = UUID()
+        isLoading = false
         cancellables.removeAll()
         playerService.cleanup()
     }

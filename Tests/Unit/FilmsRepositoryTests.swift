@@ -234,3 +234,18 @@ extension FilmsRepositoryTests {
                                                    expectedLikes: 1, expectedReplies: 0))
     }
 }
+
+final class NativePlaybackResumeTests: XCTestCase {
+    func testValidResumePosition() {
+        XCTAssertEqual(NativePlaybackResume.seekSeconds(saved: 32, duration: 100), 32)
+        XCTAssertEqual(NativePlaybackResume.seekSeconds(saved: 32, duration: .nan), 32)
+    }
+
+    func testInvalidOrEndOfFilmPositions() {
+        XCTAssertNil(NativePlaybackResume.seekSeconds(saved: 0, duration: 100))
+        XCTAssertNil(NativePlaybackResume.seekSeconds(saved: 10, duration: 100))
+        XCTAssertNil(NativePlaybackResume.seekSeconds(saved: 100, duration: 100))
+        XCTAssertNil(NativePlaybackResume.seekSeconds(saved: 101, duration: 100))
+        XCTAssertNil(NativePlaybackResume.seekSeconds(saved: 32, duration: 0))
+    }
+}
