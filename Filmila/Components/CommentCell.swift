@@ -1,101 +1,175 @@
 import SwiftUI
 
-struct CommentCell: View {
-    let comment: CommentDisplay
-    var canDelete: Bool = false
-    var onDelete: (() -> Void)? = nil
+/// Shared visual treatment for film comments, forum comments, and social replies.
+struct CommentAuthorCard<Trailing: View>: View {
+    let displayName: String?
+    let username: String?
+    let avatarURL: String?
+    let createdAt: Date?
+    let content: String
+    let isOwn: Bool
+    let onProfile: (() -> Void)?
+    let trailing: Trailing
 
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var typeSize
 
-    private var relativeFormatter: RelativeDateTimeFormatter {
-        let f = RelativeDateTimeFormatter()
-        f.unitsStyle = .abbreviated
-        f.locale = locale
-        return f
+    init(displayName: String?, username: String? = nil, avatarURL: String? = nil,
+         createdAt: Date?, content: String, isOwn: Bool = false, onProfile: (() -> Void)? = nil,
+         @ViewBuilder trailing: () -> Trailing) {
+        self.displayName = displayName
+        self.username = username
+        self.avatarURL = avatarURL
+        self.createdAt = createdAt
+        self.content = content
+        self.isOwn = isOwn
+        self.onProfile = onProfile
+        self.trailing = trailing()
     }
 
-    private var relativeTimestamp: String {
+    private var ar: Bool { locale.language.languageCode?.identifier == "ar" }
+    private var name: String {
+        CommentIdentity.displayName([displayName]) ?? (isOwn ? (ar ? "أنت" : "You") : (ar ? "عضو فلميلا" : "Filmila member"))
+    }
+
+    private var timestamp: String? {
+        guard let createdAt else { return nil }
         let now = Date()
-        let timestamp = abs(comment.createdAt.timeIntervalSince(now)) < 5 ? now : comment.createdAt
-        return relativeFormatter.localizedString(for: timestamp, relativeTo: now)
+        let formatter = RelativeDateTimeFormatter()
+        formatter.locale = locale
+        formatter.unitsStyle = .abbreviated
+        return formatter.localizedString(for: abs(createdAt.timeIntervalSince(now)) < 5 ? now : createdAt, relativeTo: now)
     }
 
-    private var initials: String {
-        let name = comment.authorDisplayName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if name.isEmpty {
-            let fallback = String(localized: "detail_comment_anonymous")
-            return String(fallback.prefix(1)).uppercased()
+    private var avatar: some View {
+        ZStack {
+            Circle().fill(FilmilaColors.cinemaCyan.opacity(0.11))
+            if let avatarURL, let url = URL(string: avatarURL),
+               let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme), url.host != nil {
+                CachedAsyncImage(url: avatarURL, placeholderSymbol: "person.crop.circle.fill")
+            } else {
+                Text(CommentIdentity.initials(name))
+                    .font(.filmilaBodyMedium)
+                    .foregroundStyle(FilmilaColors.cinemaCyan)
+            }
         }
-        let parts = name.split(separator: " ")
-        if parts.count >= 2 {
-            return "\(parts[0].prefix(1))\(parts[1].prefix(1))".uppercased()
-        }
-        return String(name.prefix(2)).uppercased()
+        .frame(width: 42, height: 42)
+        .clipShape(Circle())
+        .overlay(Circle().strokeBorder(FilmilaColors.cinemaCyan.opacity(0.22), lineWidth: 1))
+        .accessibilityHidden(true)
     }
 
-    private var displayName: String {
-        if let name = comment.authorDisplayName?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
-            return name
+    @ViewBuilder private var metadata: some View {
+        if let handle = CommentIdentity.publicHandle(username) {
+            Text(handle)
+                .environment(\.layoutDirection, .leftToRight)
+                .lineLimit(1)
         }
-        return String(localized: "detail_comment_anonymous")
+        if let timestamp {
+            Text(timestamp)
+                .lineLimit(1)
+        }
     }
 
-    var body: some View {
-        HStack(alignment: .top, spacing: Spacing.md) {
-            Text(initials)
-                .font(.filmilaCaptionMd)
-                .foregroundStyle(FilmilaColors.textPrimary)
-                .frame(width: 40, height: 40)
-                .background(FilmilaColors.surfaceBright)
-                .clipShape(Circle())
-
+    private var identity: some View {
+        HStack(alignment: .top, spacing: 10) {
+            avatar
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: Spacing.sm) {
-                    Text(displayName)
-                        .font(.filmilaBodyMedium)
-                        .foregroundStyle(FilmilaColors.textPrimary)
-                    Text(relativeTimestamp)
-                        .font(.filmilaCaption)
-                        .foregroundStyle(FilmilaColors.textMuted)
-                    Spacer(minLength: 0)
-                    if canDelete, let onDelete {
-                        Menu {
-                            Button(role: .destructive, action: onDelete) {
-                                Label(String(localized: "community_delete_comment"), systemImage: "trash")
-                            }
-                        } label: {
-                            Image(systemName: "ellipsis")
-                                .font(.filmilaBodyMedium)
-                                .foregroundStyle(FilmilaColors.textSecondary)
-                                .frame(width: 36, height: 36)
-                                .contentShape(Rectangle())
-                        }
-                        .accessibilityLabel(Text(String(localized: "detail_comment_options")))
-                    }
-                }
-                Text(comment.content)
-                    .font(.filmilaBody)
-                    .foregroundStyle(FilmilaColors.textSecondary)
+                Text(name)
+                    .font(.filmilaBodyMedium)
+                    .foregroundStyle(FilmilaColors.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
+
+                if CommentIdentity.publicHandle(username) != nil || timestamp != nil {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) { metadata }
+                        VStack(alignment: .leading, spacing: 3) { metadata }
+                    }
+                    .font(.filmilaCaption)
+                    .foregroundStyle(FilmilaColors.textMuted)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, Spacing.sm)
+        .frame(minHeight: 44, alignment: .topLeading)
+        .contentShape(Rectangle())
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 6) {
+                if let onProfile {
+                    Button(action: onProfile) { identity }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(ar ? "عرض الحساب" : "View profile")
+                } else {
+                    identity
+                }
+                trailing
+            }
+            Text(content)
+                .font(.filmilaBody)
+                .foregroundStyle(FilmilaColors.textPrimary)
+                .lineSpacing(4)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, typeSize.isAccessibilitySize ? 0 : 52)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(FilmilaColors.cardBorder, lineWidth: 1))
+    }
+}
+
+struct CommentCell: View {
+    let comment: CommentDisplay
+    var currentProfile: Profile? = nil
+    var canDelete: Bool = false
+    var onDelete: (() -> Void)? = nil
+    @Environment(\.locale) private var locale
+
+    private var ownProfile: Profile? {
+        guard canDelete, currentProfile?.id == comment.userId else { return nil }
+        return currentProfile
+    }
+
+    var body: some View {
+        CommentAuthorCard(
+            displayName: CommentIdentity.displayName([ownProfile?.resolvedDisplayName, comment.authorDisplayName]),
+            username: comment.authorUsername,
+            avatarURL: ownProfile?.avatarUrl ?? comment.authorAvatarURL,
+            createdAt: comment.createdAt,
+            content: comment.content,
+            isOwn: canDelete
+        ) {
+            if canDelete, let onDelete {
+                Menu {
+                    Button(role: .destructive, action: onDelete) {
+                        Label(locale.language.languageCode?.identifier == "ar" ? "حذف التعليق" : "Delete comment", systemImage: "trash")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.filmilaBodyMedium)
+                        .foregroundStyle(FilmilaColors.textSecondary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(locale.language.languageCode?.identifier == "ar" ? "خيارات التعليق" : "Comment options")
+            }
+        }
     }
 }
 
 #if DEBUG
 #Preview {
-    CommentCell(
-        comment: CommentDisplay(
-            id: UUID(),
-            filmId: 1,
-            userId: UUID(),
-            content: "Beautiful cinematography and pacing.",
-            createdAt: Date().addingTimeInterval(-7200),
-            authorDisplayName: "Jamal H"
-        )
-    )
+    VStack {
+        CommentAuthorCard(displayName: "مقرن", username: "megren", createdAt: Date(),
+                          content: "فيلم جميل وتصويره رائع.", isOwn: true) { EmptyView() }
+        CommentCell(comment: CommentDisplay(id: UUID(), filmId: 1, userId: UUID(),
+            content: "Beautiful cinematography and pacing.", createdAt: Date().addingTimeInterval(-7200),
+            authorDisplayName: "Jamal H"))
+    }
     .padding()
     .background(FilmilaColors.background)
     .preferredColorScheme(.dark)

@@ -391,3 +391,15 @@ extension FilmsRepositoryTests {
         XCTAssertEqual(fixture.created, 0)
     }
 }
+
+extension FilmsRepositoryTests {
+    func testCommentIdentityUsesPublicNameAndRealHandleOnly() {
+        XCTAssertEqual(CommentIdentity.displayName([" ", "مقرن"]), "مقرن")
+        XCTAssertNil(CommentIdentity.displayName(["name@example.invalid", nil]))
+        XCTAssertEqual(CommentIdentity.publicHandle("megren"), "@megren")
+        XCTAssertNil(CommentIdentity.publicHandle("someone@example.invalid"))
+        XCTAssertNil(CommentIdentity.publicHandle(nil))
+        XCTAssertEqual(CommentIdentity.initials("Megren Faleh"), "MF")
+        XCTAssertEqual(CommentIdentity.initials("مقرن فالح"), "مف")
+    }
+}

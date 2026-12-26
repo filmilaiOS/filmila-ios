@@ -160,6 +160,7 @@ struct CachedAsyncImage: View {
     /// Remote image URL string (`http` / `https` only).
     let url: String?
     var contentMode: ContentMode = .fill
+    var placeholderSymbol = "film.fill"
 
     @Environment(\.displayScale) private var scale
     @State private var loadedImage: UIImage?
@@ -220,7 +221,7 @@ struct CachedAsyncImage: View {
     private var placeholder: some View {
         ZStack {
             FilmilaColors.surface
-            Image(systemName: "film.fill")
+            Image(systemName: placeholderSymbol)
                 .font(.filmilaIconPlaceholder)
                 .foregroundStyle(FilmilaColors.textSecondary.opacity(0.4))
         }

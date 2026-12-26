@@ -173,6 +173,7 @@ struct CommunityFeedView: View {
                             guard let key = socialMembers.first(where: { $0.user_id == uid })?.avatar_url else { return nil }
                             return imageURL(key)
                         },
+                        onReplyProfile: { uid in selectedSocialProfile = SocialProfileRoute(id: uid) },
                         onSnapshot: { snapshot, viewer in
                             storeEngagement(snapshot, for: post.id, viewer: viewer)
                         })
@@ -1746,13 +1747,39 @@ private struct SocialCinemaLibraryView: View {
     }
 }
 
+// Retrieve the actual authors of visible replies/impressions, not just feed posters.
+// Only these public fields are selected, under existing Supabase visibility rules.
+private struct SocialPublicCommentAuthor: Decodable {
+    let user_id: UUID
+    let display_name: String?
+    let username: String?
+    let avatar_url: String?
+}
+
+private func fetchSocialCommentAuthors(_ ids: Set<UUID>) async -> [UUID: SocialPublicCommentAuthor] {
+    let values = ids.map(\.uuidString)
+    var result: [UUID: SocialPublicCommentAuthor] = [:]
+    for start in stride(from: 0, to: values.count, by: 100) {
+        guard !Task.isCancelled else { return [:] }
+        let batch = Array(values[start..<min(start + 100, values.count)])
+        let rows: [SocialPublicCommentAuthor]? = try? await SupabaseManager.shared.client
+            .from("social_profiles").select("user_id,display_name,username,avatar_url")
+            .in("user_id", values: batch).execute().value
+        for row in rows ?? [] where ids.contains(row.user_id) {
+            result[row.user_id] = row
+        }
+    }
+    return result
+}
+
 private struct SocialCuratedMovieDetailView: View {
     let movie: SocialCuratedMovie
     @EnvironmentObject private var auth: AuthService
     @Environment(\.locale) private var locale
     @State private var reactions: [MovieReaction] = []
     @State private var posts: [MoviePost] = []
-    @State private var authors: [UUID: String] = [:]
+    @State private var authors: [UUID: SocialPublicCommentAuthor] = [:]
+    @State private var impressionLoadGeneration = 0
     @State private var draft = ""
     @State private var busy = false
     @State private var message: String?
@@ -1765,10 +1792,7 @@ private struct SocialCuratedMovieDetailView: View {
         let id: UUID
         let user_id: UUID
         let content: String
-    }
-    private struct Author: Decodable {
-        let user_id: UUID
-        let display_name: String
+        let created_at: String?
     }
     private struct ReactionChoice: Identifiable {
         let id: String
@@ -1863,12 +1887,17 @@ private struct SocialCuratedMovieDetailView: View {
                         .font(.subheadline).foregroundStyle(FilmilaColors.textSecondary)
                 }
                 ForEach(posts) { post in
-                    VStack(alignment: .leading, spacing: 7) {
-                        Text(authors[post.user_id] ?? tr("عضو فلميلا", "Filmila member"))
-                            .font(.subheadline.weight(.semibold))
-                        Text(post.content).font(.body)
-                    }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 13))
+                    let author = authors[post.user_id]
+                    let isOwn = post.user_id == auth.session?.user.id
+                    let own = isOwn && auth.profile?.id == post.user_id ? auth.profile : nil
+                    CommentAuthorCard(
+                        displayName: CommentIdentity.displayName([author?.display_name, own?.resolvedDisplayName]),
+                        username: author?.username,
+                        avatarURL: socialPosterURL(author?.avatar_url) ?? own?.avatarUrl,
+                        createdAt: post.created_at.flatMap { socialCommentDate($0) },
+                        content: post.content,
+                        isOwn: isOwn
+                    ) { EmptyView() }
                 }
             }
             .padding(20)
@@ -1877,27 +1906,36 @@ private struct SocialCuratedMovieDetailView: View {
         .navigationTitle(movie.title).navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
-        .task { await load() }
+        .onChange(of: auth.session?.user.id) { _ in
+            impressionLoadGeneration += 1
+            posts = []; reactions = []; authors = [:]; draft = ""
+        }
+        .task(id: auth.session?.user.id) { await load() }
     }
 
     @MainActor private func load() async {
+        impressionLoadGeneration += 1
+        let generation = impressionLoadGeneration
+        let viewer = auth.session?.user.id
         do {
             let client = SupabaseManager.shared.client
-            reactions = try await client.from("social_movie_reactions")
+            let loadedReactions: [MovieReaction] = try await client.from("social_movie_reactions")
                 .select("user_id,reaction").eq("movie_id", value: movie.id.uuidString).execute().value
             let loadedPosts: [MoviePost] = try await client.from("social_posts")
-                .select("id,user_id,content").eq("movie_id", value: movie.id.uuidString)
+                .select("id,user_id,content,created_at").eq("movie_id", value: movie.id.uuidString)
                 .order("created_at", ascending: false).limit(50).execute().value
             let blocked = try await ForumSafetyService.shared.hiddenAuthors()
-            posts = loadedPosts.filter { !blocked.contains($0.user_id) }
-            let ids = Array(Set(posts.map { $0.user_id.uuidString }))
-            if !ids.isEmpty {
-                let rows: [Author] = try await client.from("social_profiles")
-                    .select("user_id,display_name").in("user_id", values: ids).execute().value
-                authors = Dictionary(rows.map { ($0.user_id, $0.display_name) }, uniquingKeysWith: { first, _ in first })
-            } else { authors = [:] }
+            let visible = loadedPosts.filter { !blocked.contains($0.user_id) }
+            let identities = await fetchSocialCommentAuthors(Set(visible.map(\.user_id)))
+            guard generation == impressionLoadGeneration, viewer == auth.session?.user.id, !Task.isCancelled else { return }
+            reactions = loadedReactions
+            posts = visible
+            authors = identities
             message = nil
-        } catch { message = tr("تعذر تحميل الانطباعات والتفاعلات", "Could not load reactions or impressions") }
+        } catch {
+            guard generation == impressionLoadGeneration, viewer == auth.session?.user.id, !Task.isCancelled else { return }
+            message = tr("تعذر تحميل الانطباعات والتفاعلات", "Could not load reactions or impressions")
+        }
     }
 
     @MainActor private func react(_ code: String) async {
@@ -1938,6 +1976,14 @@ private struct SocialCuratedMovieDetailView: View {
     }
 }
 
+private func socialCommentDate(_ raw: String) -> Date? {
+    ISO8601DateFormatter().date(from: raw) ?? {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.date(from: raw)
+    }()
+}
+
 private struct NativeSocialBlock: Decodable { let blocked_id: UUID }
 
 private struct NativeSocialEngagement: View {
@@ -1949,6 +1995,7 @@ private struct NativeSocialEngagement: View {
     var shareText: String? = nil
     var replyName: ((UUID) -> String?)? = nil
     var replyAvatar: ((UUID) -> String?)? = nil
+    var onReplyProfile: ((UUID) -> Void)? = nil
     var feedState: FeedEngagementState = .fallback
     var onSnapshot: ((SocialEngagementBatch.Snapshot, UUID?) -> Void)? = nil
     @FocusState private var replyFocused: Bool
@@ -1958,6 +2005,7 @@ private struct NativeSocialEngagement: View {
     @State private var loadGeneration = 0
     @State private var likes: [Like] = []
     @State private var replies: [Reply] = []
+    @State private var replyAuthors: [UUID: SocialPublicCommentAuthor] = [:]
     @State private var replyUsers: [UUID] = []
     @State private var repliesReady = false
     @State private var expanded = false
@@ -1972,6 +2020,10 @@ private struct NativeSocialEngagement: View {
     private struct NewReply: Encodable { let post_id: UUID; let user_id: UUID; let content: String }
     private var client: SupabaseClient { SupabaseManager.shared.client }
     private var visibleReplies: [Reply] { replies.filter { !blocked.contains($0.user_id) } }
+    private func profileAction(for id: UUID) -> (() -> Void)? {
+        guard replyAuthors[id] != nil, let onReplyProfile else { return nil }
+        return { onReplyProfile(id) }
+    }
     private var visibleReplyCount: Int { replyUsers.filter { !blocked.contains($0) }.count }
     private var needsFullReplies: Bool { detailHeader != nil || showReplies || expanded }
     private var liked: Bool { likes.contains { $0.user_id == auth.session?.user.id } }
@@ -2005,8 +2057,16 @@ private struct NativeSocialEngagement: View {
             }
         }
         .onChange(of: auth.session?.user.id) { _ in
+            loadGeneration += 1
             draft = ""
             replyFocused = false
+            replies = []
+            replyAuthors = [:]
+            likes = []
+            replyUsers = []
+            likesReady = false
+            repliesReady = false
+            error = nil
         }
         .task(id: EngagementTaskKey(postID: postID, viewer: auth.session?.user.id,
                                     full: needsFullReplies, feedState: feedState)) {
@@ -2082,23 +2142,18 @@ private struct NativeSocialEngagement: View {
                 Text(tr("كن أول من يشارك برأيه", "Be the first to reply")).font(.subheadline).foregroundStyle(FilmilaColors.textSecondary)
             }
             ForEach(visibleReplies) { reply in
-                HStack(alignment: .top, spacing: 10) {
-                    if let url = replyAvatar?(reply.user_id) {
-                        CachedAsyncImage(url: url).frame(width: 32, height: 32).clipShape(Circle())
-                    } else {
-                        Image(systemName: "person.crop.circle.fill").font(.system(size: 32)).foregroundStyle(FilmilaColors.textSecondary)
-                    }
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(replyName?(reply.user_id) ?? tr("عضو فلميلا", "Filmila member")).font(.subheadline.bold())
-                        if let raw = reply.created_at {
-                            if let date = ISO8601DateFormatter().date(from: raw) ?? { let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f.date(from: raw) }() {
-                                Text(date, style: .relative).font(.caption).foregroundStyle(FilmilaColors.textSecondary)
-                            }
-                        }
-                        Text(reply.content).font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-                Divider()
+                let author = replyAuthors[reply.user_id]
+                let isOwn = reply.user_id == auth.session?.user.id
+                let own = isOwn && auth.profile?.id == reply.user_id ? auth.profile : nil
+                CommentAuthorCard(
+                    displayName: CommentIdentity.displayName([author?.display_name, replyName?(reply.user_id), own?.resolvedDisplayName]),
+                    username: author?.username,
+                    avatarURL: socialPosterURL(author?.avatar_url) ?? replyAvatar?(reply.user_id) ?? own?.avatarUrl,
+                    createdAt: reply.created_at.flatMap { socialCommentDate($0) },
+                    content: reply.content,
+                    isOwn: isOwn,
+                    onProfile: profileAction(for: reply.user_id)
+                ) { EmptyView() }
             }
         }
     }
@@ -2161,7 +2216,11 @@ private struct NativeSocialEngagement: View {
                 let loaded: [Reply] = try await client.from("social_post_replies").select("id,user_id,content,created_at")
                     .eq("post_id", value: postID.uuidString).order("created_at", ascending: true).order("id", ascending: true).limit(100).execute().value
                 guard request == loadGeneration, viewer == auth.session?.user.id, !Task.isCancelled else { return }
+                let visible = loaded.filter { !blocked.contains($0.user_id) }
+                let identities = await fetchSocialCommentAuthors(Set(visible.map(\.user_id)))
+                guard request == loadGeneration, viewer == auth.session?.user.id, !Task.isCancelled else { return }
                 replies = loaded
+                replyAuthors = identities
                 replyUsers = loaded.map(\.user_id)
                 repliesReady = true
             } else {

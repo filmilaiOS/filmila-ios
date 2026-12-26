@@ -311,19 +311,28 @@ final class LiveFilmsRepository: FilmsRepositoryProtocol {
         struct Author: Decodable {
             let id: UUID
             let display_name: String?
+            let avatar_url: String?
+        }
+        struct PublicHandle: Decodable {
+            let user_id: UUID
+            let username: String?
         }
         let ids = Array(Set(rows.map { $0.userId.uuidString }))
-        var names: [UUID: String] = [:]
+        var identities: [UUID: Author] = [:]
+        var handles: [UUID: String] = [:]
         // Existing profile visibility rules apply. A failed name lookup must not hide comments.
         for start in stride(from: 0, to: ids.count, by: 100) {
             try Task.checkCancellation()
             let batch = Array(ids[start..<min(start + 100, ids.count)])
-            let authors: [Author]? = try? await client.from("profiles")
-                .select("id,display_name").in("id", values: batch).execute().value
-            for author in authors ?? [] {
-                if let name = author.display_name, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    names[author.id] = name
-                }
+            async let authorResult: [Author]? = try? await client.from("profiles")
+                .select("id,display_name,avatar_url").in("id", values: batch).execute().value
+            async let handleResult: [PublicHandle]? = try? await client.from("social_profiles")
+                .select("user_id,username").in("user_id", values: batch).execute().value
+            let (authors, publicHandles) = await (authorResult, handleResult)
+            try Task.checkCancellation()
+            for author in authors ?? [] { identities[author.id] = author }
+            for entry in publicHandles ?? [] {
+                if let username = entry.username { handles[entry.user_id] = username }
             }
         }
         return rows.map {
@@ -333,7 +342,9 @@ final class LiveFilmsRepository: FilmsRepositoryProtocol {
                 userId: $0.userId,
                 content: $0.content,
                 createdAt: $0.createdAt,
-                authorDisplayName: names[$0.userId]
+                authorDisplayName: CommentIdentity.displayName([identities[$0.userId]?.display_name]),
+                authorAvatarURL: identities[$0.userId]?.avatar_url,
+                authorUsername: handles[$0.userId]
             )
         }
     }

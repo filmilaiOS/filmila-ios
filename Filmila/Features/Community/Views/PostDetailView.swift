@@ -405,7 +405,7 @@ struct PostDetailView: View {
                     .foregroundStyle(FilmilaColors.textSecondary)
             } else {
                 ForEach(newestFirst ? Array(vm.comments.reversed()) : vm.comments) { comment in
-                    ForumCommentRow(comment: comment, currentUserId: auth.session?.user.id, avatar: comment.authorId.flatMap { avatars[$0] }) { commentToDelete = comment.id }
+                    ForumCommentRow(comment: comment, currentUserId: auth.session?.user.id, currentProfile: auth.profile, avatar: comment.authorId.flatMap { avatars[$0] }) { commentToDelete = comment.id }
                 }
             }
         }
@@ -416,46 +416,38 @@ private struct ForumCommentRow: View {
     @Environment(\.locale) private var locale
     let comment: ForumComment
     let currentUserId: UUID?
+    let currentProfile: Profile?
     let avatar: String?
     let onDelete: () -> Void
 
+    private var isOwn: Bool { currentUserId != nil && comment.authorId == currentUserId }
+    private var ownProfile: Profile? {
+        isOwn && currentProfile?.id == currentUserId ? currentProfile : nil
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.sm) {
-            HStack(spacing: Spacing.sm) {
-                ForumDiscussionAvatar(url: avatar, name: comment.displayAuthorName)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(comment.displayAuthorName).font(.subheadline.bold())
-                        .foregroundStyle(FilmilaColors.textPrimary)
-                    if let createdAt = comment.createdAt {
-                        Text(CommunityDateFormatting.relativeDate(createdAt, locale: locale))
-                            .font(.caption2).foregroundStyle(FilmilaColors.textMuted)
+        CommentAuthorCard(
+            displayName: CommentIdentity.displayName([ownProfile?.resolvedDisplayName, comment.authorDisplayName]),
+            avatarURL: ownProfile?.avatarUrl ?? avatar,
+            createdAt: comment.createdAt,
+            content: comment.content,
+            isOwn: isOwn
+        ) {
+            if isOwn {
+                Menu {
+                    Button(role: .destructive, action: onDelete) {
+                        Label(locale.language.languageCode?.identifier == "ar" ? "حذف التعليق" : "Delete comment", systemImage: "trash")
                     }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .frame(width: 44, height: 44)
+                        .foregroundStyle(FilmilaColors.textSecondary)
                 }
-                Spacer(minLength: 0)
-                if let currentUserId, comment.authorId == currentUserId {
-                    Menu {
-                        Button(role: .destructive, action: onDelete) {
-                            Label(String(localized: "community_delete_comment"), systemImage: "trash")
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .frame(width: 44, height: 44)
-                            .foregroundStyle(FilmilaColors.textSecondary)
-                    }
-                } else {
-                    ForumSafetyMenu(postId: nil, commentId: comment.id, authorId: comment.authorId)
-                }
+                .accessibilityLabel(locale.language.languageCode?.identifier == "ar" ? "خيارات التعليق" : "Comment options")
+            } else {
+                ForumSafetyMenu(postId: nil, commentId: comment.id, authorId: comment.authorId)
             }
-            Text(comment.content)
-                .font(.subheadline)
-                .lineSpacing(3)
-                .foregroundStyle(FilmilaColors.textPrimary)
-                .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 14))
-        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(FilmilaColors.textMuted.opacity(0.16)) }
     }
 }
 

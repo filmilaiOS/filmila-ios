@@ -498,6 +498,7 @@ struct FilmDetailView: View {
             ForEach(vm.comments) { comment in
                 CommentCell(
                     comment: comment,
+                    currentProfile: auth.profile,
                     canDelete: auth.session?.user.id == comment.userId,
                     onDelete: { commentPendingDeletion = comment.id }
                 )
