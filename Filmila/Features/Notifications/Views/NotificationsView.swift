@@ -2,6 +2,7 @@ import SwiftUI
 
 struct NotificationsView: View {
     @StateObject private var vm: NotificationsViewModel
+    @EnvironmentObject private var auth: AuthService
     @EnvironmentObject private var language: AppLanguageController
 
     init(container: AppContainer) {
@@ -54,7 +55,7 @@ struct NotificationsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
-        .task {
+        .task(id: auth.session?.user.id) {
             await vm.load()
         }
     }
@@ -122,6 +123,7 @@ struct NotificationsView: View {
         NotificationsView(container: PreviewContainer())
     }
     .environment(\.container, PreviewContainer())
+    .environmentObject(PreviewContainer.makeSignedInAuthForPreviews())
     .environmentObject(AppLanguageController.shared)
     .preferredColorScheme(.dark)
 }

@@ -70,6 +70,15 @@ struct ProfileView: View {
                     .accessibilityIdentifier("profile_community_entry")
                     settingsDivider
                     NavigationLink {
+                        NativeCinemaProfile()
+                            .toolbar(.visible, for: .navigationBar)
+                            .toolbar(.hidden, for: .tabBar)
+                    } label: {
+                        settingsRowLabel(language.prefersArabic ? "نشاطي السينمائي" : "My cinema activity", icon: "person.crop.circle")
+                    }
+                    .buttonStyle(.plain)
+                    settingsDivider
+                    NavigationLink {
                         NotificationsView(container: container)
                     } label: {
                         settingsRowLabel(language.localized("notifications_title"), icon: "bell")

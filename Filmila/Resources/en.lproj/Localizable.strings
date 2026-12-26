@@ -97,7 +97,7 @@
 "library_browse_films" = "Browse Films";
 "library_empty_favorites_subtitle" = "Save films you love and find them here anytime.";
 "library_empty_favorites_title" = "No favorites yet";
-"library_empty_purchases_subtitle" = "Films available on your Filmila account will appear here.";
+"library_empty_purchases_subtitle" = "Your purchased films will appear here.";
 "library_empty_purchases_title" = "No films in your library yet";
 "library_empty_watchlist_subtitle" = "Save films you want to watch and they'll show up here.";
 "library_empty_watchlist_title" = "Your watchlist is empty";
@@ -109,7 +109,7 @@
 "library_favorites_title" = "My Favorites";
 "library_favorites_subtitle" = "Short films you've marked as favorites.";
 "library_purchases_title" = "My Films";
-"library_purchases_subtitle" = "Films available on your Filmila account.";
+"library_purchases_subtitle" = "Your purchased films. Check viewing access on each film page.";
 "mylist_logged_out_title" = "Your list starts here";
 "mylist_logged_out_subtitle" = "Save films to watch later and pick up where you left off.";
 "mylist_recommended_heading" = "FILMS WE'D START WITH";
@@ -295,3 +295,7 @@
 "auth_feedback_signed_out" = "Signed out successfully";
 "auth_feedback_signing_out" = "Signing out…";
 "auth_feedback_dismiss" = "Dismiss message";
+
+"auth_error_connection" = "Check your connection and try again.";
+"auth_error_invalid_credentials" = "Incorrect email or password.";
+"auth_registering" = "Creating account…";

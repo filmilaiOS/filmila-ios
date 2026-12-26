@@ -64,8 +64,11 @@ struct RegisterView: View {
                         Button {
                             Task { await viewModel.register() }
                         } label: {
-                            Text(String(localized: "auth_create_account"))
-                                .font(.filmilaBodyMedium)
+                            HStack(spacing: 8) {
+                                if viewModel.isLoading { ProgressView().tint(FilmilaColors.primaryActionForeground) }
+                                Text(viewModel.isLoading ? String(localized: "auth_registering") : String(localized: "auth_create_account"))
+                                    .font(.filmilaBodyMedium)
+                            }
                         }
                         .buttonStyle(FilmilaPrimaryButtonStyle())
                         .disabled(viewModel.isLoading)
@@ -74,12 +77,12 @@ struct RegisterView: View {
                 }
             }
 
-            if viewModel.isLoading && !viewModel.registrationPendingEmailVerification {
-                ProgressView()
-                    .scaleEffect(1.25)
-                    .tint(FilmilaColors.accent)
-            }
+
         }
+        .onChange(of: viewModel.email) { _ in viewModel.errorMessage = nil }
+        .onChange(of: viewModel.password) { _ in viewModel.errorMessage = nil }
+        .onChange(of: viewModel.fullName) { _ in viewModel.errorMessage = nil }
+        .onChange(of: viewModel.confirmPassword) { _ in viewModel.errorMessage = nil }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
     }

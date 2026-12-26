@@ -268,7 +268,7 @@ private final class PreviewNetworkMonitor: NetworkMonitorProtocol {
 private final class PreviewNotificationsRepository: NotificationsRepositoryProtocol {
     private let previewUserId = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
 
-    func fetchNotifications() async throws -> [InboxNotification] {
+    func fetchNotifications(userId: UUID) async throws -> [InboxNotification] {
         [
             InboxNotification(
                 id: UUID(uuidString: "00000000-0000-0000-0000-0000000000C1")!,
@@ -291,7 +291,7 @@ private final class PreviewNotificationsRepository: NotificationsRepositoryProto
         ]
     }
 
-    func markRead(notificationId: UUID) async throws {}
+    func markRead(notificationId: UUID, userId: UUID) async throws {}
 }
 
 private final class PreviewForumRepository: ForumRepositoryProtocol {

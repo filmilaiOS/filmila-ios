@@ -39,7 +39,7 @@ struct MyListLoggedOutView: View {
                     Text(String(localized: "mylist_recommended_heading"))
                         .font(.filmilaLabel)
                         .foregroundStyle(FilmilaColors.textPrimary)
-                        .tracking(2.2)
+                        .tracking(AppLanguage.prefersArabic ? 0 : 2.2)
                         .padding(.horizontal, Spacing.lg)
 
                     ScrollView(.horizontal, showsIndicators: false) {

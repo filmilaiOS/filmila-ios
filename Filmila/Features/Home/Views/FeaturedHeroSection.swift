@@ -65,8 +65,10 @@ struct FeaturedHeroSection: View {
                         .font(.filmilaFilmTitle(film.displayTitle))
                         .foregroundStyle(FilmilaColors.textPrimary)
                         .lineLimit(2)
-                        .minimumScaleFactor(0.9)
+                        .minimumScaleFactor(0.78)
                         .multilineTextAlignment(.leading)
+                        .layoutPriority(1)
+                        .accessibilityLabel(Text(film.displayTitle))
 
                     metadataRow
 

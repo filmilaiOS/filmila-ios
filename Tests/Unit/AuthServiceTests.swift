@@ -95,3 +95,21 @@ extension AuthServiceTests {
         XCTAssertNotEqual(signedIn.id, signedOut.id)
     }
 }
+
+extension AuthServiceTests {
+    @MainActor
+    func testAuthErrorsNeverExposeRawBackendDetails() {
+        let raw = NSError(domain: "server", code: 400,
+                          userInfo: [NSLocalizedDescriptionKey: "internal diagnostic payload"])
+        XCTAssertEqual(AuthViewModel.userFacingMessage(for: raw),
+                       String(localized: "auth_error_request_failed"))
+        let credentials = NSError(domain: "auth", code: 400,
+                                  userInfo: [NSLocalizedDescriptionKey: "Invalid login credentials"])
+        XCTAssertEqual(AuthViewModel.userFacingMessage(for: credentials, signingIn: true),
+                       String(localized: "auth_error_invalid_credentials"))
+        XCTAssertEqual(AuthViewModel.userFacingMessage(for: credentials),
+                       String(localized: "auth_error_request_failed"))
+        XCTAssertEqual(AuthViewModel.userFacingMessage(for: URLError(.notConnectedToInternet)),
+                       String(localized: "auth_error_connection"))
+    }
+}

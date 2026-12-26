@@ -174,6 +174,7 @@ struct FilmDetailView: View {
             commentDraft = ""
             commentFocused = false
             commentPendingDeletion = nil
+            showRatingSheet = false
         }
         .task(id: auth.session?.user.id) {
             await vm.load(viewer: auth.session?.user.id)
@@ -211,9 +212,10 @@ struct FilmDetailView: View {
                 .buttonStyle(FilmilaSecondaryButtonStyle())
             }
 
-            HStack(alignment: .top, spacing: Spacing.sm) {
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: Spacing.sm) {
                 Button {
                     guard auth.session != nil else { shellNavigation.presentFilmLogin(filmId); return }
+                    guard vm.viewerID == auth.session?.user.id else { return }
                     Task { await vm.toggleWatchlist() }
                 } label: {
                     detailActionLabel(
@@ -223,6 +225,21 @@ struct FilmDetailView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(vm.isLoading || vm.savingWatchlist)
+                .frame(maxWidth: .infinity)
+
+                Button {
+                    guard auth.session != nil else { shellNavigation.presentFilmLogin(filmId); return }
+                    guard vm.viewerID == auth.session?.user.id else { return }
+                    Task { await vm.toggleFavorite() }
+                } label: {
+                    detailActionLabel(
+                        language.localized(vm.isInFavorites ? "detail_favorite_remove" : "detail_favorite_add"),
+                        icon: vm.isInFavorites ? "heart.fill" : "heart"
+                    )
+                }
+                .buttonStyle(.plain)
+                .disabled(vm.isLoading || vm.savingFavorite)
+                .accessibilityAddTraits(vm.isInFavorites ? .isSelected : [])
                 .frame(maxWidth: .infinity)
 
                 Button {

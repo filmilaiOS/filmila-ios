@@ -38,8 +38,10 @@ struct ForgotPasswordView: View {
                         Button {
                             Task { await sendReset() }
                         } label: {
-                            Text(String(localized: "auth_send_reset"))
-                                .font(.filmilaBodyMedium)
+                            HStack(spacing: 8) {
+                                if isLoading { ProgressView().tint(FilmilaColors.primaryActionForeground) }
+                                Text(String(localized: "auth_send_reset")).font(.filmilaBodyMedium)
+                            }
                         }
                         .buttonStyle(FilmilaPrimaryButtonStyle())
                         .disabled(isLoading)
@@ -48,17 +50,13 @@ struct ForgotPasswordView: View {
                 }
             }
 
-            if isLoading && !didSucceed {
-                ProgressView()
-                    .scaleEffect(1.25)
-                    .tint(FilmilaColors.accent)
-            }
         }
+        .onChange(of: email) { _ in errorMessage = nil }
         .navigationTitle(String(localized: "auth_forgot_password"))
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func sendReset() async {
+    @MainActor private func sendReset() async {
         guard !isLoading else { return }
         errorMessage = nil
         let trimmed = email.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -76,7 +74,7 @@ struct ForgotPasswordView: View {
             try await SupabaseManager.shared.client.auth.resetPasswordForEmail(trimmed, redirectTo: nil)
             didSucceed = true
         } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            errorMessage = AuthViewModel.userFacingMessage(for: error)
         }
     }
 }

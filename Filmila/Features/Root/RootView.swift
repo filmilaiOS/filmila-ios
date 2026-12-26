@@ -29,15 +29,6 @@ struct RootView: View {
             }
         }
         .overlay(alignment: .top) { AuthActionFeedbackBanner() }
-        .task(id: auth.actionFeedback?.id) {
-            guard let feedback = auth.actionFeedback else { return }
-            if feedback.matches(currentUserID: auth.session?.user.id), UIAccessibility.isVoiceOverRunning {
-                UIAccessibility.post(notification: .announcement, argument: language.localized(feedback.messageKey))
-            }
-            do { try await Task.sleep(nanoseconds: 4_500_000_000) } catch { return }
-            guard !Task.isCancelled else { return }
-            auth.dismissActionFeedback(id: feedback.id)
-        }
         .onChange(of: network.isConnected) { connected in
             if connected && auth.needsRestoreRetry { Task { await auth.restoreSession() } }
         }

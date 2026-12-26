@@ -23,6 +23,7 @@ final class LibraryViewModel: ObservableObject {
     private var owner: UUID?
     private var generation = 0
     private var watchlistRevision = 0
+    private var favoriteRevision = 0
 
     convenience init(container: AppContainer) {
         self.init(repository: container.filmsRepo)
@@ -60,6 +61,13 @@ final class LibraryViewModel: ObservableObject {
         await refresh(.watchlist, viewer, generation)
     }
 
+    func reloadFavorites(for viewer: UUID?) async {
+        guard let viewer, owner == viewer else { return }
+        loading.insert(.favorites)
+        failed.remove(.favorites)
+        await refresh(.favorites, viewer, generation)
+    }
+
     func removeWatchlistFilmLocally(_ id: Int, viewer: UUID?) {
         guard owner == viewer, viewer != nil else { return }
         watchlist.removeAll { $0.id == id }
@@ -68,9 +76,12 @@ final class LibraryViewModel: ObservableObject {
     private func refresh(_ tab: LibraryTab, _ viewer: UUID, _ request: Int) async {
         guard request == generation, owner == viewer else { return }
         if tab == .watchlist { watchlistRevision += 1 }
+        if tab == .favorites { favoriteRevision += 1 }
         let revision = watchlistRevision
+        let likedRevision = favoriteRevision
         defer {
-            if request == generation, tab != .watchlist || revision == watchlistRevision {
+            if request == generation, tab != .watchlist || revision == watchlistRevision,
+               tab != .favorites || likedRevision == favoriteRevision {
                 loading.remove(tab)
             }
         }
@@ -98,7 +109,8 @@ final class LibraryViewModel: ObservableObject {
             case .favorites: films = try await filmsRepo.fetchFavorites()
             }
             guard request == generation, !Task.isCancelled,
-                  tab != .watchlist || revision == watchlistRevision else { return }
+                  tab != .watchlist || revision == watchlistRevision,
+                  tab != .favorites || likedRevision == favoriteRevision else { return }
             switch tab {
             case .purchases:
                 purchasedFilms = films
@@ -107,7 +119,8 @@ final class LibraryViewModel: ObservableObject {
             }
         } catch {
             if request == generation, !Task.isCancelled,
-               tab != .watchlist || revision == watchlistRevision { failed.insert(tab) }
+               tab != .watchlist || revision == watchlistRevision,
+               tab != .favorites || likedRevision == favoriteRevision { failed.insert(tab) }
         }
     }
 }

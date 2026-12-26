@@ -55,8 +55,10 @@ struct FilmPosterCard: View {
                 Text(film.displayTitle)
                     .font(.filmilaTitleSm)
                     .foregroundStyle(FilmilaColors.textPrimary)
-                    .lineLimit(2)
+                    .lineLimit(2, reservesSpace: true)
+                    .minimumScaleFactor(0.85)
                     .multilineTextAlignment(.leading)
+                    .accessibilityLabel(Text(film.displayTitle))
 
                 if let genre = film.localizedGenreLabel {
                     Text(genre)

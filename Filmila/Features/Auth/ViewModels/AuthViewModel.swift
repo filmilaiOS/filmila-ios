@@ -38,7 +38,7 @@ final class AuthViewModel: ObservableObject {
         do {
             try await authService.login(email: trimmedEmail, password: password)
         } catch {
-            errorMessage = Self.userFacingMessage(for: error)
+            errorMessage = Self.userFacingMessage(for: error, signingIn: true)
         }
     }
 
@@ -83,15 +83,15 @@ final class AuthViewModel: ObservableObject {
         }
     }
 
-    private static func userFacingMessage(for error: Error) -> String {
-        if let localized = error as? LocalizedError,
-           let description = localized.errorDescription?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !description.isEmpty {
-            return description
+    static func userFacingMessage(for error: Error, signingIn: Bool = false) -> String {
+        if let known = error as? AuthServiceError,
+           let message = known.errorDescription { return message }
+        if isTransientNetworkFailure(error) {
+            return String(localized: "auth_error_connection")
         }
-        let fallback = error.localizedDescription.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !fallback.isEmpty {
-            return fallback
+        // Do not expose SDK details or disclose whether an email has an account.
+        if signingIn, error.localizedDescription.lowercased().contains("invalid login credentials") {
+            return String(localized: "auth_error_invalid_credentials")
         }
         return String(localized: "auth_error_request_failed")
     }

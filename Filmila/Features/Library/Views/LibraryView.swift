@@ -70,6 +70,11 @@ struct LibraryView: View {
             if !change.isSaved { vm.removeWatchlistFilmLocally(change.filmID, viewer: change.viewerID) }
             Task { await vm.reloadWatchlist(for: change.viewerID) }
         }
+        .onReceive(NotificationCenter.default.publisher(for: FilmFavoriteChange.notification)) { notification in
+            guard let change = notification.object as? FilmFavoriteChange,
+                  change.viewerID == auth.session?.user.id else { return }
+            Task { await vm.reloadFavorites(for: change.viewerID) }
+        }
         .onChange(of: scenePhase) { phase in
             if phase == .active, auth.session != nil { Task { await reload() } }
         }

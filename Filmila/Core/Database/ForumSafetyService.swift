@@ -28,53 +28,70 @@ final class ForumSafetyService {
         catch { throw ForumSafetyError.signInRequired }
     }
 
-    func blockedIds() async throws -> Set<UUID> {
-        let user = try await userId()
-        struct Row: Decodable { let blocked_id: UUID }
-        let rows: [Row] = try await client.from("forum_user_blocks")
-            .select("blocked_id")
-            .eq("blocker_id", value: user.uuidString)
-            .execute().value
-        return Set(rows.map(\.blocked_id))
+    private func requireCurrent(_ expected: UUID) throws {
+        guard client.auth.currentSession?.user.id == expected else { throw ForumSafetyError.signInRequired }
     }
 
-    /// Read both existing block lists for content visibility. Unblocking stays source-specific.
-    func hiddenAuthors() async throws -> Set<UUID> {
-        guard let viewer = client.auth.currentSession?.user.id else { return [] }
+    private func blockedIds(for viewer: UUID, table: String) async throws -> Set<UUID> {
+        try requireCurrent(viewer)
         struct Row: Decodable { let blocked_id: UUID }
-        async let forum = blockedIds()
-        let rows: [Row] = try await client.from("social_user_blocks")
+        let rows: [Row] = try await client.from(table)
             .select("blocked_id")
             .eq("blocker_id", value: viewer.uuidString)
             .execute().value
-        return try await forum.union(rows.map(\.blocked_id))
+        try requireCurrent(viewer)
+        return Set(rows.map(\.blocked_id))
+    }
+
+    func blockedIds() async throws -> Set<UUID> {
+        let viewer = try await userId()
+        return try await blockedIds(for: viewer, table: "forum_user_blocks")
+    }
+
+    /// Both moderation sources belong to the same account. Fail closed on session changes.
+    func hiddenAuthors() async throws -> Set<UUID> {
+        guard let viewer = client.auth.currentSession?.user.id else { return [] }
+        async let forum = blockedIds(for: viewer, table: "forum_user_blocks")
+        async let social = blockedIds(for: viewer, table: "social_user_blocks")
+        let (forumIDs, socialIDs) = try await (forum, social)
+        try requireCurrent(viewer)
+        return forumIDs.union(socialIDs)
     }
 
     func blockedUsers() async throws -> [ForumBlockedUser] {
-        let ids = try await blockedIds()
+        let viewer = try await userId()
+        async let forum = blockedIds(for: viewer, table: "forum_user_blocks")
+        async let social = blockedIds(for: viewer, table: "social_user_blocks")
+        let (forumIDs, socialIDs) = try await (forum, social)
+        try requireCurrent(viewer)
+        let ids = forumIDs.union(socialIDs)
         guard !ids.isEmpty else { return [] }
 
-        // A missing or inaccessible profile must not hide a saved block.
+        // Keep inaccessible records visible. Resolve social names only from the public
+        // social profile, so a legacy alias does not expose the underlying primary name.
         var names: [UUID: String] = [:]
-        struct ProfileRow: Decodable {
-            let id: UUID
-            let display_name: String?
-        }
-        do {
-            let rows: [ProfileRow] = try await client.from("profiles")
-                .select("id,display_name")
-                .in("id", values: ids.map(\.uuidString))
-                .execute().value
-            for row in rows {
-                if let name = row.display_name, !name.isEmpty {
-                    names[row.id] = name
+        struct ProfileRow: Decodable { let id: UUID; let display_name: String? }
+        struct SocialRow: Decodable { let user_id: UUID; let display_name: String? }
+        if !forumIDs.isEmpty {
+            do {
+                let rows: [ProfileRow] = try await client.from("profiles")
+                    .select("id,display_name").in("id", values: forumIDs.map(\.uuidString)).execute().value
+                for row in rows {
+                    if let name = row.display_name, !name.isEmpty { names[row.id] = name }
                 }
-            }
-        } catch {
-            // Keep the block list usable even when profile lookup fails.
-            print("[FilmilaSafety] Blocked profile lookup failed: \(error)")
+            } catch { /* retain the blocked IDs even without names */ }
         }
-
+        try requireCurrent(viewer)
+        if !socialIDs.isEmpty {
+            do {
+                let rows: [SocialRow] = try await client.from("social_profiles")
+                    .select("user_id,display_name").in("user_id", values: socialIDs.map(\.uuidString)).execute().value
+                for row in rows {
+                    if let name = row.display_name, !name.isEmpty { names[row.user_id] = name }
+                }
+            } catch { /* retain the blocked IDs even without names */ }
+        }
+        try requireCurrent(viewer)
         return ids.sorted { $0.uuidString < $1.uuidString }.map {
             ForumBlockedUser(id: $0, displayName: names[$0] ?? String(localized: "safety_unknown_user"))
         }
@@ -93,13 +110,20 @@ final class ForumSafetyService {
         }
     }
 
-    func unblock(_ authorId: UUID) async throws {
+    /// Explicit "unblock everywhere" action. If either request fails, the UI reloads
+    /// the remaining records rather than claiming the entire action succeeded.
+    func unblock(_ authorId: UUID, expectedViewer: UUID) async throws {
         let user = try await userId()
-        try await client.from("forum_user_blocks")
-            .delete()
-            .eq("blocker_id", value: user.uuidString)
-            .eq("blocked_id", value: authorId.uuidString)
-            .execute()
+        guard user == expectedViewer else { throw ForumSafetyError.signInRequired }
+        for table in ["forum_user_blocks", "social_user_blocks"] {
+            try requireCurrent(user)
+            try await client.from(table)
+                .delete()
+                .eq("blocker_id", value: user.uuidString)
+                .eq("blocked_id", value: authorId.uuidString)
+                .execute()
+        }
+        try requireCurrent(user)
     }
 
     func report(postId: Int? = nil, commentId: Int? = nil, reason: String) async throws {

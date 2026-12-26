@@ -97,7 +97,7 @@
 "library_browse_films" = "تصفح الأفلام";
 "library_empty_favorites_subtitle" = "احفظ الأفلام التي تحبها واعثر عليها هنا في أي وقت.";
 "library_empty_favorites_title" = "لا مفضلات بعد";
-"library_empty_purchases_subtitle" = "ستظهر هنا الأفلام المتاحة على حساب فيلميلا.";
+"library_empty_purchases_subtitle" = "ستظهر هنا الأفلام التي اشتريتها.";
 "library_empty_purchases_title" = "لا توجد أفلام في مكتبتك بعد";
 "library_empty_watchlist_subtitle" = "احفظ الأفلام التي تريد مشاهدتها وستظهر هنا.";
 "library_empty_watchlist_title" = "قائمة المشاهدة فارغة";
@@ -109,7 +109,7 @@
 "library_favorites_title" = "المفضلة";
 "library_favorites_subtitle" = "أفلام قصيرة أضفتها إلى المفضلة.";
 "library_purchases_title" = "أفلامي";
-"library_purchases_subtitle" = "الأفلام المتاحة على حساب فيلميلا.";
+"library_purchases_subtitle" = "الأفلام التي اشتريتها. تحقق من صلاحية المشاهدة في صفحة الفيلم.";
 "mylist_logged_out_title" = "قائمتك تبدأ من هنا";
 "mylist_logged_out_subtitle" = "احفظ الأفلام لمشاهدتها لاحقًا وتابع من حيث توقفت.";
 "mylist_recommended_heading" = "أفلام نبدأ بها";
@@ -295,3 +295,7 @@
 "auth_feedback_signed_out" = "تم تسجيل الخروج بنجاح";
 "auth_feedback_signing_out" = "جاري تسجيل الخروج…";
 "auth_feedback_dismiss" = "إغلاق الرسالة";
+
+"auth_error_connection" = "تعذر الاتصال. تحقق من الإنترنت وحاول مجددًا.";
+"auth_error_invalid_credentials" = "البريد الإلكتروني أو كلمة المرور غير صحيحة.";
+"auth_registering" = "جارٍ إنشاء الحساب…";

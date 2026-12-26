@@ -296,49 +296,56 @@ struct SearchView: View {
                     .font(.filmilaTitleSm)
                     .foregroundStyle(FilmilaColors.textPrimary)
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: Spacing.sm) {
-                    ForEach(availableGenres, id: \.self) { genre in
-                        Button {
-                            searchFocused = false
-                            vm.selectedGenre = genre
-                        } label: {
-                            Color.clear
-                                .aspectRatio(2, contentMode: .fit)
-                                .overlay {
-                                    GeometryReader { geo in
-                                        ZStack(alignment: .bottomLeading) {
-                                            FilmilaColors.surfaceElevated
-                                            if let artwork = genreArtwork(genre) {
-                                                Image(artwork)
-                                                    .resizable()
-                                                    .scaledToFill()
-                                                    .frame(width: geo.size.width, height: geo.size.height)
-                                                    .clipped()
-                                            }
-                                            LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom)
-                                            HStack(alignment: .bottom, spacing: 6) {
-                                                Text(Film.localizedGenreName(genre))
-                                                    .font(.filmilaBodyMedium)
-                                                    .foregroundStyle(FilmilaColors.textPrimary)
-                                                    .lineLimit(2)
-                                                Spacer(minLength: 4)
-                                                Text("\(catalog.lazy.filter { $0.genre == genre }.count)")
-                                                    .font(.system(.caption, design: .monospaced).weight(.medium))
-                                                    .foregroundStyle(FilmilaColors.cinemaCyan)
-                                            }
-                                            .padding(12)
-                                        }
-                                    }
-                                }
-                                .clipShape(RoundedRectangle(cornerRadius: 12))
-                                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(FilmilaColors.cinemaBlue.opacity(0.32)))
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
+                    ForEach(Array(availableGenres.prefix(availableGenres.count - availableGenres.count % 2)), id: \.self) { genre in
+                        genreCard(genre, wide: false)
                     }
+                }
+                if availableGenres.count % 2 == 1, let last = availableGenres.last {
+                    genreCard(last, wide: true)
                 }
             }
             .padding(.horizontal, Spacing.lg)
         }
+    }
+
+    private func genreCard(_ genre: String, wide: Bool) -> some View {
+        Button {
+            searchFocused = false
+            vm.selectedGenre = genre
+        } label: {
+            Color.clear
+                .aspectRatio(wide ? 3.6 : 2, contentMode: .fit)
+                .overlay {
+                    GeometryReader { geo in
+                        ZStack(alignment: .bottomLeading) {
+                            FilmilaColors.surfaceElevated
+                            if let artwork = genreArtwork(genre) {
+                                Image(artwork)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: geo.size.width, height: geo.size.height)
+                                    .clipped()
+                            }
+                            LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom)
+                            HStack(alignment: .bottom, spacing: 6) {
+                                Text(Film.localizedGenreName(genre))
+                                    .font(.filmilaBodyMedium)
+                                    .foregroundStyle(FilmilaColors.textPrimary)
+                                    .lineLimit(2)
+                                Spacer(minLength: 4)
+                                Text("\(catalog.lazy.filter { $0.genre == genre }.count)")
+                                    .font(.system(.caption, design: .monospaced).weight(.medium))
+                                    .foregroundStyle(FilmilaColors.cinemaCyan)
+                            }
+                            .padding(12)
+                        }
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(FilmilaColors.cinemaBlue.opacity(0.32)))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private var genreChips: some View {

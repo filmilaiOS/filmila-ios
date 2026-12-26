@@ -75,7 +75,7 @@ struct AppHeaderView: View {
     @ViewBuilder
     private var headerProfileAvatar: some View {
         let trimmedAvatar = auth.profile?.avatarUrl?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if !trimmedAvatar.isEmpty {
+        if auth.session != nil, !trimmedAvatar.isEmpty {
             CachedAsyncImage(url: trimmedAvatar)
                 .frame(width: 44, height: 44)
                 .clipShape(Circle())
@@ -88,9 +88,15 @@ struct AppHeaderView: View {
                 .fill(FilmilaColors.surfaceElevated)
                 .frame(width: 44, height: 44)
                 .overlay {
-                    Text(profileInitials)
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
-                        .foregroundStyle(FilmilaColors.cinemaCyan)
+                    if auth.session == nil {
+                        Image(systemName: "person.crop.circle")
+                            .font(.system(size: 20, weight: .medium))
+                            .foregroundStyle(FilmilaColors.textSecondary)
+                    } else {
+                        Text(profileInitials)
+                            .font(.system(size: 14, weight: .semibold, design: .rounded))
+                            .foregroundStyle(FilmilaColors.cinemaCyan)
+                    }
                 }
                 .overlay(
                     Circle()

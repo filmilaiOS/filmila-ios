@@ -185,6 +185,19 @@ struct MainTabView: View {
                 selectedTab = MainTabTag.home
             }
         }
+        .task(id: authSheet == nil && linkedFilmAuth == nil ? auth.actionFeedback?.id : nil) {
+            guard authSheet == nil, linkedFilmAuth == nil, let feedback = auth.actionFeedback else { return }
+            // Allow the sheet dismissal to finish before counting visible feedback time.
+            do { try await Task.sleep(nanoseconds: 400_000_000) } catch { return }
+            guard feedback.matches(currentUserID: auth.session?.user.id),
+                  auth.actionFeedback?.id == feedback.id else { return }
+            if UIAccessibility.isVoiceOverRunning {
+                UIAccessibility.post(notification: .announcement, argument: language.localized(feedback.messageKey))
+            }
+            do { try await Task.sleep(nanoseconds: 4_500_000_000) } catch { return }
+            guard !Task.isCancelled else { return }
+            auth.dismissActionFeedback(id: feedback.id)
+        }
         .onAppear { consumeRoute() }
         .onChange(of: deepLinkHandler.pendingRoute) { _ in consumeRoute() }
         .fullScreenCover(item: $presentedFilm, onDismiss: consumeRoute) { film in

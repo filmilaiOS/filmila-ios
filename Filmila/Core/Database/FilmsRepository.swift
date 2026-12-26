@@ -9,6 +9,11 @@ struct FilmWatchlistChange {
     let isSaved: Bool
 }
 
+struct FilmFavoriteChange {
+    static let notification = Notification.Name("Filmila.favorite.changed")
+    let viewerID: UUID
+}
+
 enum FilmsRepositoryError: Error {
     case filmNotFound
 }
@@ -257,6 +262,11 @@ final class LiveFilmsRepository: FilmsRepositoryProtocol {
                 .eq("film_id", value: filmId)
                 .execute()
         }
+        guard client.auth.currentSession?.user.id == userId else { throw CancellationError() }
+        await MainActor.run {
+            NotificationCenter.default.post(name: FilmFavoriteChange.notification,
+                                            object: FilmFavoriteChange(viewerID: userId))
+        }
     }
 
     func fetchWatchlist() async throws -> [Film] {
@@ -267,7 +277,10 @@ final class LiveFilmsRepository: FilmsRepositoryProtocol {
             .eq("viewer_id", value: userId.uuidString)
             .execute()
             .value
-        return try await fetchFilmsByIds(rows.map(\.filmId))
+        guard client.auth.currentSession?.user.id == userId else { throw CancellationError() }
+        let films = try await fetchFilmsByIds(rows.map(\.filmId))
+        guard client.auth.currentSession?.user.id == userId else { throw CancellationError() }
+        return films
     }
 
     func fetchFavorites() async throws -> [Film] {
@@ -278,7 +291,10 @@ final class LiveFilmsRepository: FilmsRepositoryProtocol {
             .eq("viewer_id", value: userId.uuidString)
             .execute()
             .value
-        return try await fetchFilmsByIds(rows.map(\.filmId))
+        guard client.auth.currentSession?.user.id == userId else { throw CancellationError() }
+        let films = try await fetchFilmsByIds(rows.map(\.filmId))
+        guard client.auth.currentSession?.user.id == userId else { throw CancellationError() }
+        return films
     }
 
     func fetchPurchaseHistory() async throws -> [FilmPayment] {
@@ -438,6 +454,7 @@ final class LiveFilmsRepository: FilmsRepositoryProtocol {
                 .value
             return rows.first?.id.uuidString
         }()
+        guard client.auth.currentSession?.user.id == userId else { throw CancellationError() }
         let row = FilmRatingUpsert(
             id: existingId ?? UUID().uuidString,
             filmId: filmId,

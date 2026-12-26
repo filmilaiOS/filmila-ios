@@ -51,6 +51,7 @@ final class FilmDetailViewModel: ObservableObject {
     @Published private(set) var sendingComment = false
     @Published private(set) var savingRating = false
     @Published private(set) var savingWatchlist = false
+    @Published private(set) var savingFavorite = false
 
     func load(viewer: UUID?) async {
         if viewerID != viewer { comments = [] }
@@ -173,7 +174,7 @@ final class FilmDetailViewModel: ObservableObject {
     }
 
     func toggleWatchlist() async {
-        guard !savingWatchlist else { return }
+        guard viewerID != nil, !savingWatchlist else { return }
         let request = generation
         savingWatchlist = true
         defer { savingWatchlist = false }
@@ -190,17 +191,23 @@ final class FilmDetailViewModel: ObservableObject {
     }
 
     func toggleFavorite() async {
-        guard let film else { return }
+        guard viewerID != nil, let film, !savingFavorite else { return }
+        let request = generation
+        let desired = !isInFavorites
+        savingFavorite = true
+        defer { savingFavorite = false }
         do {
-            try await filmsRepo.toggleFavorite(filmId: film.id, add: !isInFavorites)
-            isInFavorites.toggle()
+            try await filmsRepo.toggleFavorite(filmId: film.id, add: desired)
+            guard request == generation else { return }
+            isInFavorites = desired
         } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            guard request == generation else { return }
+            errorMessage = String(localized: "auth_error_request_failed")
         }
     }
 
     func submitRating(_ rating: Int) async {
-        guard !savingRating, rating >= 1, rating <= 5 else { return }
+        guard viewerID != nil, !savingRating, rating >= 1, rating <= 5 else { return }
         errorMessage = nil
         let request = generation
         savingRating = true
@@ -226,6 +233,7 @@ final class FilmDetailViewModel: ObservableObject {
                 )
             }
         } catch {
+            guard request == generation else { return }
             ratingFeedbackMessage = nil
             errorMessage = String(localized: "auth_error_request_failed")
         }
