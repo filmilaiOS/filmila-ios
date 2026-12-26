@@ -176,7 +176,7 @@
 "tab_my_list" = "قائمتي";
 "tab_menu" = "القائمة";
 "tab_profile" = "حسابي";
-"tab_search" = "بحث";
+"tab_search" = "اكتشف";
 "tab_watchlist" = "مكتبتي";
 "shell_browse_heading" = "تصفح";
 "shell_browse_films" = "أفلام";
@@ -279,7 +279,7 @@
 "rating_value" = "%d من %d نجوم";
 
 "detail_watch_trailer" = "شاهد الإعلان";
-"detail_retry_access" = "تحديث";
+"detail_retry_access" = "تحقق من صلاحية المشاهدة";
 "detail_open_library" = "عرض مكتبتي";
 "trailer_rotate" = "عرض أفقي";
 "trailer_portrait" = "عرض عمودي";
@@ -288,3 +288,5 @@
 "film_comment_refresh_failed" = "تم إرسال تعليقك، لكن تعذّر تحديث القائمة. أعد تحميل التعليقات.";
 
 "detail_sign_in_to_comment" = "سجّل الدخول للتعليق على الفيلم";
+
+"player_preparing" = "جارٍ تجهيز الفيلم…";

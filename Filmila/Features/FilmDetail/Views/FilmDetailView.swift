@@ -20,6 +20,8 @@ struct FilmDetailView: View {
     @Environment(\.shellNavigation) private var shellNavigation
     @StateObject private var vm: FilmDetailViewModel
     @State private var commentDraft = ""
+    @State private var commentSentRevision = 0
+    @State private var lastScrolledCommentRevision = 0
     @FocusState private var commentFocused: Bool
     @State private var playbackFilm: Film?
     @State private var userStarBinding: Int = 0
@@ -67,12 +69,25 @@ struct FilmDetailView: View {
                             }
                             commentsSection
                                 .id("film-comments")
+                            Color.clear.frame(height: 1).id("film-comments-end")
+                                .accessibilityHidden(true)
                         }
                         .padding(.bottom, Spacing.xxl)
                     }
                     .scrollDismissesKeyboard(.interactively)
                     .onChange(of: commentFocused) { focused in
-                        if focused { proxy.scrollTo("film-comments", anchor: .top) }
+                        if focused { proxy.scrollTo("film-comments-end", anchor: .bottom) }
+                    }
+                    .task(id: commentSentRevision) {
+                        guard commentSentRevision > lastScrolledCommentRevision else { return }
+                        lastScrolledCommentRevision = commentSentRevision
+                        // Allow keyboard dismissal and the refreshed list to settle.
+                        do { try await Task.sleep(nanoseconds: 300_000_000) }
+                        catch { return }
+                        guard !commentFocused else { return }
+                        withAnimation(.easeOut(duration: 0.2)) {
+                            proxy.scrollTo("film-comments-end", anchor: .bottom)
+                        }
                     }
                 }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -398,6 +413,10 @@ struct FilmDetailView: View {
             .filter { !$0.isEmpty }
     }
 
+    private var hasPublishedAverage: Bool {
+        Film.hasDisplayableAverageRating(vm.averageRating)
+    }
+
     private var ratingReviewsSection: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
             Text(language.localized("detail_rating_reviews_heading"))
@@ -407,12 +426,12 @@ struct FilmDetailView: View {
 
             HStack(alignment: .center, spacing: Spacing.lg) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(vm.ratingCount > 0 ? String(format: "%.1f / 5", vm.averageRating) : "—")
+                    Text(hasPublishedAverage ? String(format: "%.1f / 5", vm.averageRating) : "—")
                         .font(.filmilaDisplayMd)
                         .foregroundStyle(FilmilaColors.cinemaCyan)
 
                     StarRatingView(
-                        rating: .constant(Int(vm.averageRating.rounded())),
+                        rating: .constant(hasPublishedAverage ? Int(vm.averageRating.rounded()) : 0),
                         isInteractive: false
                     )
 
@@ -530,6 +549,7 @@ struct FilmDetailView: View {
                             if await vm.submitComment(text), viewer == auth.session?.user.id, commentDraft == text {
                                 commentDraft = ""
                                 commentFocused = false
+                                commentSentRevision += 1
                             }
                         }
                     } label: {

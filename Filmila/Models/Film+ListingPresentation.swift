@@ -12,6 +12,11 @@ extension Film {
         return String(format: String(localized: "detail_duration_m"), minutes)
     }
 
+    /// A catalog average can be valid even when the number of voters is unavailable.
+    static func hasDisplayableAverageRating(_ average: Double) -> Bool {
+        average.isFinite && (1.0...5.0).contains(average)
+    }
+
     static func formattedAverageRating(_ average: Double) -> String {
         String(format: "%.1f", average)
     }

@@ -541,7 +541,7 @@ final class HLSPlayerService: ObservableObject {
     private func waitForPlayerItemReady(_ item: AVPlayerItem, timeout: TimeInterval = 45) async throws {
         let deadline = Date().addingTimeInterval(timeout)
         var lastLoggedStatus: AVPlayerItem.Status?
-        var waitStarted = Date()
+        let waitStarted = Date()
         var lastProgressLog = waitStarted
         while Date() < deadline {
             let status = item.status

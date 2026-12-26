@@ -176,7 +176,7 @@
 "tab_my_list" = "My List";
 "tab_menu" = "Menu";
 "tab_profile" = "Profile";
-"tab_search" = "Search";
+"tab_search" = "Discover";
 "tab_watchlist" = "My Library";
 "shell_browse_heading" = "Browse";
 "shell_browse_films" = "Films";
@@ -279,7 +279,7 @@
 "rating_value" = "%d out of %d stars";
 
 "detail_watch_trailer" = "Watch Trailer";
-"detail_retry_access" = "Refresh";
+"detail_retry_access" = "Check viewing access";
 "detail_open_library" = "View My Library";
 "trailer_rotate" = "Landscape";
 "trailer_portrait" = "Portrait";
@@ -288,3 +288,5 @@
 "film_comment_refresh_failed" = "Your comment was sent, but the list could not refresh. Reload comments.";
 
 "detail_sign_in_to_comment" = "Sign in to comment on the film";
+
+"player_preparing" = "Preparing your film…";

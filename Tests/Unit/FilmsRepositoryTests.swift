@@ -2,6 +2,15 @@ import XCTest
 @testable import Filmila
 
 final class FilmsRepositoryTests: XCTestCase {
+    func testCatalogAverageIsDisplayableWithoutVoterCount() {
+        XCTAssertTrue(Film.hasDisplayableAverageRating(4.5))
+        XCTAssertTrue(Film.hasDisplayableAverageRating(1))
+        XCTAssertTrue(Film.hasDisplayableAverageRating(5))
+        for invalid in [0.0, -1.0, 5.1, .nan, .infinity] {
+            XCTAssertFalse(Film.hasDisplayableAverageRating(invalid))
+        }
+    }
+
     func testFilterApprovedOnlyReturnsApprovedStatus() {
         let approved = Film(
             id: 1,

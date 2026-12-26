@@ -15,6 +15,8 @@ struct PlayerContainerView: View {
     @State private var loadFailed = false
     @State private var resolving = true
     @State private var embedDocumentLoaded = false
+    @State private var startupStartedAt: TimeInterval = 0
+    @EnvironmentObject private var language: AppLanguageController
     private let filmId: Int
     private let legacyVideoPath: String?
 
@@ -33,8 +35,13 @@ struct PlayerContainerView: View {
             if !isClosing, provider == .bunny, let bunnyURL, !loadFailed {
                 BunnyEmbedView(url: bunnyURL) { url, success in
                     guard currentAttempt == attempt, url == self.bunnyURL, !isClosing else { return }
-                    if success { embedDocumentLoaded = true }
-                    else { loadFailed = true }
+                    if success {
+                        embedDocumentLoaded = true
+                        logStartup("Bunny wrapper loaded (not first video frame)")
+                    } else {
+                        logStartup("Bunny wrapper failed")
+                        loadFailed = true
+                    }
                 }
                 .id(currentAttempt)
                 .ignoresSafeArea()
@@ -59,20 +66,26 @@ struct PlayerContainerView: View {
 
             if !isClosing && !loadFailed && (resolving || (provider == .native && vm.isLoading) ||
                 (provider == .bunny && !embedDocumentLoaded)) {
-                ProgressView()
-                    .tint(FilmilaColors.textPrimary)
-                    .allowsHitTesting(false)
+                VStack(spacing: Spacing.sm) {
+                    ProgressView().tint(FilmilaColors.textPrimary)
+                    Text(language.localized("player_preparing"))
+                        .font(.filmilaCaption)
+                        .foregroundStyle(FilmilaColors.textPrimary)
+                }
+                .padding(Spacing.lg)
+                .background(FilmilaColors.surfaceElevated.opacity(0.92), in: RoundedRectangle(cornerRadius: 14))
+                .allowsHitTesting(false)
             }
 
             if !isClosing && !resolving && (loadFailed || (provider == .native && vm.showRetry)) {
                 VStack(spacing: Spacing.md) {
-                    Text(vm.errorMessage ?? String(localized: "player_error_unavailable"))
+                    Text(vm.errorMessage ?? language.localized("player_error_unavailable"))
                         .font(.filmilaBody)
                         .foregroundStyle(FilmilaColors.textPrimary)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, Spacing.lg)
 
-                    Button(String(localized: "player_retry")) {
+                    Button(language.localized("player_retry")) {
                         guard !resolving else { return }
                         resolving = true
                         attempt += 1
@@ -120,6 +133,8 @@ struct PlayerContainerView: View {
         embedDocumentLoaded = false
         bunnyURL = nil
         resolving = true
+        startupStartedAt = ProcessInfo.processInfo.systemUptime
+        logStartup("Provider lookup started")
         vm.playerService.cleanup()
         do {
             let result = try await SupabaseManager.shared.client.from("films")
@@ -128,13 +143,16 @@ struct PlayerContainerView: View {
             let selected = try PlaybackProvider.decode(result.data, legacyPath: legacyVideoPath)
             guard !Task.isCancelled, !isClosing, run == attempt, !loadFailed, viewer == auth.session?.user.id else { return }
             provider = selected
+            logStartup("Provider resolved: \(selected)")
             switch selected {
             case .bunny:
                 let url = try await signedEmbed(viewer: viewer)
                 guard !Task.isCancelled, !isClosing, run == attempt, !loadFailed, viewer == auth.session?.user.id else { return }
                 bunnyURL = url
+                logStartup("Signed Bunny embed received")
             case .native:
                 try await vm.startPlayback(viewerID: viewer)
+                logStartup("Native player prepared")
             }
             guard !Task.isCancelled, !isClosing, run == attempt, !loadFailed, viewer == auth.session?.user.id else { return }
             resolving = false
@@ -144,6 +162,11 @@ struct PlayerContainerView: View {
             loadFailed = true
             PlaybackLogger.logError("Player startup failed", error: error)
         }
+    }
+
+    private func logStartup(_ stage: String) {
+        let elapsed = ProcessInfo.processInfo.systemUptime - startupStartedAt
+        PlaybackLogger.log("\(stage) elapsed=\(String(format: "%.2f", max(0, elapsed)))s", filmId: filmId)
     }
 
     private func signedEmbed(viewer: UUID?) async throws -> URL {
@@ -185,7 +208,7 @@ struct PlayerContainerView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(String(localized: "player_close")))
+        .accessibilityLabel(Text(language.localized("player_close")))
     }
 
     private func closePlayer() {
@@ -212,6 +235,7 @@ struct PlayerContainerView: View {
     return PlayerContainerView(film: film, container: container, networkMonitor: container.pathMonitor)
         .environment(\.container, container)
         .environmentObject(PreviewContainer.makeSignedInAuthForPreviews())
+        .environmentObject(AppLanguageController.shared)
 }
 #endif
 

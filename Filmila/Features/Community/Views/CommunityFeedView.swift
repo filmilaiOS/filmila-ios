@@ -150,7 +150,7 @@ struct CommunityFeedView: View {
             }
             .padding(.horizontal, 20)
             .padding(.top, 16)
-            .padding(.bottom, section == nil || section == .social ? 64 : 12)
+            .padding(.bottom, 12)
             .frame(maxWidth: 650)
             .frame(maxWidth: .infinity)
         }
@@ -263,22 +263,6 @@ struct CommunityFeedView: View {
         }
         .sheet(isPresented: $showingProfile, onDismiss: { Task { await loadSocial() } }) {
             NavigationStack { NativeCinemaProfile() }
-        }
-        .overlay(alignment: .bottomTrailing) {
-            if section == nil || section == .social {
-                Button { openComposer() } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "plus").font(.system(size: 20, weight: .semibold))
-                            .foregroundStyle(Color.white).frame(width: 44, height: 44)
-                            .background(FilmilaColors.primaryActionFill, in: Circle())
-                        Text(tr("شارك رأيك", "Share your thoughts")).font(.caption.weight(.semibold))
-                            .foregroundStyle(Color.white).padding(.trailing, 12)
-                    }
-                    .background(FilmilaColors.primaryActionFill, in: Capsule())
-                    .overlay(Capsule().strokeBorder(FilmilaColors.cardBorder, lineWidth: 1))
-                    .shadow(color: .black.opacity(0.3), radius: 8, y: 4)
-                }.buttonStyle(.plain).padding(.horizontal, 16).padding(.bottom, 12).accessibilityLabel(tr("منشور جديد", "New post"))
-            }
         }
         .task(id: photo) {
             await preparePhoto(photo)
@@ -2419,18 +2403,49 @@ private struct NativePublicCinemaProfile: View {
 }
 
 
+// This decorative preview has no AVPlayerViewController, so it cannot present
+// full-screen controls or override the root screen's status-bar appearance.
+private struct CommunityInlineVideoLayer: UIViewRepresentable {
+    let player: AVQueuePlayer
+
+    final class LayerView: UIView {
+        override class var layerClass: AnyClass { AVPlayerLayer.self }
+        var playerLayer: AVPlayerLayer? { layer as? AVPlayerLayer }
+    }
+
+    func makeUIView(context: Context) -> LayerView {
+        let view = LayerView()
+        view.playerLayer?.videoGravity = .resizeAspect
+        view.playerLayer?.player = player
+        return view
+    }
+
+    func updateUIView(_ view: LayerView, context: Context) {
+        if view.playerLayer?.player !== player { view.playerLayer?.player = player }
+    }
+
+    static func dismantleUIView(_ view: LayerView, coordinator: ()) {
+        view.playerLayer?.player = nil
+    }
+}
+
 private struct CommunityEditorialVideo: View {
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.mainTabSelection) private var mainTabSelection
+    @Environment(\.locale) private var locale
     @State private var player = AVQueuePlayer()
     @State private var looper: AVPlayerLooper?
     @State private var muted = true
     @State private var visible = false
 
+    private var activeTab: Bool { mainTabSelection?.wrappedValue == nil || mainTabSelection?.wrappedValue == 4 }
+
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             Color.black
-            VideoPlayer(player: player)
+            CommunityInlineVideoLayer(player: player)
                 .allowsHitTesting(false)
+                .accessibilityHidden(true)
             Button {
                 muted.toggle()
                 player.isMuted = muted
@@ -2442,7 +2457,7 @@ private struct CommunityEditorialVideo: View {
                     .background(.black.opacity(0.6), in: Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(muted ? Text("Unmute") : Text("Mute"))
+            .accessibilityLabel(Text(muted ? (locale.language.languageCode?.identifier == "ar" ? "تشغيل الصوت" : "Unmute") : (locale.language.languageCode?.identifier == "ar" ? "كتم الصوت" : "Mute")))
             .padding(12)
         }
         .onAppear {
@@ -2451,7 +2466,7 @@ private struct CommunityEditorialVideo: View {
                 player.isMuted = muted
                 looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: url))
             }
-            if scenePhase == .active { player.play() }
+            if scenePhase == .active && activeTab { player.play() }
         }
         .onDisappear {
             visible = false
@@ -2461,7 +2476,11 @@ private struct CommunityEditorialVideo: View {
             player.removeAllItems()
         }
         .onChange(of: scenePhase) { phase in
-            if phase == .active && visible { player.play() }
+            if phase == .active && visible && activeTab { player.play() }
+            else { player.pause() }
+        }
+        .onChange(of: activeTab) { active in
+            if active && visible && scenePhase == .active { player.play() }
             else { player.pause() }
         }
     }

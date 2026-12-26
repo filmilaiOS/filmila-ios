@@ -63,7 +63,7 @@ struct FilmHeroView: View {
     private var heroMetadata: some View {
         if let durationText { Text(durationText) }
         if let genre = film.localizedGenreLabel { Text(genre) }
-        if ratingCount > 0 {
+        if Film.hasDisplayableAverageRating(averageRating) {
             Label(Film.formattedAverageRating(averageRating), systemImage: "star.fill")
                 .foregroundStyle(FilmilaColors.cinemaCyan)
                 .accessibilityLabel(heroRatingAccessibilityLabel)

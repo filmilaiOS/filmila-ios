@@ -161,6 +161,8 @@ struct ProfileView: View {
                     }
                 }
             }
+            .environment(\.locale, language.locale)
+            .environment(\.layoutDirection, language.layoutDirection)
             .preferredColorScheme(.dark)
         }
         .onChange(of: auth.session?.user.id) { _ in

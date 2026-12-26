@@ -2,16 +2,18 @@ import SwiftUI
 
 struct NotificationsView: View {
     @StateObject private var vm: NotificationsViewModel
+    @EnvironmentObject private var language: AppLanguageController
 
     init(container: AppContainer) {
         _vm = StateObject(wrappedValue: NotificationsViewModel(container: container))
     }
 
-    private static let relativeFormatter: RelativeDateTimeFormatter = {
+    private var relativeFormatter: RelativeDateTimeFormatter {
         let f = RelativeDateTimeFormatter()
         f.unitsStyle = .abbreviated
+        f.locale = language.locale
         return f
-    }()
+    }
 
     var body: some View {
         Group {
@@ -42,13 +44,13 @@ struct NotificationsView: View {
             if let message = vm.errorMessage {
                 VStack {
                     Text(message).multilineTextAlignment(.center)
-                    Button(String(localized: "home_retry")) { Task { await vm.load() } }
+                    Button(language.localized("home_retry")) { Task { await vm.load() } }
                         .frame(minHeight: 44)
                 }
             }
         }
         .refreshable { await vm.load() }
-        .navigationTitle(String(localized: "notifications_title"))
+        .navigationTitle(language.localized("notifications_title"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
@@ -64,7 +66,7 @@ struct NotificationsView: View {
                 .foregroundStyle(FilmilaColors.accent)
                 .frame(width: 72, height: 72)
                 .background(FilmilaColors.cinemaBlue.opacity(0.16), in: RoundedRectangle(cornerRadius: 18))
-            Text(String(localized: "notifications_empty"))
+            Text(language.localized("notifications_empty"))
                 .font(.filmilaBody)
                 .foregroundStyle(FilmilaColors.textSecondary)
                 .multilineTextAlignment(.center)
@@ -94,7 +96,7 @@ struct NotificationsView: View {
                         .lineLimit(3)
                 }
 
-                Text(Self.relativeFormatter.localizedString(for: item.createdAt, relativeTo: Date()))
+                Text(relativeFormatter.localizedString(for: item.createdAt, relativeTo: Date()))
                     .font(.filmilaLabel)
                     .foregroundStyle(FilmilaColors.textMuted)
             }
@@ -119,6 +121,7 @@ struct NotificationsView: View {
         NotificationsView(container: PreviewContainer())
     }
     .environment(\.container, PreviewContainer())
+    .environmentObject(AppLanguageController.shared)
     .preferredColorScheme(.dark)
 }
 #endif

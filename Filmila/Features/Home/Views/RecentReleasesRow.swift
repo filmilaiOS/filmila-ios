@@ -4,12 +4,13 @@ struct RecentReleasesRow: View {
     let films: [Film]
     var averageRatingByFilmId: [Int: Double] = [:]
     @Environment(\.container) private var container
+    @ObservedObject private var language = AppLanguageController.shared
 
     var body: some View {
         if !films.isEmpty {
             VStack(alignment: .leading, spacing: Spacing.md) {
                 FilmilaSectionHeader(
-                    title: String(localized: "home_recent_releases"),
+                    title: language.localized("home_recent_releases"),
                     systemImage: "film.fill"
                 )
 
@@ -46,6 +47,7 @@ struct RecentReleasesRow: View {
         )
     }
     .environment(\.container, PreviewContainer())
+    .environmentObject(AppLanguageController.shared)
     .background(FilmilaColors.background)
     .preferredColorScheme(.dark)
 }

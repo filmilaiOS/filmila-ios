@@ -5,11 +5,20 @@ struct CommentCell: View {
     var canDelete: Bool = false
     var onDelete: (() -> Void)? = nil
 
-    private static let relativeFormatter: RelativeDateTimeFormatter = {
+    @Environment(\.locale) private var locale
+
+    private var relativeFormatter: RelativeDateTimeFormatter {
         let f = RelativeDateTimeFormatter()
         f.unitsStyle = .abbreviated
+        f.locale = locale
         return f
-    }()
+    }
+
+    private var relativeTimestamp: String {
+        let now = Date()
+        let timestamp = abs(comment.createdAt.timeIntervalSince(now)) < 5 ? now : comment.createdAt
+        return relativeFormatter.localizedString(for: timestamp, relativeTo: now)
+    }
 
     private var initials: String {
         let name = comment.authorDisplayName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -45,7 +54,7 @@ struct CommentCell: View {
                     Text(displayName)
                         .font(.filmilaBodyMedium)
                         .foregroundStyle(FilmilaColors.textPrimary)
-                    Text(Self.relativeFormatter.localizedString(for: comment.createdAt, relativeTo: Date()))
+                    Text(relativeTimestamp)
                         .font(.filmilaCaption)
                         .foregroundStyle(FilmilaColors.textMuted)
                     Spacer(minLength: 0)
