@@ -34,7 +34,7 @@ struct HomeView: View {
                             .foregroundStyle(FilmilaColors.destructive)
                             .multilineTextAlignment(.center)
                         Button(String(localized: "home_retry")) {
-                            Task { await vm.loadAll(viewer: auth.session?.user.id) }
+                            Task { await vm.loadAll(viewer: auth.session?.user.id, forceRefresh: true) }
                         }
                         .font(.filmilaBodyMedium)
                         .foregroundStyle(FilmilaColors.accent)
@@ -52,7 +52,7 @@ struct HomeView: View {
             await vm.loadAll(viewer: auth.session?.user.id)
         }
         .refreshable {
-            await vm.loadAll(viewer: auth.session?.user.id)
+            await vm.loadAll(viewer: auth.session?.user.id, forceRefresh: true)
         }
         .task(id: "\(scenePhase == .active)-\(selectedBrowseTab == .films)-\(vm.featured.count)-\(featuredIndex)-\(isDraggingHero)-\(reduceMotion)") {
             guard scenePhase == .active, selectedBrowseTab == .films,

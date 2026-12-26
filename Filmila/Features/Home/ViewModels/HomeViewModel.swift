@@ -39,7 +39,7 @@ final class HomeViewModel: ObservableObject {
         return trending.filter { !visible.contains($0.id) }
     }
 
-    func loadAll(viewer: UUID? = nil) async {
+    func loadAll(viewer: UUID? = nil, forceRefresh: Bool = false) async {
         generation += 1
         let request = generation
         if viewerID != viewer { continueWatchingItems = [] }
@@ -48,6 +48,8 @@ final class HomeViewModel: ObservableObject {
         error = nil
         defer { if request == generation { isLoading = false } }
         let repo = filmsRepo
+        if forceRefresh { await repo.invalidateCatalogCache() }
+        guard request == generation, !Task.isCancelled else { return }
         enum Section { case picks, releases, popular }
         await withTaskGroup(of: (Section, [Film]?).self) { group in
             group.addTask { (.picks, try? await repo.fetchFeatured()) }
@@ -80,7 +82,7 @@ final class HomeViewModel: ObservableObject {
         guard request == generation, !Task.isCancelled else { return }
         let missing = Set((known + continueWatchingItems.map(\.film)).map(\.id))
             .filter { (averageRatingByFilmId[$0] ?? 0) <= 0 }
-        if !missing.isEmpty, let extra = try? await filmsRepo.fetchAverageRatings(forFilmIds: Array(missing)),
+        if !missing.isEmpty, let extra = try? await filmsRepo.fetchMissingAverageRatings(forFilmIds: Array(missing)),
            request == generation, !Task.isCancelled {
             averageRatingByFilmId.merge(extra) { _, new in new }
         }

@@ -92,12 +92,14 @@ struct SearchView: View {
     }
 
     @MainActor
-    private func loadBrowse() async {
+    private func loadBrowse(forceRefresh: Bool = false) async {
         guard !loadingBrowse else { return }
         loadingBrowse = true
         browseFailed = false
         defer { loadingBrowse = false }
         let repo = container.filmsRepo
+        if forceRefresh { await repo.invalidateCatalogCache() }
+        guard !Task.isCancelled else { return }
         async let all = try? repo.fetchApprovedFilms()
         async let top = try? repo.fetchTrending()
         let (films, ranked) = await (all, top)
@@ -178,7 +180,7 @@ struct SearchView: View {
                         if loadingBrowse && catalog.isEmpty { ProgressView() }
                         if browseFailed {
                             Text(String(localized: "catalog_retry"))
-                            Button(String(localized: "home_retry")) { Task { await loadBrowse() } }
+                            Button(String(localized: "home_retry")) { Task { await loadBrowse(forceRefresh: true) } }
                                 .frame(minHeight: 44)
                         }
                     }
@@ -197,6 +199,13 @@ struct SearchView: View {
                 vm.onSearchControlsChanged()
             }
             if catalog.isEmpty || browseFailed { await loadBrowse() }
+        }
+        .refreshable {
+            if trimmedQuery.count >= 2 || vm.selectedGenre != nil {
+                vm.onSearchControlsChanged()
+            } else {
+                await loadBrowse(forceRefresh: true)
+            }
         }
         .onChange(of: vm.query) { _ in
             vm.onSearchControlsChanged()

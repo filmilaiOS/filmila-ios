@@ -13,6 +13,67 @@ enum FilmsRepositoryError: Error {
     case filmNotFound
 }
 
+/// In-memory catalog reads only. Detail, purchases, entitlements and user library never use this cache.
+actor FilmCatalogReadCache {
+    enum Kind: Hashable, Sendable { case approved, featured, trending }
+    struct Key: Hashable, Sendable {
+        let viewer: UUID?
+        let kind: Kind
+    }
+    private struct Entry {
+        let films: [Film]
+        let expires: Date
+    }
+    private struct Pending {
+        let id: UUID
+        let task: Task<[Film], Error>
+    }
+    private let ttl: TimeInterval
+    private var entries: [Key: Entry] = [:]
+    private var pending: [Key: Pending] = [:]
+    private var generation = 0
+
+    init(ttl: TimeInterval = 45) { self.ttl = ttl }
+
+    func read(_ key: Key, load: @escaping @Sendable () async throws -> [Film]) async throws -> [Film] {
+        try Task.checkCancellation()
+        let revision = generation
+        let now = Date()
+        entries = entries.filter { $0.value.expires > now }
+        if let entry = entries[key] { return entry.films }
+        if let existing = pending[key] {
+            let films = try await existing.task.value
+            guard revision == generation else { throw CancellationError() }
+            try Task.checkCancellation()
+            return films
+        }
+        let id = UUID()
+        let task = Task { try await load() }
+        pending[key] = Pending(id: id, task: task)
+        do {
+            let films = try await task.value
+            guard revision == generation else { throw CancellationError() }
+            // A refresh can replace this request while the network is still finishing.
+            if pending[key]?.id == id {
+                pending[key] = nil
+                entries[key] = Entry(films: films, expires: Date().addingTimeInterval(ttl))
+            }
+            try Task.checkCancellation()
+            return films
+        } catch {
+            if pending[key]?.id == id { pending[key] = nil }
+            throw error
+        }
+    }
+
+    func invalidate() {
+        generation += 1
+        entries.removeAll()
+        for request in pending.values { request.task.cancel() }
+        pending.removeAll()
+    }
+}
+
 protocol LibraryReading: AnyObject {
     func fetchWatchlist() async throws -> [Film]
     func fetchFavorites() async throws -> [Film]
@@ -31,6 +92,9 @@ protocol FilmsRepositoryProtocol: LibraryReading {
     func searchFilms(query: String, genre: String?) async throws -> [Film]
     func fetchFeatured() async throws -> [Film]
     func fetchTrending() async throws -> [Film]
+    func invalidateCatalogCache() async
+    /// Catalog already supplied these films without an average. Avoid fetching the same films again.
+    func fetchMissingAverageRatings(forFilmIds ids: [Int]) async throws -> [Int: Double]
     func toggleWatchlist(filmId: Int, add: Bool) async throws
     func toggleFavorite(filmId: Int, add: Bool) async throws
     func fetchCommentsWithAuthors(filmId: Int) async throws -> [CommentDisplay]
@@ -45,6 +109,13 @@ protocol FilmsRepositoryProtocol: LibraryReading {
     func isFilmInFavorites(filmId: Int) async throws -> Bool
 }
 
+extension FilmsRepositoryProtocol {
+    func invalidateCatalogCache() async {}
+    func fetchMissingAverageRatings(forFilmIds ids: [Int]) async throws -> [Int: Double] {
+        try await fetchAverageRatings(forFilmIds: ids)
+    }
+}
+
 /// Supabase tables assumed: `films`, `watchlist` (`viewer_id`, `film_id`), `favorite_films` (`viewer_id`, `film_id`),
 /// `comments`, `film_ratings`, `profiles`.
 final class LiveFilmsRepository: FilmsRepositoryProtocol {
@@ -53,19 +124,27 @@ final class LiveFilmsRepository: FilmsRepositoryProtocol {
         "id,title,description,thumbnail_url,video_url,price,status,genre,duration,view_count,average_rating,filmmaker,updated_at"
 
     private var client: SupabaseClient { SupabaseManager.shared.client }
+    private let catalogCache = FilmCatalogReadCache()
+
+    func invalidateCatalogCache() async { await catalogCache.invalidate() }
 
     private func currentUserId() async throws -> UUID {
         try await client.auth.session.user.id
     }
 
     func fetchApprovedFilms() async throws -> [Film] {
-        let rows: [Film] = try await client.from("films")
-            .select(filmSelectColumns)
-            .eq("status", value: "approved")
-            .order("id", ascending: true)
-            .execute()
-            .value
-        return FilmsApprovedCatalogPolicy.filterApprovedOnly(rows)
+        let client = self.client
+        let columns = filmSelectColumns
+        let key = FilmCatalogReadCache.Key(viewer: client.auth.currentSession?.user.id, kind: .approved)
+        let rows = try await catalogCache.read(key) {
+            guard key.viewer == client.auth.currentSession?.user.id else { throw CancellationError() }
+            let loaded: [Film] = try await client.from("films")
+                .select(columns).eq("status", value: "approved").order("id", ascending: true).execute().value
+            guard key.viewer == client.auth.currentSession?.user.id else { throw CancellationError() }
+            return FilmsApprovedCatalogPolicy.filterApprovedOnly(loaded)
+        }
+        guard key.viewer == client.auth.currentSession?.user.id else { throw CancellationError() }
+        return rows
     }
 
     func fetchFilm(id: Int) async throws -> Film {
@@ -116,24 +195,34 @@ final class LiveFilmsRepository: FilmsRepositoryProtocol {
     }
 
     func fetchFeatured() async throws -> [Film] {
-        try await client.from("films")
-            .select(filmSelectColumns)
-            .eq("status", value: "approved")
-            .order("updated_at", ascending: false)
-            .limit(5)
-            .execute()
-            .value
+        let client = self.client
+        let columns = filmSelectColumns
+        let key = FilmCatalogReadCache.Key(viewer: client.auth.currentSession?.user.id, kind: .featured)
+        let rows = try await catalogCache.read(key) {
+            guard key.viewer == client.auth.currentSession?.user.id else { throw CancellationError() }
+            let loaded: [Film] = try await client.from("films").select(columns).eq("status", value: "approved")
+                .order("updated_at", ascending: false).limit(5).execute().value
+            guard key.viewer == client.auth.currentSession?.user.id else { throw CancellationError() }
+            return loaded
+        }
+        guard key.viewer == client.auth.currentSession?.user.id else { throw CancellationError() }
+        return rows
     }
 
     func fetchTrending() async throws -> [Film] {
-        try await client.from("films")
-            .select(filmSelectColumns)
-            .eq("status", value: "approved")
-            .order("view_count", ascending: false, nullsFirst: false)
-            .order("updated_at", ascending: false)
-            .limit(20)
-            .execute()
-            .value
+        let client = self.client
+        let columns = filmSelectColumns
+        let key = FilmCatalogReadCache.Key(viewer: client.auth.currentSession?.user.id, kind: .trending)
+        let rows = try await catalogCache.read(key) {
+            guard key.viewer == client.auth.currentSession?.user.id else { throw CancellationError() }
+            let loaded: [Film] = try await client.from("films").select(columns).eq("status", value: "approved")
+                .order("view_count", ascending: false, nullsFirst: false)
+                .order("updated_at", ascending: false).limit(20).execute().value
+            guard key.viewer == client.auth.currentSession?.user.id else { throw CancellationError() }
+            return loaded
+        }
+        guard key.viewer == client.auth.currentSession?.user.id else { throw CancellationError() }
+        return rows
     }
 
     func toggleWatchlist(filmId: Int, add: Bool) async throws {
@@ -279,7 +368,15 @@ final class LiveFilmsRepository: FilmsRepositoryProtocol {
 
         let missing = ids.filter { result[$0] == nil }
         guard !missing.isEmpty else { return result }
+        let extra = try await fetchMissingAverageRatings(forFilmIds: missing)
+        result.merge(extra) { old, _ in old }
+        return result
+    }
 
+    func fetchMissingAverageRatings(forFilmIds ids: [Int]) async throws -> [Int: Double] {
+        let missing = Array(Set(ids))
+        guard !missing.isEmpty else { return [:] }
+        var result: [Int: Double] = [:]
         struct Row: Decodable {
             let filmId: Int
             let rating: Int

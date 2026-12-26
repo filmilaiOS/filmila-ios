@@ -164,3 +164,73 @@ final class FilmLoginDestinationTests: XCTestCase {
         XCTAssertNil(route.finish(signedIn: true, visible: nil, hasOtherDestination: true))
     }
 }
+
+private actor CatalogReadFixture {
+    private(set) var calls = 0
+
+    func load() async throws -> [Film] {
+        calls += 1
+        let id = calls
+        try await Task.sleep(nanoseconds: 30_000_000)
+        return [Film(id: id, title: "Catalog fixture", price: 0, status: .approved, createdAt: Date())]
+    }
+}
+
+extension FilmsRepositoryTests {
+    func testCatalogCoalescesConcurrentReadsAndReusesFreshResult() async throws {
+        let cache = FilmCatalogReadCache()
+        let source = CatalogReadFixture()
+        let key = FilmCatalogReadCache.Key(viewer: nil, kind: .approved)
+        async let first = cache.read(key) { try await source.load() }
+        async let second = cache.read(key) { try await source.load() }
+        let (a, b) = try await (first, second)
+        XCTAssertEqual(a, b)
+        let cached = try await cache.read(key) { try await source.load() }
+        XCTAssertEqual(cached, a)
+        let calls = await source.calls
+        XCTAssertEqual(calls, 1)
+    }
+
+    func testCatalogSeparatesAccountsAndKindsAndInvalidatesOnRefresh() async throws {
+        let cache = FilmCatalogReadCache()
+        let source = CatalogReadFixture()
+        let viewer = UUID()
+        let approved = FilmCatalogReadCache.Key(viewer: viewer, kind: .approved)
+        let first = try await cache.read(approved) { try await source.load() }
+        let guest = try await cache.read(.init(viewer: nil, kind: .approved)) { try await source.load() }
+        let trending = try await cache.read(.init(viewer: viewer, kind: .trending)) { try await source.load() }
+        XCTAssertNotEqual(first, guest)
+        XCTAssertNotEqual(first, trending)
+        await cache.invalidate()
+        let refreshed = try await cache.read(approved) { try await source.load() }
+        XCTAssertNotEqual(first, refreshed)
+        let calls = await source.calls
+        XCTAssertEqual(calls, 4)
+    }
+
+    func testEngagementBatchGroupsPerPostAndPreservesEmptyPostsAndReplyCap() {
+        let a = UUID(), b = UUID(), empty = UUID(), liker = UUID(), another = UUID()
+        let likes = [SocialEngagementBatch.Row(post_id: a, user_id: liker),
+                     SocialEngagementBatch.Row(post_id: b, user_id: another)]
+        let authors = (0..<102).map { _ in UUID() }
+        let replies = authors.map { SocialEngagementBatch.Row(post_id: a, user_id: $0) }
+        let snapshots = SocialEngagementBatch.assemble(ids: [a, b, empty], likes: likes, replies: replies,
+                                                       expectedLikes: 2, expectedReplies: 102)
+        XCTAssertEqual(snapshots?[a]?.likeUsers, [liker])
+        XCTAssertEqual(snapshots?[a]?.replyUsers, Array(authors.prefix(100)))
+        XCTAssertEqual(snapshots?[b]?.likeUsers, [another])
+        XCTAssertEqual(snapshots?[empty]?.likeUsers, [])
+        XCTAssertEqual(snapshots?[empty]?.replyUsers, [])
+    }
+
+    func testEngagementBatchRejectsUnknownCountsAndTruncatedRows() {
+        let post = UUID(), author = UUID()
+        let row = SocialEngagementBatch.Row(post_id: post, user_id: author)
+        XCTAssertNil(SocialEngagementBatch.assemble(ids: [post], likes: [row], replies: [],
+                                                   expectedLikes: 2, expectedReplies: 0))
+        XCTAssertNil(SocialEngagementBatch.assemble(ids: [post], likes: [row], replies: [],
+                                                   expectedLikes: nil, expectedReplies: 0))
+        XCTAssertNil(SocialEngagementBatch.assemble(ids: [UUID()], likes: [row], replies: [],
+                                                   expectedLikes: 1, expectedReplies: 0))
+    }
+}

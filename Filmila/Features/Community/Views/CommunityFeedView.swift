@@ -5,6 +5,46 @@ import PhotosUI
 import UIKit
 import ImageIO
 
+/// Pure grouping logic: never publish a truncated batch as an authoritative count.
+struct SocialEngagementBatch {
+    struct Row: Decodable, Equatable, Sendable {
+        let post_id: UUID
+        let user_id: UUID
+    }
+
+    struct Snapshot: Equatable, Sendable {
+        let likeUsers: [UUID]
+        let replyUsers: [UUID]
+    }
+
+    static func assemble(ids: [UUID], likes: [Row], replies: [Row],
+                         expectedLikes: Int?, expectedReplies: Int?) -> [UUID: Snapshot]? {
+        guard expectedLikes == likes.count, expectedReplies == replies.count else { return nil }
+        let requested = Set(ids)
+        guard likes.allSatisfy({ requested.contains($0.post_id) }),
+              replies.allSatisfy({ requested.contains($0.post_id) }) else { return nil }
+        let likesByPost = Dictionary(grouping: likes, by: \.post_id)
+        let repliesByPost = Dictionary(grouping: replies, by: \.post_id)
+        return Dictionary(uniqueKeysWithValues: requested.map { id in
+            // Match the existing card's first 100 replies, in server order, before block filtering.
+            (id, Snapshot(likeUsers: (likesByPost[id] ?? []).map(\.user_id),
+                          replyUsers: (repliesByPost[id] ?? []).prefix(100).map(\.user_id)))
+        })
+    }
+}
+
+private enum FeedEngagementState: Equatable {
+    case pending
+    case ready(SocialEngagementBatch.Snapshot)
+    case fallback
+}
+
+private struct FeedEngagementRequest: Equatable {
+    let ids: [UUID]
+    let viewer: UUID?
+    let revision: Int
+}
+
 struct CommunityFeedView: View {
     @StateObject private var vm: CommunityFeedViewModel
     @Environment(\.container) private var container
@@ -43,6 +83,9 @@ struct CommunityFeedView: View {
     @State private var socialError: String?
     @State private var socialLoading = false
     @State private var socialGeneration = 0
+    @State private var engagementRevision = 0
+    @State private var feedSnapshots: [UUID: SocialEngagementBatch.Snapshot] = [:]
+    @State private var feedFallbackIDs: Set<UUID> = []
     @State private var showingProfile = false
     @State private var composing = false
     @State private var draft = ""
@@ -122,10 +165,17 @@ struct CommunityFeedView: View {
                         replyAvatar: { uid in
                             guard let key = socialMembers.first(where: { $0.user_id == uid })?.avatar_url else { return nil }
                             return imageURL(key)
+                        },
+                        onSnapshot: { snapshot, viewer in
+                            storeEngagement(snapshot, for: post.id, viewer: viewer)
                         })
                         .task(id: post.film_id) {
                             detailFilm = nil
                             guard let filmID = post.film_id else { return }
+                            if let cached = linkedFilms.first(where: { $0.id == filmID }) {
+                                detailFilm = cached
+                                return
+                            }
                             let rows: [SocialAvailableFilm]? = try? await client.from("film_catalog")
                                 .select("id,title,thumbnail_url,filmmaker,genre")
                                 .eq("status", value: "approved").eq("id", value: filmID).execute().value
@@ -150,6 +200,9 @@ struct CommunityFeedView: View {
         .refreshable {
             await refreshHub()
             if followingOnly { await loadFollowing() }
+        }
+        .task(id: engagementRequest) {
+            await loadFeedEngagement(engagementRequest)
         }
         .sheet(isPresented: $composing) { composer }
         .sheet(item: $editingPost) { post in
@@ -799,6 +852,9 @@ struct CommunityFeedView: View {
             linkedMovies = movies
             linkedFilms = films
             socialMembers = members.filter { !hidden.contains($0.user_id) }
+            feedSnapshots = [:]
+            feedFallbackIDs = []
+            engagementRevision += 1
             socialPosts = visible
             socialError = nil
         } catch {
@@ -806,6 +862,61 @@ struct CommunityFeedView: View {
             socialError = tr("تعذر تحميل منشورات سوشل", "Could not load Social posts")
         }
     }
+    private var engagementRequest: FeedEngagementRequest {
+        let ids: [UUID]
+        if section == .explore, exploreFilter == .all || exploreFilter == .posts {
+            let query = exploreQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+            ids = socialPosts.filter { query.isEmpty || $0.content.localizedCaseInsensitiveContains(query) }
+                .prefix(15).map(\.id)
+        } else if (section == nil || section == .social) && !followingOnly {
+            ids = visibleSocialPosts.prefix(visibleLimit).map(\.id)
+        } else {
+            ids = []
+        }
+        return FeedEngagementRequest(ids: ids, viewer: auth.session?.user.id, revision: engagementRevision)
+    }
+
+    private func feedEngagement(for id: UUID) -> FeedEngagementState {
+        if let snapshot = feedSnapshots[id] { return .ready(snapshot) }
+        return feedFallbackIDs.contains(id) ? .fallback : .pending
+    }
+
+    @MainActor private func storeEngagement(_ snapshot: SocialEngagementBatch.Snapshot, for id: UUID, viewer: UUID?) {
+        guard viewer == auth.session?.user.id, socialPosts.contains(where: { $0.id == id }) else { return }
+        feedSnapshots[id] = snapshot
+        feedFallbackIDs.remove(id)
+    }
+
+    @MainActor private func loadFeedEngagement(_ request: FeedEngagementRequest) async {
+        let missing = request.ids.filter { feedSnapshots[$0] == nil && !feedFallbackIDs.contains($0) }
+        for start in stride(from: 0, to: missing.count, by: 15) {
+            guard request == engagementRequest, !Task.isCancelled else { return }
+            let ids = Array(missing[start..<min(start + 15, missing.count)])
+            let values = ids.map(\.uuidString)
+            do {
+                // Exact total detects server row caps. The fallback retains per-post semantics.
+                async let likes: PostgrestResponse<[SocialEngagementBatch.Row]> = client.from("social_post_likes")
+                    .select("post_id,user_id", count: .exact).in("post_id", values: values).limit(1000).execute()
+                async let replies: PostgrestResponse<[SocialEngagementBatch.Row]> = client.from("social_post_replies")
+                    .select("post_id,user_id", count: .exact).in("post_id", values: values)
+                    .order("created_at", ascending: true).order("id", ascending: true).limit(1000).execute()
+                let (likeResponse, replyResponse) = try await (likes, replies)
+                guard request == engagementRequest, !Task.isCancelled else { return }
+                if let snapshots = SocialEngagementBatch.assemble(ids: ids, likes: likeResponse.value,
+                    replies: replyResponse.value, expectedLikes: likeResponse.count, expectedReplies: replyResponse.count) {
+                    for (id, snapshot) in snapshots where feedSnapshots[id] == nil {
+                        feedSnapshots[id] = snapshot
+                    }
+                } else {
+                    feedFallbackIDs.formUnion(ids.filter { feedSnapshots[$0] == nil })
+                }
+            } catch {
+                guard request == engagementRequest, !Task.isCancelled else { return }
+                feedFallbackIDs.formUnion(ids.filter { feedSnapshots[$0] == nil })
+            }
+        }
+    }
+
     private var socialFeed: some View {
         LazyVStack(spacing: 8) {
             if socialLoading && socialPosts.isEmpty { ProgressView() }
@@ -913,7 +1024,9 @@ struct CommunityFeedView: View {
             }
             if !detail {
             HStack {
-                NativeSocialEngagement(postID: post.id, blocked: socialBlocked, onOpen: { selectedPostID = post.id })
+                NativeSocialEngagement(postID: post.id, blocked: socialBlocked, onOpen: { selectedPostID = post.id },
+                    feedState: feedEngagement(for: post.id),
+                    onSnapshot: { snapshot, viewer in storeEngagement(snapshot, for: post.id, viewer: viewer) })
                 ShareLink(item: post.content) {
                     Image(systemName: "square.and.arrow.up").font(.subheadline)
                         .foregroundStyle(FilmilaColors.textSecondary).frame(width: 44, height: 44)
@@ -1724,6 +1837,8 @@ private struct NativeSocialEngagement: View {
     var shareText: String? = nil
     var replyName: ((UUID) -> String?)? = nil
     var replyAvatar: ((UUID) -> String?)? = nil
+    var feedState: FeedEngagementState = .fallback
+    var onSnapshot: ((SocialEngagementBatch.Snapshot, UUID?) -> Void)? = nil
     @FocusState private var replyFocused: Bool
     @EnvironmentObject private var auth: AuthService
     @Environment(\.locale) private var locale
@@ -1731,7 +1846,7 @@ private struct NativeSocialEngagement: View {
     @State private var loadGeneration = 0
     @State private var likes: [Like] = []
     @State private var replies: [Reply] = []
-    @State private var replySummaries: [ReplySummary] = []
+    @State private var replyUsers: [UUID] = []
     @State private var repliesReady = false
     @State private var expanded = false
     @State private var draft = ""
@@ -1744,7 +1859,7 @@ private struct NativeSocialEngagement: View {
     private struct NewReply: Encodable { let post_id: UUID; let user_id: UUID; let content: String }
     private var client: SupabaseClient { SupabaseManager.shared.client }
     private var visibleReplies: [Reply] { replies.filter { !blocked.contains($0.user_id) } }
-    private var visibleReplyCount: Int { replySummaries.filter { !blocked.contains($0.user_id) }.count }
+    private var visibleReplyCount: Int { replyUsers.filter { !blocked.contains($0) }.count }
     private var needsFullReplies: Bool { detailHeader != nil || showReplies || expanded }
     private var liked: Bool { likes.contains { $0.user_id == auth.session?.user.id } }
     private func tr(_ ar: String, _ en: String) -> String { locale.language.languageCode?.identifier == "ar" ? ar : en }
@@ -1775,7 +1890,42 @@ private struct NativeSocialEngagement: View {
                     errorView
                 }
             }
-        }.task(id: "\(postID)-\(needsFullReplies)") { await load() }
+        }.task(id: EngagementTaskKey(postID: postID, viewer: auth.session?.user.id,
+                                    full: needsFullReplies, feedState: feedState)) {
+            await synchronizeEngagement()
+        }
+    }
+
+    private struct EngagementTaskKey: Equatable {
+        let postID: UUID
+        let viewer: UUID?
+        let full: Bool
+        let feedState: FeedEngagementState
+    }
+
+    @MainActor private func synchronizeEngagement() async {
+        if needsFullReplies {
+            await load()
+            return
+        }
+        switch feedState {
+        case .pending:
+            likesReady = false
+            error = nil
+        case .ready(let snapshot):
+            loadGeneration += 1
+            likes = snapshot.likeUsers.map { Like(user_id: $0) }
+            replyUsers = snapshot.replyUsers
+            likesReady = true
+            error = nil
+        case .fallback:
+            await load()
+        }
+    }
+
+    @MainActor private func publishSnapshot(viewer: UUID?) {
+        guard viewer == auth.session?.user.id else { return }
+        onSnapshot?(SocialEngagementBatch.Snapshot(likeUsers: likes.map(\.user_id), replyUsers: replyUsers), viewer)
     }
 
     private var actions: some View {
@@ -1866,6 +2016,7 @@ private struct NativeSocialEngagement: View {
     @MainActor private func load() async {
         loadGeneration += 1
         let request = loadGeneration
+        let viewer = auth.session?.user.id
         likesReady = false
         let full = needsFullReplies
         if full { repliesReady = false }
@@ -1873,22 +2024,24 @@ private struct NativeSocialEngagement: View {
             async let loadedLikes: [Like] = client.from("social_post_likes").select("user_id").eq("post_id", value: postID.uuidString).execute().value
             if full {
                 let loaded: [Reply] = try await client.from("social_post_replies").select("id,user_id,content,created_at")
-                    .eq("post_id", value: postID.uuidString).order("created_at", ascending: true).limit(100).execute().value
-                guard request == loadGeneration, !Task.isCancelled else { return }
+                    .eq("post_id", value: postID.uuidString).order("created_at", ascending: true).order("id", ascending: true).limit(100).execute().value
+                guard request == loadGeneration, viewer == auth.session?.user.id, !Task.isCancelled else { return }
                 replies = loaded
-                replySummaries = loaded.map { ReplySummary(id: $0.id, user_id: $0.user_id) }
+                replyUsers = loaded.map(\.user_id)
                 repliesReady = true
             } else {
                 let loaded: [ReplySummary] = try await client.from("social_post_replies").select("id,user_id")
-                    .eq("post_id", value: postID.uuidString).order("created_at", ascending: true).limit(100).execute().value
-                guard request == loadGeneration, !Task.isCancelled else { return }
-                replySummaries = loaded
+                    .eq("post_id", value: postID.uuidString).order("created_at", ascending: true).order("id", ascending: true).limit(100).execute().value
+                guard request == loadGeneration, viewer == auth.session?.user.id, !Task.isCancelled else { return }
+                replyUsers = loaded.map(\.user_id)
             }
             let newLikes = try await loadedLikes
             guard request == loadGeneration, !Task.isCancelled else { return }
+            guard viewer == auth.session?.user.id else { return }
             likes = newLikes
             likesReady = true
             error = nil
+            publishSnapshot(viewer: viewer)
         } catch {
             guard request == loadGeneration, !Task.isCancelled else { return }
             self.error = tr("تعذر تحميل التفاعلات", "Could not load interactions")
@@ -1901,9 +2054,11 @@ private struct NativeSocialEngagement: View {
             let removing = liked
             if removing { try await client.from("social_post_likes").delete().eq("post_id", value: postID.uuidString).eq("user_id", value: uid.uuidString).execute() }
             else { try await client.from("social_post_likes").insert(NewLike(post_id: postID, user_id: uid)).execute() }
+            guard uid == auth.session?.user.id else { return }
             if removing { likes.removeAll { $0.user_id == uid } }
-            else { likes.append(Like(user_id: uid)) }
+            else if !likes.contains(where: { $0.user_id == uid }) { likes.append(Like(user_id: uid)) }
             self.error = nil
+            publishSnapshot(viewer: uid)
         } catch { self.error = tr("تعذر حفظ الإعجاب", "Could not save like") }
     }
     @MainActor private func send() async {
