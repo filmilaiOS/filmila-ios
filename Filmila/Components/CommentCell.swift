@@ -35,10 +35,11 @@ struct CommentAuthorCard<Trailing: View>: View {
     private var timestamp: String? {
         guard let createdAt else { return nil }
         let now = Date()
+        if abs(createdAt.timeIntervalSince(now)) < 5 { return ar ? "الآن" : "Just now" }
         let formatter = RelativeDateTimeFormatter()
         formatter.locale = locale
         formatter.unitsStyle = .abbreviated
-        return formatter.localizedString(for: abs(createdAt.timeIntervalSince(now)) < 5 ? now : createdAt, relativeTo: now)
+        return formatter.localizedString(for: createdAt, relativeTo: now)
     }
 
     private var avatar: some View {
