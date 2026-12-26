@@ -3029,7 +3029,7 @@ struct NativeCinemaProfile: View {
             guard uid == auth.session?.user.id else { return }
             await load()
             if profile?.user_id == uid { editingProfile = true }
-            else { error = tr("تعذر إنشاء الملف. تحقق من توفر اسم المستخدم وراجع اسمك الأساسي.", "Could not create your profile. Check handle availability and your primary name.") }
+            else { self.error = tr("تعذر إنشاء الملف. تحقق من توفر اسم المستخدم وراجع اسمك الأساسي.", "Could not create your profile. Check handle availability and your primary name.") }
         }
     }
 
