@@ -19,15 +19,25 @@ struct Profile: Identifiable, Codable, Equatable, Sendable {
         case apnsToken = "apns_token"
     }
 
-    /// Preferred display name from Supabase `profiles` (supports both column names).
+    /// The primary profiles.display_name is authoritative; full_name is legacy fallback.
     var resolvedDisplayName: String? {
-        for candidate in [fullName, displayName] {
+        for candidate in [displayName, fullName] {
             let trimmed = candidate?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             if !trimmed.isEmpty {
                 return trimmed
             }
         }
         return nil
+    }
+
+    /// A name safe to offer for public Social use (matches the existing database size limit).
+    /// Never manufacture a name from the email, a UUID, or a secondary profile.
+    static func publicSocialName(_ raw: String?) -> String? {
+        guard let name = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !name.isEmpty, name.unicodeScalars.count <= 40,
+              !name.contains("@"), UUID(uuidString: name) == nil,
+              name.rangeOfCharacter(from: .controlCharacters) == nil else { return nil }
+        return name
     }
 
     var normalizedRole: String {

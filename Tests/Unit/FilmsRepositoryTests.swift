@@ -434,3 +434,22 @@ extension FilmsRepositoryTests {
         XCTAssertEqual(comment.authorId, owner)
     }
 }
+
+extension FilmsRepositoryTests {
+    func testPrimaryNameIsAuthoritativeRatherThanLegacyName() {
+        let profile = Profile(id: UUID(), role: "VIEWER", fullName: "Legacy",
+                              displayName: "Primary", email: nil, avatarUrl: nil, apnsToken: nil)
+        XCTAssertEqual(profile.resolvedDisplayName, "Primary")
+    }
+
+    func testPublicSocialNameDoesNotInferOrTruncateIdentity() {
+        XCTAssertEqual(Profile.publicSocialName("  مقرن فالح  "), "مقرن فالح")
+        XCTAssertNil(Profile.publicSocialName(nil))
+        XCTAssertNil(Profile.publicSocialName("  "))
+        XCTAssertNil(Profile.publicSocialName("name@example.invalid"))
+        XCTAssertNil(Profile.publicSocialName(UUID().uuidString))
+        XCTAssertNil(Profile.publicSocialName(String(repeating: "a", count: 41)))
+        XCTAssertNil(Profile.publicSocialName("Name\nSecond"))
+        XCTAssertEqual(Profile.publicSocialName(String(repeating: "a", count: 40)), String(repeating: "a", count: 40))
+    }
+}

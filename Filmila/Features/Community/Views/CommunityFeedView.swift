@@ -33,6 +33,39 @@ struct SocialEngagementBatch {
     }
 }
 
+// The social row remains a compatibility record (handle, relationships and content).
+// Adopting the primary name requires a deliberate action with a fresh account check.
+private enum PrimarySocialIdentity {
+    struct PrimaryRow: Decodable { let id: UUID; let display_name: String? }
+    struct SocialRow: Decodable { let user_id: UUID; let display_name: String }
+    struct NameChange: Encodable { let display_name: String }
+    struct Changed: Error {}
+
+    static func read(_ viewer: UUID, client: SupabaseClient) async throws -> String? {
+        try CommentWriteIdentity.require(expected: viewer, actual: try await client.auth.session.user.id)
+        let rows: [PrimaryRow] = try await client.from("profiles")
+            .select("id,display_name").eq("id", value: viewer.uuidString).limit(1).execute().value
+        try CommentWriteIdentity.require(expected: viewer, actual: try await client.auth.session.user.id)
+        guard let row = rows.first, row.id == viewer else { throw Changed() }
+        return Profile.publicSocialName(row.display_name)
+    }
+
+    static func adopt(viewer: UUID, old: String, proposed: String, client: SupabaseClient) async throws {
+        guard try await read(viewer, client: client) == proposed,
+              Profile.publicSocialName(proposed) == proposed else { throw Changed() }
+        try Task.checkCancellation()
+        try CommentWriteIdentity.require(expected: viewer, actual: try await client.auth.session.user.id)
+        // Compare-and-set: never overwrite a change made since the confirmation was shown.
+        let rows: [SocialRow] = try await client.from("social_profiles")
+            .update(NameChange(display_name: proposed))
+            .eq("user_id", value: viewer.uuidString).eq("display_name", value: old)
+            .select("user_id,display_name").execute().value
+        try CommentWriteIdentity.require(expected: viewer, actual: try await client.auth.session.user.id)
+        guard rows.count == 1, rows.first?.user_id == viewer,
+              rows.first?.display_name == proposed else { throw Changed() }
+    }
+}
+
 private enum FeedEngagementState: Equatable {
     case pending
     case ready(SocialEngagementBatch.Snapshot)
@@ -90,7 +123,9 @@ struct CommunityFeedView: View {
     @State private var composing = false
     @State private var draft = ""
     @State private var handle = ""
-    @State private var displayName = ""
+    @State private var primaryName: String?
+    @State private var existingSocialName: String?
+    @State private var identitySaving = false
     @State private var publishing = false
     @State private var publishError: String?
     @State private var needsProfile = false
@@ -289,7 +324,7 @@ struct CommunityFeedView: View {
                 if auth.session != nil {
                     Button { showingProfile = true } label: {
                         Image(systemName: "person.crop.circle").font(.title2).foregroundStyle(FilmilaColors.textPrimary).frame(width: 44, height: 44)
-                    }.accessibilityLabel(tr("حسابي السينمائي", "My cinema profile"))
+                    }.accessibilityLabel(tr("نشاطي السينمائي", "My cinema activity"))
                 }
                 Button { section = .explore } label: {
                     Image(systemName: "magnifyingglass").font(.title2).foregroundStyle(FilmilaColors.textPrimary).frame(width: 44, height: 44)
@@ -1171,10 +1206,11 @@ struct CommunityFeedView: View {
         postNotice = nil
         needsProfile = false
         profileChecked = false
+        primaryName = nil; existingSocialName = nil
         let viewer = auth.session?.user.id
         if composerViewer != viewer {
             draft = ""; photo = nil; photoData = nil; photoPreview = nil; preparedPhotoItem = nil
-            uploadedPhotoKey = nil; handle = ""; displayName = ""
+            uploadedPhotoKey = nil; handle = ""
         }
         composerViewer = viewer
         composing = true
@@ -1190,11 +1226,40 @@ struct CommunityFeedView: View {
             let profiles: [SocialMember] = try await client.from("social_profiles")
                 .select("user_id,username,display_name,avatar_url").eq("user_id", value: viewer.uuidString).limit(1).execute().value
             guard !Task.isCancelled, viewer == auth.session?.user.id, viewer == composerViewer else { return }
+            let name: String?
+            if profiles.isEmpty {
+                name = try await PrimarySocialIdentity.read(viewer, client: client)
+            } else {
+                // A failed primary lookup must not prevent existing members from posting.
+                name = try? await PrimarySocialIdentity.read(viewer, client: client)
+            }
+            guard !Task.isCancelled, viewer == auth.session?.user.id, viewer == composerViewer else { return }
+            primaryName = name
+            existingSocialName = profiles.first?.display_name
             needsProfile = profiles.isEmpty
             profileChecked = true
         } catch {
             guard !Task.isCancelled, viewer == auth.session?.user.id else { return }
             publishError = tr("تعذر التحقق من حساب المجتمع. أعد المحاولة.", "Could not check your community profile. Please retry.")
+        }
+    }
+
+    @MainActor private func adoptComposerName() async {
+        guard !publishing, !identitySaving, let viewer = composerViewer,
+              viewer == auth.session?.user.id, let old = existingSocialName,
+              let name = primaryName, old != name else { return }
+        identitySaving = true
+        defer { identitySaving = false }
+        publishError = nil
+        do {
+            try await PrimarySocialIdentity.adopt(viewer: viewer, old: old, proposed: name, client: client)
+            guard viewer == auth.session?.user.id, viewer == composerViewer else { return }
+            existingSocialName = name
+            await loadSocial()
+        } catch {
+            guard viewer == auth.session?.user.id, viewer == composerViewer else { return }
+            await checkComposerProfile()
+            publishError = tr("تعذر اعتماد الاسم. تحقق من بيانات حسابك وحاول مجددًا.", "Could not adopt the name. Check your account and retry.")
         }
     }
 
@@ -1255,13 +1320,33 @@ struct CommunityFeedView: View {
                                 Task { await checkComposerProfile() }
                             }.frame(minHeight: 44)
                         }
-                        if needsProfile {
-                            Text(tr("اختر اسمك في المجتمع", "Set up your community profile")).font(.headline)
-                            TextField(tr("الاسم الظاهر", "Display name"), text: $displayName).textFieldStyle(.roundedBorder).disabled(publishing)
-                            TextField(tr("اسم المستخدم", "Username"), text: $handle).textInputAutocapitalization(.never).autocorrectionDisabled().textFieldStyle(.roundedBorder)
-                                .disabled(publishing)
-                            Text(tr("اسم المستخدم: 3–20 حرفًا إنجليزيًا أو رقمًا أو _، ويبدأ بحرف.", "Username: 3–20 English letters, numbers or _, starting with a letter."))
-                                .font(.caption).foregroundStyle(FilmilaColors.textSecondary)
+                        if needsProfile && profileChecked {
+                            Text(tr("المشاركة بحساب فلميلا", "Post with your Filmila account")).font(.headline)
+                            if let primaryName {
+                                Text(primaryName).font(.headline)
+                                Text(tr("سيظهر اسم حسابك الأساسي للآخرين. اختر معرّفًا عامًا فقط.", "Your primary account name will be public. Choose only a public handle."))
+                                    .font(.caption).foregroundStyle(FilmilaColors.textSecondary)
+                                TextField(tr("اسم المستخدم", "Username"), text: $handle).textInputAutocapitalization(.never).autocorrectionDisabled().textFieldStyle(.roundedBorder)
+                                    .disabled(publishing)
+                                Text(tr("اسم المستخدم: 3–20 حرفًا إنجليزيًا أو رقمًا أو _، ويبدأ بحرف.", "Username: 3–20 English letters, numbers or _, starting with a letter."))
+                                    .font(.caption).foregroundStyle(FilmilaColors.textSecondary)
+                            } else {
+                                Text(tr("حدّث اسمك الأساسي أولًا (1–40 حرفًا دون بريد إلكتروني)، ثم أعد التحقق.", "Set your primary name first (1–40 characters, not an email), then retry."))
+                                    .font(.caption).foregroundStyle(FilmilaColors.textSecondary)
+                                Button(tr("إعادة التحقق", "Retry")) { Task { await checkComposerProfile() } }
+                            }
+                        } else if profileChecked, let old = existingSocialName, let primaryName, old != primaryName {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(tr("وحّد اسم حسابك", "Unify your account name")).font(.headline)
+                                Text(tr("اسم المجتمع الحالي: ", "Current community name: ") + old)
+                                Text(tr("الاسم الأساسي الذي سيظهر للآخرين: ", "Primary name that will become public: ") + primaryName)
+                                Text(tr("يمكنك الاستمرار باسمك الحالي حتى تؤكد. لا يتغير معرّفك أو منشوراتك.", "Keep your current name until you confirm. Your handle and posts will not change."))
+                                    .font(.caption).foregroundStyle(FilmilaColors.textSecondary)
+                                Button(tr("أوافق على عرض اسمي الأساسي", "Confirm and publish my primary name")) {
+                                    Task { await adoptComposerName() }
+                                }.disabled(identitySaving || publishing)
+                                if identitySaving { ProgressView() }
+                            }.padding(12).background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 12))
                         }
                         ZStack(alignment: .topLeading) {
                             if draft.isEmpty { Text(tr("ما الذي تريد مشاركته مع المجتمع؟", "What would you like to share?")).foregroundStyle(FilmilaColors.textSecondary).padding(12).allowsHitTesting(false) }
@@ -1304,7 +1389,7 @@ struct CommunityFeedView: View {
             .background(FilmilaColors.background)
             .navigationTitle(tr("منشور جديد", "New post")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(tr("إلغاء", "Cancel")) { composing = false }.disabled(publishing) }
+                ToolbarItem(placement: .cancellationAction) { Button(tr("إلغاء", "Cancel")) { composing = false }.disabled(publishing || identitySaving) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button { Task { await publish() } } label: {
                         if publishing { ProgressView().tint(FilmilaColors.accent) }
@@ -1313,22 +1398,22 @@ struct CommunityFeedView: View {
                         .accessibilityLabel(tr("نشر", "Post"))
                         .disabled(!canPublishPost)
                 }
-            }.interactiveDismissDisabled(publishing)
+            }.interactiveDismissDisabled(publishing || identitySaving)
         }
         .tint(FilmilaColors.accent)
         .task { await checkComposerProfile() }
+        .onChange(of: auth.session?.user.id) { _ in composing = false }
     }
 
     private var validComposerProfile: Bool {
         guard needsProfile else { return true }
-        let name = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
         let username = handle.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return !name.isEmpty && name.count <= 40
+        return primaryName != nil
             && username.range(of: "^[a-z][a-z0-9_]{2,19}$", options: .regularExpression) != nil
     }
 
     private var canPublishPost: Bool {
-        !publishing && !photoLoading && profileChecked && !profileCheckLoading
+        !publishing && !identitySaving && !photoLoading && profileChecked && !profileCheckLoading
             && composerViewer != nil && composerViewer == auth.session?.user.id && validComposerProfile
             && (photo == nil || (photoData != nil && photo == preparedPhotoItem))
             && draft.count <= 2000
@@ -1349,15 +1434,28 @@ struct CommunityFeedView: View {
             guard id == viewer, id == auth.session?.user.id else { return }
             let profiles: [SocialMember] = try await client.from("social_profiles").select("user_id,username,display_name,avatar_url").eq("user_id", value: id.uuidString).limit(1).execute().value
             guard id == auth.session?.user.id else { return }
+            if !profiles.isEmpty && needsProfile {
+                // A different client may have provisioned this account while the composer was open.
+                await checkComposerProfile()
+                return
+            }
             if profiles.isEmpty {
-                if !needsProfile { needsProfile = true; return }
-                let name = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !needsProfile { await checkComposerProfile(); return }
                 let username = handle.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                guard !name.isEmpty, name.count <= 40, username.range(of: "^[a-z][a-z0-9_]{2,19}$", options: .regularExpression) != nil else {
+                // Re-read the exact primary row before making the name public; no email fallback.
+                let latestName = try await PrimarySocialIdentity.read(id, client: client)
+                guard viewer == auth.session?.user.id, viewer == composerViewer else { return }
+                guard let name = latestName, name == primaryName else {
+                    primaryName = latestName
+                    publishError = tr("تغيّر اسم حسابك الأساسي. راجع الاسم الظاهر قبل النشر.", "Your primary name changed. Review the displayed name before posting.")
+                    return
+                }
+                guard username.range(of: "^[a-z][a-z0-9_]{2,19}$", options: .regularExpression) != nil else {
                     publishError = tr("تحقق من الاسم واسم المستخدم", "Check your name and username"); return
                 }
                 struct Profile: Encodable { let user_id: UUID; let username: String; let display_name: String }
                 failureMessage = tr("تعذر إنشاء ملف المجتمع. تحقق من توفر اسم المستخدم وحاول مرة أخرى.", "Could not create the community profile. Check username availability and retry.")
+                try CommentWriteIdentity.require(expected: viewer, actual: try await client.auth.session.user.id)
                 try await client.from("social_profiles").insert(Profile(user_id: id, username: username, display_name: name)).execute()
             }
             guard viewer == auth.session?.user.id else { return }
@@ -2361,7 +2459,9 @@ private struct NativeCinemaProfile: View {
     @State private var libraryMovies: [SocialCuratedMovie] = []
     @State private var libraryFilms: [SocialAvailableFilm] = []
     @Environment(\.container) private var container
-    @State private var name = ""
+    @State private var primaryName: String?
+    @State private var identitySaving = false
+    @State private var loadedViewer: UUID?
     @State private var bio = ""
     @State private var error: String?
     @State private var libraryError = false
@@ -2376,10 +2476,23 @@ private struct NativeCinemaProfile: View {
                         CachedAsyncImage(url: socialPosterURL(profile.avatar_url)).frame(width: 64, height: 64).clipShape(Circle())
                         VStack(alignment: .leading) { Text(profile.display_name).font(.title2.bold()); Text("@" + profile.username).foregroundStyle(.secondary) }
                     }
-                    TextField(tr("الاسم", "Name"), text: $name).textFieldStyle(.roundedBorder)
+                    if let primaryName, primaryName != profile.display_name {
+                        Text(tr("الاسم الأساسي الذي سيظهر للآخرين: ", "Primary name that will become public: ") + primaryName)
+                        Text(tr("سيبقى اسمك الحالي حتى تؤكد اعتماد الاسم الأساسي.", "Your current name stays until you confirm the primary name."))
+                            .font(.caption).foregroundStyle(.secondary)
+                        Button(tr("أوافق على عرض اسمي الأساسي", "Confirm and publish my primary name")) {
+                            Task { await adoptName() }
+                        }.disabled(identitySaving)
+                    } else if primaryName != nil {
+                        Text(tr("اسمك موحّد مع حساب فلميلا", "Name linked to your Filmila account"))
+                            .font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        Text(tr("تعذر التحقق من الاسم الأساسي. لم يتم تغيير اسمك.", "Primary name unavailable. Your name has not changed."))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     TextField(tr("نبذة عنك", "Bio"), text: $bio).textFieldStyle(.roundedBorder)
-                    Button(tr("حفظ الملف الشخصي", "Save profile")) { Task { await save() } }.buttonStyle(.borderedProminent)
-                        .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || name.count > 40 || bio.count > 160)
+                    Button(tr("حفظ النبذة", "Save bio")) { Task { await save() } }.buttonStyle(.borderedProminent)
+                        .disabled(identitySaving || bio.count > 160)
                 } else { Text(tr("أنشئ حساب سوشل من شاشة النشر أولًا", "Create your Social profile from the composer first")) }
                 Divider()
                 Text(tr("مكتبتي السينمائية", "My cinema library")).font(.headline)
@@ -2405,13 +2518,20 @@ private struct NativeCinemaProfile: View {
         }.background(FilmilaColors.background).navigationTitle(tr("حسابي السينمائي", "My cinema profile"))
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("إغلاق", "Close")) { dismiss() } } }
             .task { await load() }
+            .onChange(of: auth.session?.user.id) { _ in dismiss() }
     }
     @MainActor private func load() async {
         guard let uid = auth.session?.user.id else { return }
         let c = SupabaseManager.shared.client
+        loadedViewer = nil
+        primaryName = nil
         do {
             let rows: [Profile] = try await c.from("social_profiles").select("user_id,username,display_name,bio,avatar_url,cover_url").eq("user_id", value: uid.uuidString).execute().value
-            profile = rows.first; name = profile?.display_name ?? ""; bio = profile?.bio ?? ""
+            guard !Task.isCancelled, uid == auth.session?.user.id else { return }
+            profile = rows.first; bio = profile?.bio ?? ""
+            let name = try? await PrimarySocialIdentity.read(uid, client: c)
+            guard !Task.isCancelled, uid == auth.session?.user.id else { return }
+            primaryName = name; loadedViewer = uid
             blocks = try await c.from("social_user_blocks").select("blocked_id").eq("blocker_id", value: uid.uuidString).execute().value
             if !blocks.isEmpty { names = try await c.from("social_profiles").select("user_id,username,display_name,bio,avatar_url,cover_url").in("user_id", values: blocks.map { $0.blocked_id.uuidString }).execute().value }
             error = nil
@@ -2457,11 +2577,40 @@ private struct NativeCinemaProfile: View {
             }
         }
     }
+    @MainActor private func adoptName() async {
+        guard !identitySaving, let uid = loadedViewer, uid == auth.session?.user.id,
+              let profile, profile.user_id == uid, let name = primaryName, name != profile.display_name else { return }
+        identitySaving = true
+        defer { identitySaving = false }
+        do {
+            try await PrimarySocialIdentity.adopt(viewer: uid, old: profile.display_name, proposed: name, client: SupabaseManager.shared.client)
+            guard uid == auth.session?.user.id else { return }
+            await load()
+        } catch {
+            guard uid == auth.session?.user.id else { return }
+            await load()
+            self.error = tr("تعذر اعتماد الاسم. حاول مجددًا.", "Could not adopt the name. Retry.")
+        }
+    }
     @MainActor private func save() async {
-        guard let uid = auth.session?.user.id else { return }
-        struct Edit: Encodable { let display_name: String; let bio: String }
-        do { try await SupabaseManager.shared.client.from("social_profiles").update(Edit(display_name: name.trimmingCharacters(in: .whitespacesAndNewlines), bio: bio)).eq("user_id", value: uid.uuidString).execute(); await load() }
-        catch { self.error = tr("تعذر حفظ الحساب", "Could not save profile") }
+        guard !identitySaving, let uid = loadedViewer, uid == auth.session?.user.id,
+              profile?.user_id == uid, bio.count <= 160 else { return }
+        identitySaving = true
+        defer { identitySaving = false }
+        struct Edit: Encodable { let bio: String }
+        struct Saved: Decodable { let user_id: UUID }
+        do {
+            let c = SupabaseManager.shared.client
+            try CommentWriteIdentity.require(expected: uid, actual: try await c.auth.session.user.id)
+            let rows: [Saved] = try await c.from("social_profiles").update(Edit(bio: bio))
+                .eq("user_id", value: uid.uuidString).select("user_id").execute().value
+            guard uid == auth.session?.user.id else { return }
+            guard rows.count == 1, rows.first?.user_id == uid else { throw PrimarySocialIdentity.Changed() }
+            await load()
+        } catch {
+            guard uid == auth.session?.user.id else { return }
+            self.error = tr("تعذر حفظ النبذة", "Could not save bio")
+        }
     }
     @MainActor private func unblock(_ id: UUID) async {
         guard let uid = auth.session?.user.id else { return }
