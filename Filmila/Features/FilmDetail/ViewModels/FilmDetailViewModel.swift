@@ -28,6 +28,9 @@ final class FilmDetailViewModel: ObservableObject {
     @Published private(set) var isInFavorites: Bool = false
     @Published private(set) var isLoading: Bool = false
     @Published private(set) var errorMessage: String?
+    @Published private(set) var commentsFailed = false
+    @Published private(set) var commentsLoading = false
+    @Published private(set) var ratingsFailed = false
 
     private let filmId: Int
     private let filmsRepo: FilmsRepositoryProtocol
@@ -41,18 +44,25 @@ final class FilmDetailViewModel: ObservableObject {
 
     private var generation = 0
     private var verification = 0
+    private var watchlistRevision = 0
     @Published private(set) var viewerID: UUID?
     @Published private(set) var sendingComment = false
     @Published private(set) var savingRating = false
     @Published private(set) var savingWatchlist = false
 
     func load(viewer: UUID?) async {
+        if viewerID != viewer { comments = [] }
         viewerID = viewer
         generation += 1
+        watchlistRevision += 1
+        let savedRevision = watchlistRevision
         let request = generation
         verification += 1
         accessState = .checking
         errorMessage = nil
+        commentsFailed = false
+        commentsLoading = false
+        ratingsFailed = false
         userRating = nil
         ratingFeedbackMessage = nil
         isInWatchlist = false
@@ -64,16 +74,17 @@ final class FilmDetailViewModel: ObservableObject {
                 let fetched = try await filmsRepo.fetchFilm(id: filmId)
                 guard request == generation, !Task.isCancelled else { return }
                 film = fetched
+                averageRating = fetched.averageRating ?? 0
             } catch {
                 if request == generation { errorMessage = String(localized: "detail_unavailable_body") }
                 return
             }
         }
-        await checkAccess()
-        guard request == generation, !Task.isCancelled else { return }
-
-        async let commentsResult = try? filmsRepo.fetchCommentsWithAuthors(filmId: filmId)
+        // Access verification remains authoritative, but public content need not wait for it.
+        async let access: Void = checkAccess()
+        async let commentsResult: Void = refreshComments(generation: request)
         async let aggregate = try? filmsRepo.fetchFilmRatingsAggregate(filmId: filmId)
+        async let director: Void = refreshDirector(generation: request)
         if viewer != nil {
             async let rating = try? filmsRepo.fetchUserFilmRating(filmId: filmId)
             async let saved = try? filmsRepo.isFilmInWatchlist(filmId: filmId)
@@ -81,24 +92,66 @@ final class FilmDetailViewModel: ObservableObject {
             let values = await (rating, saved, liked)
             guard request == generation, !Task.isCancelled else { return }
             userRating = values.0
-            isInWatchlist = values.1 ?? false
+            if savedRevision == watchlistRevision { isInWatchlist = values.1 ?? false }
             isInFavorites = values.2 ?? false
         }
-        let (rows, stats) = await (commentsResult, aggregate)
+        let stats = await aggregate
         guard request == generation, !Task.isCancelled else { return }
-        if let rows { comments = rows }
         if let stats {
             averageRating = stats.average
             ratingCount = stats.count
+        } else {
+            ratingsFailed = true
         }
-        if let email = film?.filmmaker?.trimmingCharacters(in: .whitespacesAndNewlines), !email.isEmpty {
-            let profile = try? await filmsRepo.fetchFilmmakerProfile(filmmakerEmail: email)
-            if request == generation { filmmakerProfile = profile }
+        _ = await (access, commentsResult, director)
+    }
+
+    private var commentsRevision = 0
+
+    func refreshComments() async {
+        await refreshComments(generation: generation)
+    }
+
+    private func refreshComments(generation request: Int) async {
+        guard request == generation, !Task.isCancelled else { return }
+        commentsRevision += 1
+        let revision = commentsRevision
+        commentsLoading = true
+        commentsFailed = false
+        defer {
+            if request == generation, revision == commentsRevision { commentsLoading = false }
+        }
+        do {
+            let rows = try await filmsRepo.fetchCommentsWithAuthors(filmId: filmId)
+            guard request == generation, revision == commentsRevision, !Task.isCancelled else { return }
+            comments = rows
+        } catch {
+            guard request == generation, revision == commentsRevision, !Task.isCancelled else { return }
+            commentsFailed = true
+        }
+    }
+
+    private func refreshDirector(generation request: Int) async {
+        guard let email = film?.filmmaker?.trimmingCharacters(in: .whitespacesAndNewlines), !email.isEmpty else { return }
+        let profile = try? await filmsRepo.fetchFilmmakerProfile(filmmakerEmail: email)
+        if request == generation, !Task.isCancelled { filmmakerProfile = profile }
+    }
+
+    func refreshRatingSummary() async {
+        let request = generation
+        do {
+            let stats = try await filmsRepo.fetchFilmRatingsAggregate(filmId: filmId)
+            guard request == generation, !Task.isCancelled else { return }
+            averageRating = stats.average
+            ratingCount = stats.count
+            ratingsFailed = false
+        } catch {
+            if request == generation, !Task.isCancelled { ratingsFailed = true }
         }
     }
 
     func checkAccess() async {
-        guard let film else { return }
+        guard let film, !Task.isCancelled else { return }
         verification += 1
         let request = verification
         accessState = .checking
@@ -107,7 +160,13 @@ final class FilmDetailViewModel: ObservableObject {
             return
         }
         let result = await AccessState.verify(film, with: accessChecker)
-        if request == verification { accessState = result }
+        if request == verification, !Task.isCancelled { accessState = result }
+    }
+
+    func applyWatchlistChange(_ change: FilmWatchlistChange) {
+        guard change.filmID == filmId, change.viewerID == viewerID else { return }
+        watchlistRevision += 1
+        isInWatchlist = change.isSaved
     }
 
     func toggleWatchlist() async {
@@ -116,12 +175,14 @@ final class FilmDetailViewModel: ObservableObject {
         savingWatchlist = true
         defer { savingWatchlist = false }
         guard let film else { return }
+        let desired = !isInWatchlist
+        watchlistRevision += 1
         do {
-            try await filmsRepo.toggleWatchlist(filmId: film.id, add: !isInWatchlist)
+            try await filmsRepo.toggleWatchlist(filmId: film.id, add: desired)
             guard request == generation else { return }
-            isInWatchlist.toggle()
+            isInWatchlist = desired
         } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            if request == generation { errorMessage = String(localized: "auth_error_request_failed") }
         }
     }
 
@@ -180,22 +241,28 @@ final class FilmDetailViewModel: ObservableObject {
         defer { sendingComment = false }
         do {
             try await filmsRepo.insertComment(filmId: filmId, text: trimmed)
-            let refreshed = try? await filmsRepo.fetchCommentsWithAuthors(filmId: filmId)
-            guard request == generation else { return false }
-            if let refreshed { comments = refreshed }
+            guard request == generation else { return true }
+            await refreshComments(generation: request)
+            // Do not invite a duplicate submission if the insert succeeded but the read failed.
+            if request == generation, commentsFailed {
+                errorMessage = String(localized: "film_comment_refresh_failed")
+            }
             return true
         } catch {
-            errorMessage = String(localized: "comment_failed")
+            if request == generation { errorMessage = String(localized: "comment_failed") }
             return false
         }
     }
 
     func deleteComment(id: UUID) async {
+        let request = generation
         do {
             try await filmsRepo.deleteComment(id: id, filmId: filmId)
-            comments = try await filmsRepo.fetchCommentsWithAuthors(filmId: filmId)
+            guard request == generation else { return }
+            comments.removeAll { $0.id == id }
+            await refreshComments(generation: request)
         } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            if request == generation { errorMessage = String(localized: "auth_error_request_failed") }
         }
     }
 

@@ -283,3 +283,6 @@
 "detail_open_library" = "View My Library";
 "trailer_rotate" = "Landscape";
 "trailer_portrait" = "Portrait";
+
+"film_comments_load_failed" = "Could not load comments.";
+"film_comment_refresh_failed" = "Your comment was sent, but the list could not refresh. Reload comments.";

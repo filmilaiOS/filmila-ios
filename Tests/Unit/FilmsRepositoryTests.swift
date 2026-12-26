@@ -39,10 +39,14 @@ private final class LibraryFixture: LibraryReading {
     var payments: [FilmPayment] = []
     var offline = false
     var catalogUnavailable = false
+    var watchlistRows: [Film] = []
+    var purchaseReads = 0
+    var watchlistReads = 0
 
     func fetchFavorites() async throws -> [Film] { throw URLError(.timedOut) }
-    func fetchWatchlist() async throws -> [Film] { [] }
+    func fetchWatchlist() async throws -> [Film] { watchlistReads += 1; return watchlistRows }
     func fetchPurchaseHistory() async throws -> [FilmPayment] {
+        purchaseReads += 1
         if offline { throw URLError(.notConnectedToInternet) }
         return payments
     }
@@ -53,6 +57,27 @@ private final class LibraryFixture: LibraryReading {
 }
 
 extension FilmsRepositoryTests {
+    @MainActor
+    func testWatchlistRefreshDoesNotReloadPurchasesOrOtherAccounts() async {
+        let viewer = UUID()
+        let source = LibraryFixture()
+        let model = LibraryViewModel(repository: source)
+        await model.load(for: viewer)
+        let purchaseReads = source.purchaseReads
+        let firstWatchlistReads = source.watchlistReads
+        source.watchlistRows = [Film(id: 7, title: "Saved", price: 5, status: .approved, createdAt: Date())]
+        await model.reloadWatchlist(for: viewer)
+        XCTAssertEqual(model.watchlist.map(\.id), [7])
+        XCTAssertEqual(source.purchaseReads, purchaseReads)
+        XCTAssertEqual(source.watchlistReads, firstWatchlistReads + 1)
+        await model.reloadWatchlist(for: UUID())
+        XCTAssertEqual(source.watchlistReads, firstWatchlistReads + 1)
+        model.removeWatchlistFilmLocally(7, viewer: UUID())
+        XCTAssertEqual(model.watchlist.map(\.id), [7])
+        model.removeWatchlistFilmLocally(7, viewer: viewer)
+        XCTAssertTrue(model.watchlist.isEmpty)
+    }
+
     @MainActor
     func testPurchasesSurvivePartialFailureAndRefreshButNotAccountChange() async {
         let viewer = UUID()

@@ -57,10 +57,17 @@ struct FilmDetailView: View {
                         }
                         Divider().padding(.horizontal, Spacing.lg)
                         ratingReviewsSection
+                        if vm.ratingsFailed {
+                            Button(language.localized("home_retry")) { Task { await vm.refreshRatingSummary() } }
+                                .font(.filmilaCaptionMd)
+                                .frame(minHeight: 44)
+                                .padding(.horizontal, Spacing.lg)
+                        }
                         commentsSection
                     }
                     .padding(.bottom, Spacing.xxl)
                 }
+                .scrollDismissesKeyboard(.interactively)
                 .background(FilmilaColors.background.ignoresSafeArea())
                 .fullScreenCover(item: $playbackFilm) { film in
                     PlayerContainerView(film: film, container: container, networkMonitor: networkMonitor)
@@ -118,6 +125,11 @@ struct FilmDetailView: View {
             }
         }
         .background(FilmilaColors.background.ignoresSafeArea())
+        .onReceive(NotificationCenter.default.publisher(for: FilmWatchlistChange.notification)) { notification in
+            guard let change = notification.object as? FilmWatchlistChange,
+                  change.viewerID == auth.session?.user.id else { return }
+            vm.applyWatchlistChange(change)
+        }
         .onAppear { shellNavigation.filmVisibility(filmId, true) }
         .onDisappear { shellNavigation.filmVisibility(filmId, false) }
         .task(id: filmId) {
@@ -438,6 +450,19 @@ struct FilmDetailView: View {
                 .foregroundStyle(FilmilaColors.textPrimary)
                 .padding(.horizontal, Spacing.lg)
 
+            if vm.commentsLoading && vm.comments.isEmpty {
+                ProgressView().tint(FilmilaColors.accent)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            } else if vm.commentsFailed {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(language.localized("film_comments_load_failed"))
+                        .font(.filmilaCaption)
+                        .foregroundStyle(FilmilaColors.textSecondary)
+                    Button(language.localized("home_retry")) { Task { await vm.refreshComments() } }
+                        .frame(minHeight: 44)
+                }
+                .padding(.horizontal, Spacing.lg)
+            }
             ForEach(vm.comments) { comment in
                 CommentCell(
                     comment: comment,
@@ -469,7 +494,7 @@ struct FilmDetailView: View {
                         .foregroundStyle(FilmilaColors.accent)
                 }
                 .accessibilityLabel(Text(language.localized("community_send_comment")))
-                .disabled(vm.sendingComment || vm.isLoading || commentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(vm.sendingComment || commentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             .padding(.horizontal, Spacing.lg)
         }

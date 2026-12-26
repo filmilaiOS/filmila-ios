@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import UIKit
 
 struct LibraryView: View {
@@ -66,6 +67,12 @@ struct LibraryView: View {
             Button(language.localized("profile_ok")) {}
         }
         .refreshable { await reload() }
+        .onReceive(NotificationCenter.default.publisher(for: FilmWatchlistChange.notification)) { notification in
+            guard let change = notification.object as? FilmWatchlistChange,
+                  change.viewerID == auth.session?.user.id else { return }
+            if !change.isSaved { vm.removeWatchlistFilmLocally(change.filmID, viewer: change.viewerID) }
+            Task { await vm.reloadWatchlist(for: change.viewerID) }
+        }
         .onChange(of: scenePhase) { phase in
             if phase == .active, auth.session != nil { Task { await reload() } }
         }
@@ -244,11 +251,13 @@ struct LibraryView: View {
     }
 
     private func removeFromWatchlist(_ film: Film) {
+        let viewer = auth.session?.user.id
         Task {
             do {
                 try await container.filmsRepo.toggleWatchlist(filmId: film.id, add: false)
-                await reload()
-            } catch { removalFailed = true }
+                guard viewer == auth.session?.user.id else { return }
+                vm.removeWatchlistFilmLocally(film.id, viewer: viewer)
+            } catch { if viewer == auth.session?.user.id { removalFailed = true } }
         }
     }
 

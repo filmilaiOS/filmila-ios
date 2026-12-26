@@ -2,6 +2,14 @@ import XCTest
 @testable import Filmila
 
 final class AuthServiceTests: XCTestCase {
+    func testEmailValidationChecksEntireField() {
+        XCTAssertTrue("viewer+film@example.com".isValidEmail)
+        XCTAssertFalse("prefix viewer@example.com".isValidEmail)
+        XCTAssertFalse("viewer@example.com suffix".isValidEmail)
+        XCTAssertFalse("viewer.example.com".isValidEmail)
+        XCTAssertFalse("".isValidEmail)
+    }
+
     func testFilmLinksAndUnrelatedHosts() {
         XCTAssertEqual(DeepLinkHandler.parseRoute(from: URL(string: "filmila://films/82")!), .filmDetail(filmId: 82))
         XCTAssertEqual(DeepLinkHandler.parseRoute(from: URL(string: "https://www.filmila.com/films/82")!), .filmDetail(filmId: 82))

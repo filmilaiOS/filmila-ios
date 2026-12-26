@@ -51,6 +51,9 @@ struct HomeView: View {
         .task(id: auth.session?.user.id) {
             await vm.loadAll(viewer: auth.session?.user.id)
         }
+        .refreshable {
+            await vm.loadAll(viewer: auth.session?.user.id)
+        }
         .task(id: "\(scenePhase == .active)-\(selectedBrowseTab == .films)-\(vm.featured.count)-\(featuredIndex)-\(isDraggingHero)-\(reduceMotion)") {
             guard scenePhase == .active, selectedBrowseTab == .films,
                   vm.featured.count > 1, !isDraggingHero, !reduceMotion else { return }

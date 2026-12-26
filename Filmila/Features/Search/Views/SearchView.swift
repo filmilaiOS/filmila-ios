@@ -17,6 +17,7 @@ private enum SearchGenres {
 }
 
 private struct PosterShimmerPlaceholder: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var phase: CGFloat = 0
 
     var body: some View {
@@ -54,6 +55,7 @@ private struct PosterShimmerPlaceholder: View {
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .onAppear {
+            guard !reduceMotion else { return }
             withAnimation(.linear(duration: 1.2).repeatForever(autoreverses: false)) {
                 phase = 1
             }

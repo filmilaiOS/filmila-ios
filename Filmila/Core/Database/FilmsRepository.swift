@@ -1,6 +1,14 @@
 import Foundation
 import Supabase
 
+/// Local-only event; emitted after the existing watchlist write succeeds.
+struct FilmWatchlistChange {
+    static let notification = Notification.Name("Filmila.watchlist.changed")
+    let viewerID: UUID
+    let filmID: Int
+    let isSaved: Bool
+}
+
 enum FilmsRepositoryError: Error {
     case filmNotFound
 }
@@ -140,6 +148,12 @@ final class LiveFilmsRepository: FilmsRepositoryProtocol {
                 .eq("film_id", value: filmId)
                 .execute()
         }
+        await MainActor.run {
+            NotificationCenter.default.post(
+                name: FilmWatchlistChange.notification,
+                object: FilmWatchlistChange(viewerID: userId, filmID: filmId, isSaved: add)
+            )
+        }
     }
 
     func toggleFavorite(filmId: Int, add: Bool) async throws {
@@ -205,6 +219,24 @@ final class LiveFilmsRepository: FilmsRepositoryProtocol {
             .order("created_at", ascending: false)
             .execute()
             .value
+        struct Author: Decodable {
+            let id: UUID
+            let display_name: String?
+        }
+        let ids = Array(Set(rows.map { $0.userId.uuidString }))
+        var names: [UUID: String] = [:]
+        // Existing profile visibility rules apply. A failed name lookup must not hide comments.
+        for start in stride(from: 0, to: ids.count, by: 100) {
+            try Task.checkCancellation()
+            let batch = Array(ids[start..<min(start + 100, ids.count)])
+            let authors: [Author]? = try? await client.from("profiles")
+                .select("id,display_name").in("id", values: batch).execute().value
+            for author in authors ?? [] {
+                if let name = author.display_name, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    names[author.id] = name
+                }
+            }
+        }
         return rows.map {
             CommentDisplay(
                 id: $0.id,
@@ -212,7 +244,7 @@ final class LiveFilmsRepository: FilmsRepositoryProtocol {
                 userId: $0.userId,
                 content: $0.content,
                 createdAt: $0.createdAt,
-                authorDisplayName: nil
+                authorDisplayName: names[$0.userId]
             )
         }
     }

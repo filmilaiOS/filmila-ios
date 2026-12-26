@@ -1,17 +1,18 @@
 import SwiftUI
 
 struct LoadingShimmer: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var width: CGFloat?
     let height: CGFloat
     let cornerRadius: CGFloat
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: false)) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { timeline in
             GeometryReader { geo in
                 let w = width ?? geo.size.width
                 let band = w * 0.42
                 let cycle = timeline.date.timeIntervalSinceReferenceDate / 1.35
-                let phase = CGFloat(cycle - floor(cycle))
+                let phase = reduceMotion ? 0 : CGFloat(cycle - floor(cycle))
                 let offsetX = -band + phase * (w + band * 2)
 
                 ZStack(alignment: .leading) {

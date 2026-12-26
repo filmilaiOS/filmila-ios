@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 struct FeaturedHeroSection: View {
     let film: Film
@@ -13,6 +14,7 @@ struct FeaturedHeroSection: View {
     @State private var isInWatchlist = false
     @State private var saveFailed = false
     @State private var isTogglingWatchlist = false
+    @State private var watchlistRevision = 0
 
     private var isCompactHero: Bool {
         UIScreen.main.bounds.height < 720
@@ -93,6 +95,12 @@ struct FeaturedHeroSection: View {
         }
         .task(id: auth.session?.user.id) {
             await refreshWatchlistState()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: FilmWatchlistChange.notification)) { notification in
+            guard let change = notification.object as? FilmWatchlistChange,
+                  change.viewerID == auth.session?.user.id, change.filmID == film.id else { return }
+            watchlistRevision += 1
+            isInWatchlist = change.isSaved
         }
     }
 
@@ -217,26 +225,33 @@ struct FeaturedHeroSection: View {
     }
 
     private func refreshWatchlistState() async {
-        guard auth.session != nil else {
+        watchlistRevision += 1
+        let revision = watchlistRevision
+        guard let viewer = auth.session?.user.id else {
             isInWatchlist = false
             return
         }
-        isInWatchlist = (try? await container.filmsRepo.isFilmInWatchlist(filmId: film.id)) ?? false
+        guard let saved = try? await container.filmsRepo.isFilmInWatchlist(filmId: film.id),
+              !Task.isCancelled, viewer == auth.session?.user.id, revision == watchlistRevision else { return }
+        isInWatchlist = saved
     }
 
     private func toggleWatchlist() async {
-        guard auth.session != nil else {
+        guard let viewer = auth.session?.user.id else {
             onWatchlistAuthRequired()
             return
         }
         guard !isTogglingWatchlist else { return }
         isTogglingWatchlist = true
         defer { isTogglingWatchlist = false }
+        let desired = !isInWatchlist
+        watchlistRevision += 1
         do {
-            try await container.filmsRepo.toggleWatchlist(filmId: film.id, add: !isInWatchlist)
-            isInWatchlist.toggle()
+            try await container.filmsRepo.toggleWatchlist(filmId: film.id, add: desired)
+            guard viewer == auth.session?.user.id else { return }
+            isInWatchlist = desired
         } catch {
-            saveFailed = true
+            if viewer == auth.session?.user.id { saveFailed = true }
         }
     }
 }

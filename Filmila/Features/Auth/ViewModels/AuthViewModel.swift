@@ -17,10 +17,15 @@ final class AuthViewModel: ObservableObject {
     }
 
     func login() async {
+        guard !isLoading else { return }
         errorMessage = nil
         let trimmedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedEmail.isEmpty else {
             errorMessage = String(localized: "auth_error_email_empty")
+            return
+        }
+        guard trimmedEmail.isValidEmail else {
+            errorMessage = String(localized: "auth_error_email_invalid")
             return
         }
         guard !password.isEmpty else {
@@ -37,6 +42,7 @@ final class AuthViewModel: ObservableObject {
     }
 
     func register() async {
+        guard !isLoading else { return }
         errorMessage = nil
         registrationPendingEmailVerification = false
 
@@ -90,9 +96,9 @@ final class AuthViewModel: ObservableObject {
     }
 }
 
-private extension String {
+extension String {
     var isValidEmail: Bool {
-        let pattern = "[A-Z0-9a-z._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,64}"
+        let pattern = "^[A-Z0-9a-z._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,64}$"
         return range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
     }
 }

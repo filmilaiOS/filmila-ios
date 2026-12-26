@@ -283,3 +283,6 @@
 "detail_open_library" = "عرض مكتبتي";
 "trailer_rotate" = "عرض أفقي";
 "trailer_portrait" = "عرض عمودي";
+
+"film_comments_load_failed" = "تعذّر تحميل التعليقات.";
+"film_comment_refresh_failed" = "تم إرسال تعليقك، لكن تعذّر تحديث القائمة. أعد تحميل التعليقات.";

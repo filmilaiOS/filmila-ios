@@ -3,10 +3,12 @@ import AVKit
 import Supabase
 import PhotosUI
 import UIKit
+import ImageIO
 
 struct CommunityFeedView: View {
     @StateObject private var vm: CommunityFeedViewModel
     @Environment(\.container) private var container
+    @Environment(\.shellNavigation) private var shellNavigation
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var section: Section?
@@ -40,6 +42,7 @@ struct CommunityFeedView: View {
     @State private var postMutationBusy = false
     @State private var socialError: String?
     @State private var socialLoading = false
+    @State private var socialGeneration = 0
     @State private var showingProfile = false
     @State private var composing = false
     @State private var draft = ""
@@ -50,6 +53,8 @@ struct CommunityFeedView: View {
     @State private var needsProfile = false
     @State private var photo: PhotosPickerItem?
     @State private var photoData: Data?
+    @State private var photoLoading = false
+    @State private var preparedPhotoItem: PhotosPickerItem?
     private var client: SupabaseClient { SupabaseManager.shared.client }
     private var ar: Bool { locale.language.languageCode?.identifier == "ar" }
     private func tr(_ arabic: String, _ english: String) -> String { ar ? arabic : english }
@@ -140,11 +145,12 @@ struct CommunityFeedView: View {
         .toolbar(.hidden, for: .tabBar)
         .tint(lavender)
         .task(id: auth.session?.user.id) {
-            await vm.load()
-            await loadSocial()
-            await loadFeatured()
+            await refreshHub()
         }
-        .refreshable { await loadSocial(); await vm.load(); await loadFeatured(); if followingOnly { await loadFollowing() } }
+        .refreshable {
+            await refreshHub()
+            if followingOnly { await loadFollowing() }
+        }
         .sheet(isPresented: $composing) { composer }
         .sheet(item: $editingPost) { post in
             NavigationStack {
@@ -217,8 +223,8 @@ struct CommunityFeedView: View {
                 }.buttonStyle(.plain).padding(.horizontal, 16).padding(.bottom, 12).accessibilityLabel(tr("منشور جديد", "New post"))
             }
         }
-        .onChange(of: photo) { item in
-            Task { photoData = try? await item?.loadTransferable(type: Data.self) }
+        .task(id: photo) {
+            await preparePhoto(photo)
         }
     }
 
@@ -688,15 +694,23 @@ struct CommunityFeedView: View {
         }
     }
 
+    @MainActor private func refreshHub() async {
+        async let discussions: Void = vm.load()
+        async let social: Void = loadSocial()
+        async let featured: Void = loadFeatured()
+        _ = await (discussions, social, featured)
+    }
+
     @MainActor private func loadFeatured() async {
         do {
-            featuredMovies = try await client.from("social_movies")
+            let rows: [SocialCuratedMovie] = try await client.from("social_movies")
                 .select("id,title,title_en,poster_key,release_year,synopsis,director,genre,discussion_prompt,is_featured")
                 .eq("is_published", value: true).eq("is_featured", value: true)
                 .order("created_at", ascending: false).limit(8).execute().value
+            guard !Task.isCancelled else { return }
+            featuredMovies = rows
         } catch {
-            // The hub remains usable when curated picks are unavailable.
-            featuredMovies = []
+            // Keep previously loaded picks on a transient refresh failure.
         }
     }
 
@@ -758,34 +772,39 @@ struct CommunityFeedView: View {
         return parts?.url?.absoluteString
     }
     @MainActor private func loadSocial() async {
+        socialGeneration += 1
+        let generation = socialGeneration
+        let viewer = auth.session?.user.id
         socialLoading = true
-        defer { socialLoading = false }
+        defer { if generation == socialGeneration { socialLoading = false } }
         do {
             let rows: [SocialPost] = try await client.from("social_posts")
                 .select("id,user_id,content,created_at,image_keys,movie_id,film_id").order("created_at", ascending: false).limit(50).execute().value
             let hidden = try await ForumSafetyService.shared.hiddenAuthors()
-            guard !Task.isCancelled else { return }
-            socialBlocked = hidden
+            guard generation == socialGeneration, viewer == auth.session?.user.id, !Task.isCancelled else { return }
             let visible = rows.filter { !hidden.contains($0.user_id) }
             let ids = Array(Set(visible.map { $0.user_id.uuidString }))
             let members: [SocialMember] = ids.isEmpty ? [] : try await client.from("social_profiles")
                 .select("user_id,username,display_name,avatar_url").in("user_id", values: ids).execute().value
             let movieIDs = Array(Set(visible.compactMap { $0.movie_id?.uuidString }))
-            if !movieIDs.isEmpty {
-                linkedMovies = (try? await client.from("social_movies")
-                    .select("id,title,title_en,poster_key,release_year,synopsis,director,genre,discussion_prompt,is_featured")
-                    .eq("is_published", value: true).in("id", values: movieIDs).execute().value) ?? []
-            } else { linkedMovies = [] }
+            let movies: [SocialCuratedMovie] = movieIDs.isEmpty ? [] : ((try? await client.from("social_movies")
+                .select("id,title,title_en,poster_key,release_year,synopsis,director,genre,discussion_prompt,is_featured")
+                .eq("is_published", value: true).in("id", values: movieIDs).execute().value) ?? [])
             let filmIDs = Array(Set(visible.compactMap { $0.film_id }))
             let films: [SocialAvailableFilm] = filmIDs.isEmpty ? [] : ((try? await client.from("film_catalog")
                 .select("id,title,thumbnail_url,filmmaker,genre")
                 .eq("status", value: "approved").in("id", values: filmIDs.map { String($0) }).execute().value) ?? [])
-            guard !Task.isCancelled else { return }
+            guard generation == socialGeneration, viewer == auth.session?.user.id, !Task.isCancelled else { return }
+            socialBlocked = hidden
+            linkedMovies = movies
             linkedFilms = films
-            socialMembers = members.filter { !socialBlocked.contains($0.user_id) }
-            socialPosts = visible.filter { !socialBlocked.contains($0.user_id) }
+            socialMembers = members.filter { !hidden.contains($0.user_id) }
+            socialPosts = visible
             socialError = nil
-        } catch { socialError = tr("تعذر تحميل منشورات سوشل", "Could not load Social posts") }
+        } catch {
+            guard generation == socialGeneration, viewer == auth.session?.user.id, !Task.isCancelled else { return }
+            socialError = tr("تعذر تحميل منشورات سوشل", "Could not load Social posts")
+        }
     }
     private var socialFeed: some View {
         LazyVStack(spacing: 8) {
@@ -1010,10 +1029,53 @@ struct CommunityFeedView: View {
         } catch { socialActionError = tr("تعذر حظر الحساب", "Could not block account") }
     }
     private func openComposer() {
+        if auth.session == nil, embeddedInTab {
+            shellNavigation.presentLogin()
+            return
+        }
         publishError = nil
         needsProfile = false
         composing = true
     }
+    @MainActor private func preparePhoto(_ item: PhotosPickerItem?) async {
+        photoData = nil
+        preparedPhotoItem = nil
+        photoLoading = item != nil
+        defer { if photo == item { photoLoading = false } }
+        guard let item else { return }
+        do {
+            guard let original = try await item.loadTransferable(type: Data.self) else {
+                throw URLError(.cannotDecodeContentData)
+            }
+            try Task.checkCancellation()
+            let compressed = await Task.detached(priority: .userInitiated) {
+                guard let source = CGImageSourceCreateWithData(original as CFData, nil) else { return nil as Data? }
+                let options: [CFString: Any] = [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceCreateThumbnailWithTransform: true,
+                    kCGImageSourceShouldCacheImmediately: true,
+                    kCGImageSourceThumbnailMaxPixelSize: 1600
+                ]
+                guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+                let image = UIImage(cgImage: thumbnail)
+                for quality in [0.8, 0.65, 0.5] as [CGFloat] {
+                    if let result = image.jpegData(compressionQuality: quality), result.count <= 3_500_000 {
+                        return result
+                    }
+                }
+                return nil
+            }.value
+            guard !Task.isCancelled, photo == item else { return }
+            guard let compressed else { throw URLError(.cannotDecodeContentData) }
+            photoData = compressed
+            preparedPhotoItem = item
+            publishError = nil
+        } catch {
+            guard !Task.isCancelled, photo == item else { return }
+            publishError = tr("تعذر تجهيز الصورة، اختر صورة أخرى", "Could not prepare photo. Choose another image.")
+        }
+    }
+
     private var composer: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 16) {
@@ -1028,6 +1090,7 @@ struct CommunityFeedView: View {
                     ZStack(alignment: .topLeading) {
                         if draft.isEmpty { Text(tr("ما الذي تريد مشاركته مع المجتمع؟", "What would you like to share?")).foregroundStyle(FilmilaColors.textSecondary).padding(12).allowsHitTesting(false) }
                         TextEditor(text: $draft).scrollContentBackground(.hidden).frame(minHeight: 150, maxHeight: 220).padding(4)
+                            .disabled(publishing)
                     }
                     .background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 16))
                     .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(FilmilaColors.cardBorder))
@@ -1037,14 +1100,22 @@ struct CommunityFeedView: View {
                                 .foregroundStyle(FilmilaColors.accent)
                                 .frame(minHeight: 44)
                         }
+                        .disabled(publishing)
                         Spacer()
                         Text("\(draft.count)/2000")
                             .font(.system(.caption, design: .monospaced))
                             .foregroundStyle(FilmilaColors.textSecondary)
                     }
+                    if photoLoading {
+                        ProgressView(tr("جاري تجهيز الصورة", "Preparing photo"))
+                    }
                     if let photoData, let image = UIImage(data: photoData) {
                         Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 120)
-                        Button(tr("إزالة الصورة", "Remove photo")) { photo = nil; self.photoData = nil }
+                    }
+                    if photo != nil {
+                        Button(tr("إزالة الصورة", "Remove photo")) {
+                            photo = nil; self.photoData = nil; preparedPhotoItem = nil; photoLoading = false; publishError = nil
+                        }.disabled(publishing)
                     }
                 }
                 if let publishError { Text(publishError).font(.caption).foregroundStyle(FilmilaColors.destructive) }
@@ -1055,13 +1126,16 @@ struct CommunityFeedView: View {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("إلغاء", "Cancel")) { composing = false }.disabled(publishing) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(tr("نشر", "Post")) { Task { await publish() } }
-                        .disabled(publishing || auth.session == nil || draft.count > 2000 || (draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && photoData == nil))
+                        .disabled(publishing || photoLoading || (photo != nil && (photoData == nil || photo != preparedPhotoItem)) || auth.session == nil || draft.count > 2000 || (draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && photoData == nil))
                 }
             }.interactiveDismissDisabled(publishing)
         }.tint(FilmilaColors.accent)
     }
     @MainActor private func publish() async {
-        guard !publishing else { return }
+        let content = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !publishing, !photoLoading, draft.count <= 2000,
+              photo == nil || (photoData != nil && photo == preparedPhotoItem), !content.isEmpty || (photo != nil && photoData != nil) else { return }
+        let preparedPhoto = photo == nil ? nil : photoData
         publishing = true
         defer { publishing = false }
         publishError = nil
@@ -1080,11 +1154,8 @@ struct CommunityFeedView: View {
                 try await client.from("social_profiles").insert(Profile(user_id: id, username: username, display_name: name)).execute()
             }
             var keys: [String] = []
-            if let photoData {
-                let compressed = await Task.detached(priority: .userInitiated) {
-                    UIImage(data: photoData)?.jpegData(compressionQuality: 0.7)
-                }.value
-                guard let data = compressed, data.count <= 3_500_000 else {
+            if let data = preparedPhoto {
+                guard data.count <= 3_500_000 else {
                     publishError = tr("الصورة كبيرة أو غير صالحة", "Image too large or invalid"); return
                 }
                 let boundary = UUID().uuidString
@@ -1102,8 +1173,8 @@ struct CommunityFeedView: View {
                 keys = [try JSONDecoder().decode(Uploaded.self, from: response).key]
             }
             struct NewPost: Encodable { let user_id: UUID; let content: String; let image_keys: [String] }
-            try await client.from("social_posts").insert(NewPost(user_id: id, content: draft.trimmingCharacters(in: .whitespacesAndNewlines), image_keys: keys)).execute()
-            draft = ""; photo = nil; photoData = nil; composing = false
+            try await client.from("social_posts").insert(NewPost(user_id: id, content: content, image_keys: keys)).execute()
+            draft = ""; photo = nil; photoData = nil; preparedPhotoItem = nil; composing = false
             newestFirst = true
             followingOnly = false
             await loadSocial()
@@ -1660,16 +1731,21 @@ private struct NativeSocialEngagement: View {
     @State private var loadGeneration = 0
     @State private var likes: [Like] = []
     @State private var replies: [Reply] = []
+    @State private var replySummaries: [ReplySummary] = []
+    @State private var repliesReady = false
     @State private var expanded = false
     @State private var draft = ""
     @State private var busy = false
     @State private var error: String?
     private struct Like: Codable { let user_id: UUID }
     private struct Reply: Decodable, Identifiable { let id: UUID; let user_id: UUID; let content: String; let created_at: String? }
+    private struct ReplySummary: Decodable { let id: UUID; let user_id: UUID }
     private struct NewLike: Encodable { let post_id: UUID; let user_id: UUID }
     private struct NewReply: Encodable { let post_id: UUID; let user_id: UUID; let content: String }
     private var client: SupabaseClient { SupabaseManager.shared.client }
     private var visibleReplies: [Reply] { replies.filter { !blocked.contains($0.user_id) } }
+    private var visibleReplyCount: Int { replySummaries.filter { !blocked.contains($0.user_id) }.count }
+    private var needsFullReplies: Bool { detailHeader != nil || showReplies || expanded }
     private var liked: Bool { likes.contains { $0.user_id == auth.session?.user.id } }
     private func tr(_ ar: String, _ en: String) -> String { locale.language.languageCode?.identifier == "ar" ? ar : en }
     var body: some View {
@@ -1699,7 +1775,7 @@ private struct NativeSocialEngagement: View {
                     errorView
                 }
             }
-        }.task(id: postID) { await load() }
+        }.task(id: "\(postID)-\(needsFullReplies)") { await load() }
     }
 
     private var actions: some View {
@@ -1716,10 +1792,10 @@ private struct NativeSocialEngagement: View {
                 else if let onOpen { onOpen() }
                 else { expanded.toggle() }
             } label: {
-                HStack { Image(systemName: "bubble"); if !visibleReplies.isEmpty { Text(String(visibleReplies.count)) } }
+                HStack { Image(systemName: "bubble"); if visibleReplyCount > 0 { Text(String(visibleReplyCount)) } }
             }.frame(minWidth: 44, minHeight: 44)
                 .accessibilityLabel(tr("الردود", "Replies"))
-                .accessibilityValue(Text(String(visibleReplies.count)))
+                .accessibilityValue(Text(String(visibleReplyCount)))
             Spacer()
             if let shareText {
                 ShareLink(item: shareText) {
@@ -1732,7 +1808,9 @@ private struct NativeSocialEngagement: View {
 
     private var replyList: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if visibleReplies.isEmpty && detailHeader != nil {
+            if !repliesReady && error == nil {
+                ProgressView().frame(maxWidth: .infinity)
+            } else if repliesReady && visibleReplies.isEmpty && detailHeader != nil {
                 Text(tr("كن أول من يشارك برأيه", "Be the first to reply")).font(.subheadline).foregroundStyle(FilmilaColors.textSecondary)
             }
             ForEach(visibleReplies) { reply in
@@ -1776,7 +1854,7 @@ private struct NativeSocialEngagement: View {
     }
 
     private var canSend: Bool {
-        !busy && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && draft.count <= 1000
+        !busy && repliesReady && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && draft.count <= 1000
     }
 
     @ViewBuilder private var errorView: some View {
@@ -1789,13 +1867,26 @@ private struct NativeSocialEngagement: View {
         loadGeneration += 1
         let request = loadGeneration
         likesReady = false
+        let full = needsFullReplies
+        if full { repliesReady = false }
         do {
-            let loadedLikes: [Like] = try await client.from("social_post_likes").select("user_id").eq("post_id", value: postID.uuidString).execute().value
+            async let loadedLikes: [Like] = client.from("social_post_likes").select("user_id").eq("post_id", value: postID.uuidString).execute().value
+            if full {
+                let loaded: [Reply] = try await client.from("social_post_replies").select("id,user_id,content,created_at")
+                    .eq("post_id", value: postID.uuidString).order("created_at", ascending: true).limit(100).execute().value
+                guard request == loadGeneration, !Task.isCancelled else { return }
+                replies = loaded
+                replySummaries = loaded.map { ReplySummary(id: $0.id, user_id: $0.user_id) }
+                repliesReady = true
+            } else {
+                let loaded: [ReplySummary] = try await client.from("social_post_replies").select("id,user_id")
+                    .eq("post_id", value: postID.uuidString).order("created_at", ascending: true).limit(100).execute().value
+                guard request == loadGeneration, !Task.isCancelled else { return }
+                replySummaries = loaded
+            }
+            let newLikes = try await loadedLikes
             guard request == loadGeneration, !Task.isCancelled else { return }
-            likes = loadedLikes
-            let loadedReplies: [Reply] = try await client.from("social_post_replies").select("id,user_id,content,created_at").eq("post_id", value: postID.uuidString).order("created_at", ascending: true).limit(100).execute().value
-            guard request == loadGeneration, !Task.isCancelled else { return }
-            replies = loadedReplies
+            likes = newLikes
             likesReady = true
             error = nil
         } catch {
@@ -2163,6 +2254,9 @@ private struct CommunityEditorialVideo: View {
         .onDisappear {
             visible = false
             player.pause()
+            looper?.disableLooping()
+            looper = nil
+            player.removeAllItems()
         }
         .onChange(of: scenePhase) { phase in
             if phase == .active && visible { player.play() }

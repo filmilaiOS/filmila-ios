@@ -59,10 +59,15 @@ struct ForgotPasswordView: View {
     }
 
     private func sendReset() async {
+        guard !isLoading else { return }
         errorMessage = nil
         let trimmed = email.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             errorMessage = String(localized: "auth_error_email_empty")
+            return
+        }
+        guard trimmed.isValidEmail else {
+            errorMessage = String(localized: "auth_error_email_invalid")
             return
         }
         isLoading = true
