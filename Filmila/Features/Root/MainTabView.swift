@@ -37,7 +37,7 @@ struct MainTabView: View {
         appearance.configureWithOpaqueBackground()
         appearance.backgroundColor = UIColor(FilmilaColors.background).withAlphaComponent(1)
         appearance.shadowColor = UIColor.white.withAlphaComponent(0.08)
-        UITabBar.appearance().isTranslucent = true
+        UITabBar.appearance().isTranslucent = false
         UITabBar.appearance().backgroundColor = UIColor(FilmilaColors.background)
         UITabBar.appearance().standardAppearance = appearance
         UITabBar.appearance().scrollEdgeAppearance = appearance
@@ -89,8 +89,7 @@ struct MainTabView: View {
             .tabItem {
                 Label(language.localized("tab_home"), systemImage: "house")
             }
-            .toolbarBackground(FilmilaColors.background, for: .tabBar)
-            .toolbarBackground(.visible, for: .tabBar)
+            .toolbar(.hidden, for: .tabBar)
             .tag(MainTabTag.home)
 
             NavigationStack {
@@ -107,8 +106,7 @@ struct MainTabView: View {
             .tabItem {
                 Label(language.localized("tab_search"), systemImage: "safari")
             }
-            .toolbarBackground(FilmilaColors.background, for: .tabBar)
-            .toolbarBackground(.visible, for: .tabBar)
+            .toolbar(.hidden, for: .tabBar)
             .tag(MainTabTag.search)
 
             NavigationStack {
@@ -119,8 +117,7 @@ struct MainTabView: View {
             .tabItem {
                 Label(language.prefersArabic ? "المجتمع" : "Community", systemImage: "bubble.left.and.bubble.right")
             }
-            .toolbarBackground(FilmilaColors.background, for: .tabBar)
-            .toolbarBackground(.visible, for: .tabBar)
+            .toolbar(.hidden, for: .tabBar)
             .tag(MainTabTag.community)
 
             NavigationStack {
@@ -136,8 +133,7 @@ struct MainTabView: View {
             .tabItem {
                 Label(language.localized("tab_watchlist"), systemImage: "bookmark")
             }
-            .toolbarBackground(FilmilaColors.background, for: .tabBar)
-            .toolbarBackground(.visible, for: .tabBar)
+            .toolbar(.hidden, for: .tabBar)
             .tag(MainTabTag.watchlist)
 
             NavigationStack {
@@ -151,14 +147,17 @@ struct MainTabView: View {
             .tabItem {
                 Label(language.localized("tab_profile"), systemImage: "person")
             }
-            .toolbarBackground(FilmilaColors.background, for: .tabBar)
-            .toolbarBackground(.visible, for: .tabBar)
+            .toolbar(.hidden, for: .tabBar)
             .tag(MainTabTag.profile)
         }
         .background(FilmilaColors.background.ignoresSafeArea())
         .tint(FilmilaColors.accent)
-        .toolbarBackground(FilmilaColors.background, for: .tabBar)
-        .toolbarBackground(.visible, for: .tabBar)
+        .toolbar(.hidden, for: .tabBar)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !isDrawerOpen {
+                filmilaTabBar
+            }
+        }
         .environment(\.mainTabSelection, $selectedTab)
         .environment(\.shellNavigation, shellNavigation)
         .onChange(of: auth.session?.user.id) { userId in
@@ -197,6 +196,47 @@ struct MainTabView: View {
         } message: {
             Text(String(localized: "shell_coming_soon_body"))
         }
+    }
+
+    private var filmilaTabBar: some View {
+        HStack(spacing: 0) {
+            tabButton(MainTabTag.home, language.localized("tab_home"), "house")
+            tabButton(MainTabTag.search, language.localized("tab_search"), "safari")
+            tabButton(MainTabTag.community, language.prefersArabic ? "المجتمع" : "Community", "bubble.left.and.bubble.right")
+            tabButton(MainTabTag.watchlist, language.localized("tab_watchlist"), "bookmark")
+            tabButton(MainTabTag.profile, language.localized("tab_profile"), "person")
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(FilmilaColors.tabBarBackground.ignoresSafeArea(edges: .bottom))
+        .overlay(alignment: .top) {
+            Rectangle().fill(FilmilaColors.cardBorder).frame(height: 1)
+        }
+    }
+
+    private func tabButton(_ tag: Int, _ title: String, _ symbol: String) -> some View {
+        let active = selectedTab == tag
+        return Button {
+            selectedTab = tag
+        } label: {
+            VStack(spacing: 4) {
+                Image(systemName: symbol)
+                    .font(.system(size: 21, weight: active ? .semibold : .regular))
+                Text(title)
+                    .font(.caption2.weight(active ? .semibold : .regular))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                Capsule()
+                    .fill(active ? FilmilaColors.accent : Color.clear)
+                    .frame(width: 16, height: 3)
+            }
+            .foregroundStyle(active ? FilmilaColors.accent : FilmilaColors.textMuted)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(title))
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     private func finishAuthentication() {
