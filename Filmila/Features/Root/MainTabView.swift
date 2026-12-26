@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Combine
 
 private struct PresentedFilm: Identifiable {
     let id: Int
@@ -30,6 +31,8 @@ struct MainTabView: View {
     @State private var comingSoonTitle: String?
     @State private var presentedFilm: PresentedFilm?
     @State private var externalSearchQuery: String?
+    @State private var visibleRoots: Set<Int> = []
+    @State private var keyboardVisible = false
 
     init(container: AppContainer) {
         self.container = container
@@ -85,6 +88,9 @@ struct MainTabView: View {
                         onWatchlistAuthRequired: { authSheet = .login }
                     )
                 }
+                .onAppear { visibleRoots.insert(MainTabTag.home) }
+                .onDisappear { visibleRoots.remove(MainTabTag.home) }
+                .toolbar(.hidden, for: .tabBar)
             }
             .tabItem {
                 Label(language.localized("tab_home"), systemImage: "house")
@@ -102,6 +108,9 @@ struct MainTabView: View {
                         )
                     )
                 }
+                .onAppear { visibleRoots.insert(MainTabTag.search) }
+                .onDisappear { visibleRoots.remove(MainTabTag.search) }
+                .toolbar(.hidden, for: .tabBar)
             }
             .tabItem {
                 Label(language.localized("tab_search"), systemImage: "safari")
@@ -113,6 +122,9 @@ struct MainTabView: View {
                 CommunityFeedView(container: container, embeddedInTab: true)
                     .id(auth.session?.user.id)
                     .toolbar(.hidden, for: .navigationBar)
+                .onAppear { visibleRoots.insert(MainTabTag.community) }
+                .onDisappear { visibleRoots.remove(MainTabTag.community) }
+                .toolbar(.hidden, for: .tabBar)
             }
             .tabItem {
                 Label(language.prefersArabic ? "المجتمع" : "Community", systemImage: "bubble.left.and.bubble.right")
@@ -129,6 +141,9 @@ struct MainTabView: View {
                     )
                     .id(auth.session?.user.id)
                 }
+                .onAppear { visibleRoots.insert(MainTabTag.watchlist) }
+                .onDisappear { visibleRoots.remove(MainTabTag.watchlist) }
+                .toolbar(.hidden, for: .tabBar)
             }
             .tabItem {
                 Label(language.localized("tab_watchlist"), systemImage: "bookmark")
@@ -143,6 +158,9 @@ struct MainTabView: View {
                         onCreateAccount: { authSheet = .register }
                     )
                 }
+                .onAppear { visibleRoots.insert(MainTabTag.profile) }
+                .onDisappear { visibleRoots.remove(MainTabTag.profile) }
+                .toolbar(.hidden, for: .tabBar)
             }
             .tabItem {
                 Label(language.localized("tab_profile"), systemImage: "person")
@@ -154,9 +172,15 @@ struct MainTabView: View {
         .tint(FilmilaColors.accent)
         .toolbar(.hidden, for: .tabBar)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !isDrawerOpen {
+            if !isDrawerOpen && !keyboardVisible && visibleFilmID == nil && visibleRoots.contains(selectedTab) {
                 filmilaTabBar
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            keyboardVisible = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            keyboardVisible = false
         }
         .environment(\.mainTabSelection, $selectedTab)
         .environment(\.shellNavigation, shellNavigation)
