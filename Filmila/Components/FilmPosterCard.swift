@@ -89,7 +89,7 @@ struct FilmPosterCard: View {
                     HStack(spacing: 3) {
                         Image(systemName: "star.fill")
                             .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(FilmilaColors.accent)
+                            .foregroundStyle(FilmilaColors.cinemaCyan)
                         Text(Film.formattedAverageRating(averageRating))
                             .font(.filmilaCapsBadge)
                     }

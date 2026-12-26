@@ -1,20 +1,20 @@
 import SwiftUI
 
-/// Pink primary CTA (Watch Now) with optional play icon in label.
+/// Cinema-red primary CTA (Watch Now) with optional play icon in label.
 struct FilmilaAccentButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .foregroundStyle(FilmilaColors.textInverse)
+            .foregroundStyle(FilmilaColors.primaryActionForeground)
             .frame(maxWidth: .infinity)
             .frame(minHeight: 50)
-            .background(FilmilaColors.accent)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(FilmilaColors.primaryActionFill)
+            .clipShape(RoundedRectangle(cornerRadius: 25, style: .continuous))
             .scaleEffect(configuration.isPressed ? 0.98 : 1.0)
             .animation(.easeInOut(duration: 0.15), value: configuration.isPressed)
     }
 }
 
-/// Pink outline secondary CTA (In Watchlist / + My List).
+/// Cinema-red outline secondary CTA (In Watchlist / + My List).
 struct FilmilaAccentOutlineButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label

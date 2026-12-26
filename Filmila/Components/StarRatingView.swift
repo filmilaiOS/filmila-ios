@@ -32,7 +32,7 @@ struct StarRatingView: View {
     private func icon(_ star: Int) -> some View {
         Image(systemName: star <= rating ? "star.fill" : "star")
             .font(.filmilaIconRating)
-            .foregroundStyle(star <= rating ? FilmilaColors.accent : FilmilaColors.textMuted)
+            .foregroundStyle(star <= rating ? FilmilaColors.cinemaCyan : FilmilaColors.textMuted)
     }
 }
 

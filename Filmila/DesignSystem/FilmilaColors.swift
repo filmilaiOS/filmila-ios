@@ -14,18 +14,23 @@ extension Color {
 }
 
 struct FilmilaColors {
-    /// Premium cinematic background.
-    static let splashBackground = Color(hex: "#0A090E")
-    static let background = Color(hex: "#0A090E")
-    static let surface = Color(hex: "#18141F")
-    static let surfaceElevated = Color(hex: "#231C2B")
-    static let surfaceBright = Color(hex: "#302638")
+    /// V2 cinema palette. Accent is for emphasis; primaryActionFill pairs with light text.
+    static let splashBackground = Color(hex: "#09090B")
+    static let background = Color(hex: "#09090B")
+    static let surface = Color(hex: "#141417")
+    static let surfaceElevated = Color(hex: "#18181C")
+    static let surfaceBright = Color(hex: "#222226")
     /// Filmila brand accent.
-    static let accent = Color(hex: "#EA7AB8")
-    static let accentSubtle = Color(hex: "#EA7AB8").opacity(0.14)
-    static let accentBright = Color(hex: "#CA98FB")
-    static let textInverse = Color(hex: "#0A090E")
-    static let textPrimary = Color.white
+    static let accent = Color(hex: "#FF2438")
+    static let accentSubtle = accent.opacity(0.14)
+    static let cinemaCyan = Color(hex: "#00D9D5")
+    /// Decorative blue only; not a small-text foreground.
+    static let cinemaBlue = Color(hex: "#2448FF")
+    static let accentBright = cinemaCyan
+    static let primaryActionFill = Color(hex: "#DB0A2B")
+    static let primaryActionForeground = Color(hex: "#F5F3EE")
+    static let textInverse = Color(hex: "#09090B")
+    static let textPrimary = Color(hex: "#F5F3EE")
     static let textSecondary = Color(white: 0.72)
     static let textMuted = Color(white: 0.60)
     static let success = Color(hex: "#4ADE80")
@@ -36,15 +41,15 @@ struct FilmilaColors {
     static let overlayScrim = Color.black.opacity(0.50)
     static let networkBannerScrim = Color.black.opacity(0.85)
     static let pageDotInactive = Color.white.opacity(0.35)
-    static let heroWatchButtonFill = Color(hex: "#EA7AB8")
-    static let heroWatchButtonForeground = Color(hex: "#0A090E")
+    static let heroWatchButtonFill = primaryActionFill
+    static let heroWatchButtonForeground = primaryActionForeground
     static let posterBadgeBackdrop = Color.black.opacity(0.62)
     static let shimmerBandLow = Color.white.opacity(0.06)
     static let shimmerBandMid = Color.white.opacity(0.20)
-    static let landingGradientBottom = Color(hex: "#18141F")
+    static let landingGradientBottom = surface
     static let imageFadeScrimStrong = Color.black.opacity(0.82)
     static let imageFadeScrimMedium = Color.black.opacity(0.68)
     static let searchPosterShimmerHighlight = Color.white.opacity(0.10)
     static let cardBorder = Color.white.opacity(0.08)
-    static let tabBarBackground = Color(hex: "#0A090E")
+    static let tabBarBackground = background
 }

@@ -1,14 +1,14 @@
 import SwiftUI
 
 struct FilmilaPrimaryButtonStyle: ButtonStyle {
-    var cornerRadius: CGFloat = 12
+    var cornerRadius: CGFloat = 25
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .foregroundStyle(FilmilaColors.textInverse)
+            .foregroundStyle(FilmilaColors.primaryActionForeground)
             .frame(maxWidth: .infinity)
             .frame(minHeight: 50)
-            .background(FilmilaColors.accent)
+            .background(FilmilaColors.primaryActionFill)
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             .scaleEffect(configuration.isPressed ? 0.98 : 1.0)
             .animation(.easeInOut(duration: 0.15), value: configuration.isPressed)

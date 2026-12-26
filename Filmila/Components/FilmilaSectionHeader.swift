@@ -25,7 +25,7 @@ struct FilmilaSectionHeader: View {
                 Button(action: trailingAction) {
                     Text(trailingTitle)
                         .font(.filmilaCaptionMd)
-                        .foregroundStyle(FilmilaColors.accent)
+                        .foregroundStyle(FilmilaColors.cinemaCyan)
                 }
                 .buttonStyle(.plain)
             }
