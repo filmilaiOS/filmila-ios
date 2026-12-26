@@ -6,8 +6,8 @@ protocol ForumRepositoryProtocol: AnyObject {
     func fetchPosts(categoryId: Int?) async throws -> [ForumPost]
     func fetchPost(id: Int) async throws -> ForumPost
     func fetchComments(postId: Int) async throws -> [ForumComment]
-    func createComment(postId: Int, content: String) async throws
-    func deleteComment(id: Int) async throws
+    func createComment(postId: Int, content: String, viewer: UUID) async throws
+    func deleteComment(id: Int, viewer: UUID) async throws
 }
 
 enum ForumRepositoryError: Error {
@@ -40,7 +40,14 @@ final class LiveForumRepository: ForumRepositoryProtocol {
 
         let posts: [ForumPost] = try await q.order("created_at", ascending: false).execute().value
         let blocked = try await ForumSafetyService.shared.hiddenAuthors()
-        return posts.filter { $0.authorId.map { !blocked.contains($0) } ?? true }
+        let visible = posts.filter { $0.authorId.map { !blocked.contains($0) } ?? true }
+        let authors = await fetchSocialCommentAuthors(Set(visible.compactMap(\.authorId)))
+        try Task.checkCancellation()
+        return visible.map { post in
+            var value = post
+            value.applySocialIdentity(post.authorId.flatMap { authors[$0] })
+            return value
+        }
     }
 
     func fetchPost(id: Int) async throws -> ForumPost {
@@ -59,12 +66,17 @@ final class LiveForumRepository: ForumRepositoryProtocol {
         }
         let blocked = try await ForumSafetyService.shared.hiddenAuthors()
         guard post.authorId.map({ !blocked.contains($0) }) ?? true else { throw ForumRepositoryError.postNotFound }
-        return post
+        let authors = await fetchSocialCommentAuthors(Set([post.authorId].compactMap { $0 }))
+        try Task.checkCancellation()
+        var value = post
+        value.applySocialIdentity(post.authorId.flatMap { authors[$0] })
+        return value
     }
 
-    func createComment(postId: Int, content: String) async throws {
+    func createComment(postId: Int, content: String, viewer: UUID) async throws {
         let session = try await client.auth.session
         let userId = session.user.id
+        try CommentWriteIdentity.require(expected: viewer, actual: userId)
         let cleanContent = content.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanContent.isEmpty else { throw ForumCommentSubmissionError.empty }
         guard cleanContent.count <= 2000 else { throw ForumCommentSubmissionError.tooLong }
@@ -90,19 +102,22 @@ final class LiveForumRepository: ForumRepositoryProtocol {
             let author_role: String
             let author_display_name: String
         }
-        let fallback = session.user.email?.split(separator: "@").first.map(String.init) ?? "Filmila user"
+        let fallback = String(localized: "community_author_anonymous")
         let payload = NewComment(
             post_id: postId,
             content: cleanContent,
             author_id: userId,
             author_role: role,
-            author_display_name: profile.display_name ?? fallback
+            author_display_name: CommentIdentity.displayName([profile.display_name]) ?? fallback
         )
+        try CommentWriteIdentity.require(expected: viewer, actual: client.auth.currentSession?.user.id)
         try await client.from("forum_comments").insert(payload).execute()
     }
 
-    func deleteComment(id: Int) async throws {
+    func deleteComment(id: Int, viewer: UUID) async throws {
         let userId = try await client.auth.session.user.id
+        try CommentWriteIdentity.require(expected: viewer, actual: userId)
+        try CommentWriteIdentity.require(expected: viewer, actual: client.auth.currentSession?.user.id)
         // Both the request filter and Supabase RLS must enforce ownership.
         try await client.from("forum_comments")
             .delete()
@@ -120,7 +135,14 @@ final class LiveForumRepository: ForumRepositoryProtocol {
             .execute()
             .value
         let blocked = try await ForumSafetyService.shared.hiddenAuthors()
-        return comments.filter { $0.authorId.map { !blocked.contains($0) } ?? true }
+        let visible = comments.filter { $0.authorId.map { !blocked.contains($0) } ?? true }
+        let authors = await fetchSocialCommentAuthors(Set(visible.compactMap(\.authorId)))
+        try Task.checkCancellation()
+        return visible.map { comment in
+            var value = comment
+            value.applySocialIdentity(comment.authorId.flatMap { authors[$0] })
+            return value
+        }
     }
 }
 

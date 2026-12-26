@@ -235,15 +235,15 @@ final class FilmDetailViewModel: ObservableObject {
         ratingFeedbackMessage = nil
     }
 
-    func submitComment(_ text: String) async -> Bool {
+    func submitComment(_ text: String, viewer: UUID?) async -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !sendingComment, !trimmed.isEmpty else { return false }
+        guard let viewer, viewer == viewerID, !sendingComment, !trimmed.isEmpty, trimmed.unicodeScalars.count <= 1000 else { return false }
         let request = generation
         sendingComment = true
         commentFeedbackMessage = nil
         defer { sendingComment = false }
         do {
-            try await filmsRepo.insertComment(filmId: filmId, text: trimmed)
+            try await filmsRepo.insertComment(filmId: filmId, text: trimmed, viewer: viewer)
             guard request == generation else { return true }
             await refreshComments(generation: request)
             // Do not invite a duplicate submission if the insert succeeded but the read failed.
@@ -257,11 +257,13 @@ final class FilmDetailViewModel: ObservableObject {
         }
     }
 
-    func deleteComment(id: UUID) async {
+    func deleteComment(id: UUID, viewer: UUID?) async {
+        guard let viewer, viewer == viewerID,
+              comments.contains(where: { $0.id == id && $0.userId == viewer }) else { return }
         let request = generation
         commentFeedbackMessage = nil
         do {
-            try await filmsRepo.deleteComment(id: id, filmId: filmId)
+            try await filmsRepo.deleteComment(id: id, filmId: filmId, viewer: viewer)
             guard request == generation else { return }
             comments.removeAll { $0.id == id }
             await refreshComments(generation: request)

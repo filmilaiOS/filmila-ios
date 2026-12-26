@@ -349,12 +349,12 @@ private final class ForumCommentFixture: ForumRepositoryProtocol {
         if shouldFailReads { throw URLError(.notConnectedToInternet) }
         return comments
     }
-    func createComment(postId: Int, content: String) async throws {
+    func createComment(postId: Int, content: String, viewer: UUID) async throws {
         if shouldFailWrite { throw URLError(.notConnectedToInternet) }
         created += 1
-        comments.append(ForumComment(id: created, postId: postId, content: content))
+        comments.append(ForumComment(id: created, postId: postId, content: content, authorId: viewer))
     }
-    func deleteComment(id: Int) async throws { comments.removeAll { $0.id == id } }
+    func deleteComment(id: Int, viewer: UUID) async throws { comments.removeAll { $0.id == id } }
 }
 
 extension FilmsRepositoryTests {
@@ -373,6 +373,7 @@ extension FilmsRepositoryTests {
         await vm.retryCommentRefresh()
         XCTAssertFalse(vm.commentsNeedRefresh)
         XCTAssertEqual(vm.comments.first?.content, "Test reply")
+        XCTAssertEqual(vm.comments.first?.authorId, viewer)
         XCTAssertEqual(fixture.created, 1)
     }
 
@@ -401,5 +402,35 @@ extension FilmsRepositoryTests {
         XCTAssertNil(CommentIdentity.publicHandle(nil))
         XCTAssertEqual(CommentIdentity.initials("Megren Faleh"), "MF")
         XCTAssertEqual(CommentIdentity.initials("مقرن فالح"), "مف")
+    }
+}
+
+extension FilmsRepositoryTests {
+    func testCommentMutationRejectsChangedOrMissingSession() throws {
+        let viewer = UUID()
+        XCTAssertNoThrow(try CommentWriteIdentity.require(expected: viewer, actual: viewer))
+        XCTAssertThrowsError(try CommentWriteIdentity.require(expected: viewer, actual: UUID()))
+        XCTAssertThrowsError(try CommentWriteIdentity.require(expected: viewer, actual: nil))
+    }
+}
+
+extension FilmsRepositoryTests {
+    func testForumSocialIdentityMustMatchStoredAuthor() {
+        let owner = UUID()
+        let other = UUID()
+        let correct = SocialPublicCommentAuthor(user_id: owner, display_name: "Cinema fan", username: "cinema99", avatar_url: nil)
+        let wrong = SocialPublicCommentAuthor(user_id: other, display_name: "Other profile", username: "other", avatar_url: nil)
+        var post = ForumPost(id: 1, title: "Test", authorDisplayName: "Legacy", authorId: owner)
+        post.applySocialIdentity(wrong)
+        XCTAssertEqual(post.displayAuthorName, "Legacy")
+        post.applySocialIdentity(correct)
+        XCTAssertEqual(post.displayAuthorName, "Cinema fan")
+        XCTAssertEqual(post.socialIdentity?.username, "cinema99")
+        var comment = ForumComment(id: 1, postId: 1, content: "Test", authorDisplayName: "Legacy", authorId: owner)
+        comment.applySocialIdentity(wrong)
+        XCTAssertNil(comment.socialIdentity)
+        comment.applySocialIdentity(correct)
+        XCTAssertEqual(comment.displayAuthorName, "Cinema fan")
+        XCTAssertEqual(comment.authorId, owner)
     }
 }

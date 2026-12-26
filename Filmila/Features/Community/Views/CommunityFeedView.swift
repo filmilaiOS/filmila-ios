@@ -1747,31 +1747,6 @@ private struct SocialCinemaLibraryView: View {
     }
 }
 
-// Retrieve the actual authors of visible replies/impressions, not just feed posters.
-// Only these public fields are selected, under existing Supabase visibility rules.
-private struct SocialPublicCommentAuthor: Decodable {
-    let user_id: UUID
-    let display_name: String?
-    let username: String?
-    let avatar_url: String?
-}
-
-private func fetchSocialCommentAuthors(_ ids: Set<UUID>) async -> [UUID: SocialPublicCommentAuthor] {
-    let values = ids.map(\.uuidString)
-    var result: [UUID: SocialPublicCommentAuthor] = [:]
-    for start in stride(from: 0, to: values.count, by: 100) {
-        guard !Task.isCancelled else { return [:] }
-        let batch = Array(values[start..<min(start + 100, values.count)])
-        let rows: [SocialPublicCommentAuthor]? = try? await SupabaseManager.shared.client
-            .from("social_profiles").select("user_id,display_name,username,avatar_url")
-            .in("user_id", values: batch).execute().value
-        for row in rows ?? [] where ids.contains(row.user_id) {
-            result[row.user_id] = row
-        }
-    }
-    return result
-}
-
 private struct SocialCuratedMovieDetailView: View {
     let movie: SocialCuratedMovie
     @EnvironmentObject private var auth: AuthService
@@ -1968,11 +1943,17 @@ private struct SocialCuratedMovieDetailView: View {
         defer { busy = false }
         do {
             struct NewImpression: Encodable { let user_id: UUID; let movie_id: UUID; let content: String }
-            try await SupabaseManager.shared.client.from("social_posts")
+            let client = SupabaseManager.shared.client
+            try CommentWriteIdentity.require(expected: uid, actual: client.auth.currentSession?.user.id)
+            try await client.from("social_posts")
                 .insert(NewImpression(user_id: uid, movie_id: movie.id, content: text)).execute()
+            guard uid == auth.session?.user.id else { return }
             draft = ""
             await load()
-        } catch { message = tr("تعذر نشر الانطباع، تأكد من إنشاء حساب سوشل", "Could not post impression. Check your Social profile") }
+        } catch {
+            guard uid == auth.session?.user.id else { return }
+            message = tr("تعذر نشر الانطباع، تأكد من إنشاء حساب سوشل", "Could not post impression. Check your Social profile")
+        }
     }
 }
 
@@ -2265,6 +2246,7 @@ private struct NativeSocialEngagement: View {
         do {
             loadGeneration += 1
             likesReady = false
+            try CommentWriteIdentity.require(expected: uid, actual: client.auth.currentSession?.user.id)
             try await client.from("social_post_replies").insert(NewReply(post_id: postID, user_id: uid, content: content)).execute()
             guard uid == auth.session?.user.id else { return }
             if draft.trimmingCharacters(in: .whitespacesAndNewlines) == content {

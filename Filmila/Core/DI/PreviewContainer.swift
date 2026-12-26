@@ -201,8 +201,8 @@ private final class PreviewFilmsRepository: FilmsRepositoryProtocol {
         userRatingByFilm[filmId] = rating
     }
 
-    func insertComment(filmId: Int, text: String) async throws {}
-    func deleteComment(id: UUID, filmId: Int) async throws {}
+    func insertComment(filmId: Int, text: String, viewer: UUID) async throws {}
+    func deleteComment(id: UUID, filmId: Int, viewer: UUID) async throws {}
 
     func isFilmInWatchlist(filmId: Int) async throws -> Bool {
         watchlistIds.contains(filmId)
@@ -295,8 +295,8 @@ private final class PreviewNotificationsRepository: NotificationsRepositoryProto
 }
 
 private final class PreviewForumRepository: ForumRepositoryProtocol {
-    func createComment(postId: Int, content: String) async throws {}
-    func deleteComment(id: Int) async throws {}
+    func createComment(postId: Int, content: String, viewer: UUID) async throws {}
+    func deleteComment(id: Int, viewer: UUID) async throws {}
 
     private let categories: [ForumCategory] = [
         ForumCategory(id: 1, name: "General", color: "#EF4444"),

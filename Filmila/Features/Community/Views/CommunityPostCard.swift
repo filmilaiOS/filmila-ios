@@ -17,11 +17,20 @@ struct CommunityPostCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                Circle().fill(badgeColor.opacity(0.14))
-                    .overlay { Text(String(post.displayAuthorName.prefix(2))).font(.caption.bold()).foregroundStyle(badgeColor) }
-                    .frame(width: 32, height: 32)
+                Group {
+                    if let avatarURL = post.socialIdentity?.avatarURL {
+                        CachedAsyncImage(url: avatarURL).clipShape(Circle())
+                    } else {
+                        Circle().fill(badgeColor.opacity(0.14))
+                            .overlay { Text(String(post.displayAuthorName.prefix(2))).font(.caption.bold()).foregroundStyle(badgeColor) }
+                    }
+                }.frame(width: 32, height: 32)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(post.displayAuthorName).font(.subheadline.weight(.semibold)).foregroundStyle(FilmilaColors.textPrimary)
+                    if let handle = CommentIdentity.publicHandle(post.socialIdentity?.username) {
+                        Text(handle).font(.caption).foregroundStyle(FilmilaColors.textSecondary)
+                            .environment(\.layoutDirection, .leftToRight)
+                    }
                     if let date = post.createdAt {
                         Text(date, style: .relative).font(.caption).foregroundStyle(FilmilaColors.textSecondary)
                     }

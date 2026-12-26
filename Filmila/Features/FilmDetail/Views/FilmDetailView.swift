@@ -110,7 +110,8 @@ struct FilmDetailView: View {
                     Button(language.localized("detail_comment_delete"), role: .destructive) {
                         guard let id = commentPendingDeletion else { return }
                         commentPendingDeletion = nil
-                        Task { await vm.deleteComment(id: id) }
+                        let viewer = auth.session?.user.id
+                        Task { await vm.deleteComment(id: id, viewer: viewer) }
                     }
                 } message: {
                     Text(language.localized("detail_comment_delete_warning"))
@@ -172,6 +173,7 @@ struct FilmDetailView: View {
         .onChange(of: auth.session?.user.id) { _ in
             commentDraft = ""
             commentFocused = false
+            commentPendingDeletion = nil
         }
         .task(id: auth.session?.user.id) {
             await vm.load(viewer: auth.session?.user.id)
@@ -526,6 +528,11 @@ struct FilmDetailView: View {
 
     private var commentComposer: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if commentCharacterCount >= 900 {
+                Text("\(commentCharacterCount)/1000")
+                    .font(.filmilaCaption)
+                    .foregroundStyle(commentCharacterCount > 1000 ? FilmilaColors.destructive : FilmilaColors.textSecondary)
+            }
             if let message = vm.commentFeedbackMessage {
                 Text(message)
                     .font(.filmilaCaption)
@@ -547,7 +554,7 @@ struct FilmDetailView: View {
                     Button {
                         let text = commentDraft
                         Task {
-                            if await vm.submitComment(text), viewer == auth.session?.user.id, commentDraft == text {
+                            if await vm.submitComment(text, viewer: viewer), viewer == auth.session?.user.id, commentDraft == text {
                                 commentDraft = ""
                                 commentFocused = false
                                 commentSentRevision += 1
@@ -577,9 +584,13 @@ struct FilmDetailView: View {
         .overlay(alignment: .top) { Rectangle().fill(FilmilaColors.cardBorder).frame(height: 1) }
     }
 
+    private var commentCharacterCount: Int {
+        commentDraft.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.count
+    }
+
     private var canSendComment: Bool {
         auth.session != nil && vm.viewerID == auth.session?.user.id && !vm.sendingComment &&
-            !commentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            commentCharacterCount > 0 && commentCharacterCount <= 1000
     }
 
 }

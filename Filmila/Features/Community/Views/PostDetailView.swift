@@ -218,9 +218,13 @@ struct PostDetailView: View {
                 }
                 postBody(post)
                 HStack(spacing: 10) {
-                    ForumDiscussionAvatar(url: post.authorId.flatMap { avatars[$0] }, name: post.displayAuthorName)
+                    ForumDiscussionAvatar(url: post.socialIdentity != nil ? post.socialIdentity?.avatarURL : post.authorId.flatMap { avatars[$0] }, name: post.displayAuthorName)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(post.displayAuthorName).font(.subheadline.bold())
+                        if let handle = CommentIdentity.publicHandle(post.socialIdentity?.username) {
+                            Text(handle).font(.caption).foregroundStyle(FilmilaColors.textSecondary)
+                                .environment(\.layoutDirection, .leftToRight)
+                        }
                         if let date = post.createdAt {
                             Text(CommunityDateFormatting.relativeDate(date, locale: locale)).font(.caption).foregroundStyle(FilmilaColors.textSecondary)
                         }
@@ -254,13 +258,25 @@ struct PostDetailView: View {
             }
 
             HStack(spacing: Spacing.sm) {
-                Image(systemName: "person.crop.circle.fill")
-                    .font(.title2)
-                    .foregroundStyle(FilmilaColors.textInverse.opacity(0.60))
-                    .accessibilityHidden(true)
-                Text(post.displayAuthorName)
-                    .font(.filmilaCaption)
-                    .foregroundStyle(FilmilaColors.textInverse.opacity(0.72))
+                if let avatarURL = post.socialIdentity?.avatarURL {
+                    CachedAsyncImage(url: avatarURL).frame(width: 28, height: 28).clipShape(Circle())
+                        .accessibilityHidden(true)
+                } else {
+                    Image(systemName: "person.crop.circle.fill")
+                        .font(.title2)
+                        .foregroundStyle(FilmilaColors.textInverse.opacity(0.60))
+                        .accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(post.displayAuthorName)
+                        .font(.filmilaCaption)
+                        .foregroundStyle(FilmilaColors.textInverse.opacity(0.72))
+                    if let handle = CommentIdentity.publicHandle(post.socialIdentity?.username) {
+                        Text(handle).font(.filmilaCaption)
+                            .foregroundStyle(FilmilaColors.textInverse.opacity(0.72))
+                            .environment(\.layoutDirection, .leftToRight)
+                    }
+                }
 
                 if let createdAt = post.createdAt {
                     Text("·")
@@ -427,8 +443,9 @@ private struct ForumCommentRow: View {
 
     var body: some View {
         CommentAuthorCard(
-            displayName: CommentIdentity.displayName([ownProfile?.resolvedDisplayName, comment.authorDisplayName]),
-            avatarURL: ownProfile?.avatarUrl ?? avatar,
+            displayName: CommentIdentity.displayName([comment.socialIdentity?.display_name, ownProfile?.resolvedDisplayName, comment.authorDisplayName]),
+            username: comment.socialIdentity?.username,
+            avatarURL: comment.socialIdentity != nil ? comment.socialIdentity?.avatarURL : (ownProfile?.avatarUrl ?? avatar),
             createdAt: comment.createdAt,
             content: comment.content,
             isOwn: isOwn

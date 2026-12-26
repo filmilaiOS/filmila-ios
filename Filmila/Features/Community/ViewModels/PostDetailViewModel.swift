@@ -38,7 +38,7 @@ final class PostDetailViewModel: ObservableObject {
         commentsRevision += 1
         defer { isSubmittingComment = false }
         do {
-            try await repo.createComment(postId: postId, content: clean)
+            try await repo.createComment(postId: postId, content: clean, viewer: viewer)
         } catch {
             if account == viewerGeneration {
                 commentError = (error as? LocalizedError)?.errorDescription ?? String(localized: "comment_failed")
@@ -59,7 +59,7 @@ final class PostDetailViewModel: ObservableObject {
         commentsRevision += 1
         defer { isSubmittingComment = false }
         do {
-            try await repo.deleteComment(id: id)
+            try await repo.deleteComment(id: id, viewer: viewer)
         } catch {
             if account == viewerGeneration {
                 commentError = (error as? LocalizedError)?.errorDescription ?? String(localized: "auth_error_request_failed")

@@ -6,6 +6,12 @@ struct ForumComment: Identifiable, Codable, Equatable {
     let content: String
     let authorDisplayName: String?
     let authorId: UUID?
+    /// Presentation-only data from the public Social profile; never encoded into forum rows.
+    private(set) var socialIdentity: SocialPublicCommentAuthor? = nil
+
+    mutating func applySocialIdentity(_ identity: SocialPublicCommentAuthor?) {
+        socialIdentity = identity?.user_id == authorId ? identity : nil
+    }
     let createdAt: Date?
 
     enum CodingKeys: String, CodingKey {
@@ -44,7 +50,6 @@ struct ForumComment: Identifiable, Codable, Equatable {
     }
 
     var displayAuthorName: String {
-        let trimmed = authorDisplayName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return trimmed.isEmpty ? String(localized: "community_author_anonymous") : trimmed
+        CommentIdentity.displayName([socialIdentity?.display_name, authorDisplayName]) ?? String(localized: "community_author_anonymous")
     }
 }

@@ -137,9 +137,9 @@ struct CommentCell: View {
 
     var body: some View {
         CommentAuthorCard(
-            displayName: CommentIdentity.displayName([ownProfile?.resolvedDisplayName, comment.authorDisplayName]),
+            displayName: CommentIdentity.displayName([comment.authorDisplayName, ownProfile?.resolvedDisplayName]),
             username: comment.authorUsername,
-            avatarURL: ownProfile?.avatarUrl ?? comment.authorAvatarURL,
+            avatarURL: comment.authorUsername != nil ? comment.authorAvatarURL : (comment.authorAvatarURL ?? ownProfile?.avatarUrl),
             createdAt: comment.createdAt,
             content: comment.content,
             isOwn: canDelete

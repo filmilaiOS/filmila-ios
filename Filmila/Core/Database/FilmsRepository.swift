@@ -103,8 +103,8 @@ protocol FilmsRepositoryProtocol: LibraryReading {
     func fetchAverageRatings(forFilmIds ids: [Int]) async throws -> [Int: Double]
     func fetchUserFilmRating(filmId: Int) async throws -> Int?
     func upsertUserFilmRating(filmId: Int, rating: Int) async throws
-    func insertComment(filmId: Int, text: String) async throws
-    func deleteComment(id: UUID, filmId: Int) async throws
+    func insertComment(filmId: Int, text: String, viewer: UUID) async throws
+    func deleteComment(id: UUID, filmId: Int, viewer: UUID) async throws
     func isFilmInWatchlist(filmId: Int) async throws -> Bool
     func isFilmInFavorites(filmId: Int) async throws -> Bool
 }
@@ -313,27 +313,21 @@ final class LiveFilmsRepository: FilmsRepositoryProtocol {
             let display_name: String?
             let avatar_url: String?
         }
-        struct PublicHandle: Decodable {
-            let user_id: UUID
-            let username: String?
-        }
         let ids = Array(Set(rows.map { $0.userId.uuidString }))
         var identities: [UUID: Author] = [:]
-        var handles: [UUID: String] = [:]
+        var socialAuthors: [UUID: SocialPublicCommentAuthor] = [:]
         // Existing profile visibility rules apply. A failed name lookup must not hide comments.
         for start in stride(from: 0, to: ids.count, by: 100) {
             try Task.checkCancellation()
             let batch = Array(ids[start..<min(start + 100, ids.count)])
             async let authorResult: [Author]? = try? await client.from("profiles")
                 .select("id,display_name,avatar_url").in("id", values: batch).execute().value
-            async let handleResult: [PublicHandle]? = try? await client.from("social_profiles")
-                .select("user_id,username").in("user_id", values: batch).execute().value
-            let (authors, publicHandles) = await (authorResult, handleResult)
+            async let socialResult: [SocialPublicCommentAuthor]? = try? await client.from("social_profiles")
+                .select("user_id,display_name,username,avatar_url").in("user_id", values: batch).execute().value
+            let (authors, publicAuthors) = await (authorResult, socialResult)
             try Task.checkCancellation()
             for author in authors ?? [] { identities[author.id] = author }
-            for entry in publicHandles ?? [] {
-                if let username = entry.username { handles[entry.user_id] = username }
-            }
+            for entry in publicAuthors ?? [] { socialAuthors[entry.user_id] = entry }
         }
         return rows.map {
             CommentDisplay(
@@ -342,9 +336,9 @@ final class LiveFilmsRepository: FilmsRepositoryProtocol {
                 userId: $0.userId,
                 content: $0.content,
                 createdAt: $0.createdAt,
-                authorDisplayName: CommentIdentity.displayName([identities[$0.userId]?.display_name]),
-                authorAvatarURL: identities[$0.userId]?.avatar_url,
-                authorUsername: handles[$0.userId]
+                authorDisplayName: CommentIdentity.displayName([socialAuthors[$0.userId]?.display_name, identities[$0.userId]?.display_name]),
+                authorAvatarURL: socialAuthors[$0.userId] != nil ? socialAuthors[$0.userId]?.avatarURL : identities[$0.userId]?.avatar_url,
+                authorUsername: socialAuthors[$0.userId]?.username
             )
         }
     }
@@ -456,8 +450,10 @@ final class LiveFilmsRepository: FilmsRepositoryProtocol {
             .execute()
     }
 
-    func insertComment(filmId: Int, text: String) async throws {
+    func insertComment(filmId: Int, text: String, viewer: UUID) async throws {
         let userId = try await currentUserId()
+        try CommentWriteIdentity.require(expected: viewer, actual: userId)
+        try CommentWriteIdentity.require(expected: viewer, actual: client.auth.currentSession?.user.id)
         let row = CommentInsert(
             id: UUID().uuidString,
             filmId: filmId,
@@ -467,8 +463,10 @@ final class LiveFilmsRepository: FilmsRepositoryProtocol {
         try await client.from("comments").insert(row).execute()
     }
 
-    func deleteComment(id: UUID, filmId: Int) async throws {
+    func deleteComment(id: UUID, filmId: Int, viewer: UUID) async throws {
         let userId = try await currentUserId()
+        try CommentWriteIdentity.require(expected: viewer, actual: userId)
+        try CommentWriteIdentity.require(expected: viewer, actual: client.auth.currentSession?.user.id)
         try await client.from("comments")
             .delete()
             .eq("id", value: id.uuidString)
