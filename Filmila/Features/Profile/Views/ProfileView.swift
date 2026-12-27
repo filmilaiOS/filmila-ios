@@ -489,7 +489,7 @@ struct ProfileView: View {
         }
         .overlay {
             Circle()
-                .stroke(FilmilaColors.cinemaBlue.opacity(0.75), lineWidth: 1.5)
+                .stroke(FilmilaColors.cardBorder, lineWidth: 1.5)
         }
     }
 

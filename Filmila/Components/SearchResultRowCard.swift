@@ -9,7 +9,7 @@ struct SearchResultRowCard: View {
                 .frame(width: FilmListingPosterMetrics.rowWidth, height: FilmListingPosterMetrics.rowHeight)
                 .clipped()
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(FilmilaColors.cinemaBlue.opacity(0.28)))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(FilmilaColors.cardBorder))
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(film.displayTitle)

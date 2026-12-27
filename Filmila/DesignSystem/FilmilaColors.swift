@@ -14,18 +14,18 @@ extension Color {
 }
 
 struct FilmilaColors {
-    /// V2 cinema palette. Accent is for emphasis; primaryActionFill pairs with light text.
+    /// Quiet cinema palette: warm charcoal, ivory type, and restrained Filmila red.
     static let splashBackground = Color(hex: "#0B0B0D")
-    static let background = Color(hex: "#0B0B0D")
-    static let surface = Color(hex: "#141416")
-    static let surfaceElevated = Color(hex: "#18181B")
-    static let surfaceBright = Color(hex: "#222226")
+    static let background = Color(hex: "#101012")
+    static let surface = Color(hex: "#18181A")
+    static let surfaceElevated = Color(hex: "#202022")
+    static let surfaceBright = Color(hex: "#29292C")
     /// Filmila brand accent.
     static let accent = Color(hex: "#FF3047")
     static let accentSubtle = accent.opacity(0.14)
-    static let cinemaCyan = Color(hex: "#00D9D5")
-    /// Decorative blue only; not a small-text foreground.
-    static let cinemaBlue = Color(hex: "#2448FF")
+    static let cinemaCyan = Color(hex: "#B8D1C9")
+    /// Muted decorative slate; not a small-text foreground.
+    static let cinemaBlue = Color(hex: "#6E7987")
     static let accentBright = cinemaCyan
     static let primaryActionFill = Color(hex: "#D90C2D")
     static let primaryActionForeground = Color(hex: "#F5F3EE")
@@ -51,7 +51,7 @@ struct FilmilaColors {
     static let imageFadeScrimMedium = Color.black.opacity(0.68)
     static let searchPosterShimmerHighlight = Color.white.opacity(0.10)
     static let cardBorder = Color.white.opacity(0.11)
-    static let tabBarBackground = Color(hex: "#101013")
+    static let tabBarBackground = Color(hex: "#141416")
     // Warm editorial paper is used only on article reading screens.
     static let readingPaper = Color(hex: "#F4F1EA")
     static let readingInk = Color(hex: "#18171B")

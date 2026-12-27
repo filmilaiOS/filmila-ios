@@ -23,6 +23,10 @@ struct AppHeaderView: View {
                         .frame(width: 23, height: 27)
                         .accessibilityHidden(true)
                     FilmilaWordmark(size: 22)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(FilmilaColors.textMuted)
+                        .accessibilityHidden(true)
                 }
             }
             .buttonStyle(.plain)
@@ -49,8 +53,7 @@ struct AppHeaderView: View {
             .accessibilityLabel(Text(language.localized("tab_profile")))
         }
         .padding(.horizontal, Spacing.lg)
-        .padding(.top, Spacing.sm)
-        .padding(.bottom, Spacing.sm)
+        .padding(.vertical, Spacing.xs)
         .background(FilmilaColors.background)
         .overlay(alignment: .bottom) {
             Rectangle().fill(FilmilaColors.cardBorder).frame(height: 1)
@@ -63,12 +66,7 @@ struct AppHeaderView: View {
                 .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(FilmilaColors.textPrimary)
                 .frame(width: 44, height: 44)
-                .background(FilmilaColors.surfaceElevated)
-                .clipShape(Circle())
-                .overlay(
-                    Circle()
-                        .stroke(FilmilaColors.cardBorder, lineWidth: 1)
-                )
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -82,7 +80,7 @@ struct AppHeaderView: View {
                 .clipShape(Circle())
                 .overlay(
                     Circle()
-                        .stroke(FilmilaColors.accent.opacity(0.35), lineWidth: 1.5)
+                        .strokeBorder(FilmilaColors.cardBorder, lineWidth: 1)
                 )
         } else {
             Circle()

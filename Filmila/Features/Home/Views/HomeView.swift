@@ -127,7 +127,7 @@ struct HomeView: View {
     private var filmsHomeContent: some View {
         if vm.isLoading, vm.featured.isEmpty {
             ZStack {
-                LoadingShimmer(width: nil, height: heroHeight, cornerRadius: 0)
+                LoadingShimmer(width: nil, height: heroHeight, cornerRadius: 16)
                     .accessibilityHidden(true)
                 VStack(spacing: Spacing.sm) {
                     ProgressView().tint(FilmilaColors.cinemaCyan)
@@ -137,6 +137,8 @@ struct HomeView: View {
                 }
             }
             .frame(height: heroHeight)
+            .padding(.horizontal, Spacing.md)
+            .padding(.top, Spacing.sm)
         } else if !vm.featured.isEmpty {
             VStack(spacing: Spacing.sm) {
                 TabView(selection: $featuredIndex) {
@@ -154,12 +156,13 @@ struct HomeView: View {
                     state = true
                 })
                 .frame(height: heroHeight)
+                .padding(.top, Spacing.sm)
 
                 if vm.featured.count > 1 {
                     HStack(spacing: 7) {
                         ForEach(vm.featured.indices, id: \.self) { index in
                             Capsule()
-                                .fill(index == featuredIndex ? FilmilaColors.accent : FilmilaColors.pageDotInactive)
+                                .fill(index == featuredIndex ? FilmilaColors.textPrimary : FilmilaColors.pageDotInactive)
                                 .frame(width: index == featuredIndex ? 18 : 5, height: 3)
                         }
                     }

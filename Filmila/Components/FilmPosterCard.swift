@@ -28,8 +28,6 @@ struct FilmPosterCard: View {
                     .frame(width: width, height: posterHeight)
                     .clipped()
 
-                badges
-
                 if let bottomProgress {
                     VStack {
                         Spacer(minLength: 0)
@@ -48,7 +46,8 @@ struct FilmPosterCard: View {
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(FilmilaColors.cinemaBlue.opacity(0.38), lineWidth: 1)
+                    .strokeBorder(FilmilaColors.cardBorder, lineWidth: 1)
+                    .allowsHitTesting(false)
             )
 
             VStack(alignment: .leading, spacing: 4) {
@@ -66,47 +65,35 @@ struct FilmPosterCard: View {
                         .foregroundStyle(FilmilaColors.textSecondary)
                         .lineLimit(1)
                 }
+                if durationBadge != nil || (averageRating.map { Film.hasDisplayableAverageRating($0) } == true) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) { listingMetadata }
+                        VStack(alignment: .leading, spacing: 3) { listingMetadata }
+                    }
+                    .font(.filmilaCaption)
+                    .foregroundStyle(FilmilaColors.textSecondary)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(width: width, alignment: .topLeading)
     }
 
-    private var badges: some View {
-        VStack {
-            HStack(alignment: .top) {
-                if let durationBadge {
-                    Text(durationBadge)
-                        .font(.filmilaCapsBadge)
-                        .foregroundStyle(FilmilaColors.textPrimary)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(
-                            Capsule(style: .continuous)
-                                .fill(FilmilaColors.posterBadgeBackdrop)
-                        )
-                }
-                Spacer(minLength: 0)
-                if let averageRating, Film.hasDisplayableAverageRating(averageRating) {
-                    HStack(spacing: 3) {
-                        Image(systemName: "star.fill")
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(FilmilaColors.cinemaCyan)
-                        Text(Film.formattedAverageRating(averageRating))
-                            .font(.system(.caption2, design: .monospaced).weight(.semibold))
-                    }
-                    .foregroundStyle(FilmilaColors.textPrimary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(
-                        Capsule(style: .continuous)
-                            .fill(FilmilaColors.posterBadgeBackdrop)
-                    )
-                }
-            }
-            Spacer(minLength: 0)
+    @ViewBuilder
+    private var listingMetadata: some View {
+        if let durationBadge {
+            Text(durationBadge)
+                .lineLimit(1)
         }
-        .padding(8)
+        if let averageRating, Film.hasDisplayableAverageRating(averageRating) {
+            HStack(spacing: 3) {
+                Image(systemName: "star.fill")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(FilmilaColors.warning)
+                Text(Film.formattedAverageRating(averageRating))
+                    .monospacedDigit()
+            }
+        }
     }
 }
 

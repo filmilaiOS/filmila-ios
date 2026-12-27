@@ -256,11 +256,11 @@ struct MainTabView: View {
 
     private var filmilaTabBar: some View {
         HStack(spacing: 0) {
-            tabButton(MainTabTag.home, language.localized("tab_home"), "viewfinder")
-            tabButton(MainTabTag.search, language.localized("tab_search"), "diamond")
-            tabButton(MainTabTag.community, language.prefersArabic ? "المجتمع" : "Community", "rectangle.on.rectangle")
-            tabButton(MainTabTag.watchlist, language.localized("tab_watchlist"), "film")
-            tabButton(MainTabTag.profile, language.localized("tab_profile"), "person.crop.square")
+            tabButton(MainTabTag.home, language.localized("tab_home"), "house")
+            tabButton(MainTabTag.search, language.localized("tab_search"), "magnifyingglass")
+            tabButton(MainTabTag.community, language.prefersArabic ? "المجتمع" : "Community", "bubble.left.and.bubble.right")
+            tabButton(MainTabTag.watchlist, language.localized("tab_watchlist"), "bookmark")
+            tabButton(MainTabTag.profile, language.localized("tab_profile"), "person.crop.circle")
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 7)
@@ -284,10 +284,18 @@ struct MainTabView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
             }
-            .foregroundStyle(active ? FilmilaColors.accent : FilmilaColors.textMuted)
+            .foregroundStyle(active ? FilmilaColors.textPrimary : FilmilaColors.textSecondary)
             .frame(maxWidth: .infinity, minHeight: 50)
-            .background(active ? FilmilaColors.accentSubtle : Color.clear, in: Capsule())
-            .overlay(Capsule().strokeBorder(active ? FilmilaColors.accent.opacity(0.35) : Color.clear, lineWidth: 1))
+            .overlay(alignment: .top) {
+                if active {
+                    Capsule()
+                        .fill(FilmilaColors.accent)
+                        .frame(width: 18, height: 2)
+                        .offset(y: -5)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
             .padding(.horizontal, 2)
             .contentShape(Rectangle())
         }

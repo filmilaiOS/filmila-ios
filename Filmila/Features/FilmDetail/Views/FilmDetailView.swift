@@ -335,7 +335,7 @@ struct FilmDetailView: View {
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(FilmilaColors.cinemaBlue.opacity(0.48), lineWidth: 1)
+                .strokeBorder(FilmilaColors.cardBorder, lineWidth: 1)
         )
     }
 

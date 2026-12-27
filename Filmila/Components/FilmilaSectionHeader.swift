@@ -12,11 +12,12 @@ struct FilmilaSectionHeader: View {
             if let systemImage {
                 Image(systemName: systemImage)
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(FilmilaColors.accent)
+                    .foregroundStyle(FilmilaColors.textMuted)
             }
 
             Text(title)
-                .font(.filmilaTitleSm)
+                .font(.filmilaTitle)
+                .accessibilityAddTraits(.isHeader)
                 .foregroundStyle(accentTitle ? FilmilaColors.accent : FilmilaColors.textPrimary)
 
             Spacer(minLength: 0)
@@ -25,7 +26,8 @@ struct FilmilaSectionHeader: View {
                 Button(action: trailingAction) {
                     Text(trailingTitle)
                         .font(.filmilaCaptionMd)
-                        .foregroundStyle(FilmilaColors.cinemaCyan)
+                        .foregroundStyle(FilmilaColors.textPrimary)
+                        .frame(minHeight: 44)
                 }
                 .buttonStyle(.plain)
             }

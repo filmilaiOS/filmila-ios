@@ -447,9 +447,7 @@ struct CommunityFeedView: View {
             .aspectRatio(16.0 / 10.0, contentMode: .fit)
             .frame(maxWidth: .infinity)
             .clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(LinearGradient(colors: [FilmilaColors.accent.opacity(0.7), FilmilaColors.cinemaCyan.opacity(0.5), FilmilaColors.cinemaBlue.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
-            .shadow(color: FilmilaColors.accent.opacity(0.17), radius: 7, x: -3, y: 0)
-            .shadow(color: FilmilaColors.cinemaBlue.opacity(0.18), radius: 7, x: 3, y: 0)
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(FilmilaColors.cardBorder, lineWidth: 1))
     }
 
     private var cinemaCalendarPreview: some View {

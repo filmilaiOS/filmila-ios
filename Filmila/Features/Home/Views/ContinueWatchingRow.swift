@@ -54,8 +54,9 @@ private struct ContinueWatchingCard: View {
                         .font(.system(size: 22, weight: .bold))
                         .foregroundStyle(.white)
                         .frame(width: 48, height: 48)
-                        .background(FilmilaColors.accent)
+                        .background(FilmilaColors.overlayScrim)
                         .clipShape(Circle())
+                        .overlay(Circle().strokeBorder(FilmilaColors.cardBorder))
 
                     VStack {
                         Spacer(minLength: 0)

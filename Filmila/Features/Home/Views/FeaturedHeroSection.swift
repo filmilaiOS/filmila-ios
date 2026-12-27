@@ -38,29 +38,16 @@ struct FeaturedHeroSection: View {
 
                 LinearGradient(
                     stops: [
-                        .init(color: Color.black.opacity(0.08), location: 0),
-                        .init(color: Color.black.opacity(0.42), location: 0.40),
-                        .init(color: FilmilaColors.background, location: 1)
+                        .init(color: Color.black.opacity(0.02), location: 0),
+                        .init(color: Color.black.opacity(0.04), location: 0.25),
+                        .init(color: Color.black.opacity(0.72), location: 0.62),
+                        .init(color: Color.black.opacity(0.96), location: 1)
                     ],
                     startPoint: .top,
                     endPoint: .bottom
                 )
 
                 VStack(alignment: .leading, spacing: Spacing.sm) {
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(FilmilaColors.accent)
-                            .frame(width: 7, height: 7)
-                            .shadow(color: FilmilaColors.accent.opacity(0.7), radius: 4)
-                        Text(verbatim: locale.identifier.hasPrefix("ar") ? "يُعرض الآن" : "Now showing")
-                            .font(.filmilaCaptionMd)
-                    }
-                    .foregroundStyle(FilmilaColors.textPrimary)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(FilmilaColors.background.opacity(0.78), in: Capsule())
-                    .overlay(Capsule().strokeBorder(FilmilaColors.accent.opacity(0.55)))
-
                     Text(film.displayTitle)
                         .font(.filmilaFilmTitle(film.displayTitle))
                         .foregroundStyle(FilmilaColors.textPrimary)
@@ -85,12 +72,14 @@ struct FeaturedHeroSection: View {
                     heroCallToActions
                         .padding(.top, isCompactHero ? 4 : Spacing.sm)
                 }
-                .padding(.horizontal, Spacing.lg)
-                .padding(.bottom, isCompactHero ? Spacing.md : Spacing.lg)
+                .padding(.horizontal, Spacing.md)
+                .padding(.bottom, Spacing.md)
             }
             .frame(height: heroHeight)
             .frame(maxWidth: .infinity)
-            .clipped()
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(FilmilaColors.cardBorder).allowsHitTesting(false))
+            .padding(.horizontal, Spacing.md)
         }
         .alert(String(localized: "auth_error_request_failed"), isPresented: $saveFailed) {
             Button(String(localized: "profile_ok")) {}
@@ -128,14 +117,14 @@ struct FeaturedHeroSection: View {
         NavigationLink {
             FilmDetailView(filmId: film.id, container: container)
         } label: {
-            Label(locale.identifier.hasPrefix("ar") ? "تفاصيل الفيلم" : "Film details", systemImage: "play.fill")
+            Label(locale.identifier.hasPrefix("ar") ? "تفاصيل الفيلم" : "Film details", systemImage: "arrow.forward")
                 .font(.filmilaBodyMedium)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .padding(.horizontal, 20)
                 .frame(maxWidth: .infinity, minHeight: 50)
-                .foregroundStyle(FilmilaColors.primaryActionForeground)
-                .background(FilmilaColors.primaryActionFill, in: Capsule())
+                .foregroundStyle(FilmilaColors.textInverse)
+                .background(FilmilaColors.textPrimary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
     }
@@ -165,9 +154,9 @@ struct FeaturedHeroSection: View {
                 .font(.system(size: 16, weight: .semibold))
                 .frame(width: 48, height: 48)
                 .foregroundStyle(FilmilaColors.textPrimary)
-                .background(FilmilaColors.surfaceBright, in: Circle())
-                .overlay(Circle().strokeBorder(FilmilaColors.cardBorder))
-                .contentShape(Circle())
+                .background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(FilmilaColors.cardBorder))
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(isTogglingWatchlist)
