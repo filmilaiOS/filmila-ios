@@ -1,0 +1,15 @@
+name: Filmila isolated iOS QA
+on:
+  push:
+    branches: ["qa/launch-navigation-submissions"]
+permissions:
+  contents: read
+jobs:
+  ios-tests:
+    runs-on: macos-latest
+    timeout-minutes: 24
+    steps:
+      - name: Checkout candidate
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Build and test on a disposable simulator
+        run: bash scripts/test-ios.sh
