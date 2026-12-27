@@ -306,6 +306,7 @@ struct CommunityFeedView: View {
                         }
                     }
             }
+            .environment(\.layoutDirection, ar ? .rightToLeft : .leftToRight)
         }
         .sheet(isPresented: $showingProfile, onDismiss: { Task { await loadSocial() } }) {
             NavigationStack { NativeCinemaProfile(presentedAsSheet: true) }
