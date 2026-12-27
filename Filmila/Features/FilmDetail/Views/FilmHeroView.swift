@@ -72,7 +72,7 @@ struct FilmHeroView: View {
 
     func directorSection(_ profile: FilmmakerProfile) -> some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
-            Text(String(localized: "detail_director"))
+            Text(AppLanguageController.shared.localized("detail_director"))
                 .font(.filmilaTitleSm)
                 .foregroundStyle(FilmilaColors.textPrimary)
                 .padding(.horizontal, Spacing.lg)
@@ -94,7 +94,7 @@ struct FilmHeroView: View {
                                 .foregroundStyle(FilmilaColors.textPrimary)
                                 .lineLimit(2)
 
-                            Text(String(localized: "detail_director_subtitle"))
+                            Text(AppLanguageController.shared.localized("detail_director_subtitle"))
                                 .font(.filmilaCaption)
                                 .foregroundStyle(FilmilaColors.textSecondary)
                                 .lineLimit(1)
@@ -110,7 +110,7 @@ struct FilmHeroView: View {
                 }
                 .buttonStyle(DirectorRowButtonStyle())
                 .accessibilityLabel(Text(filmmakerDisplayName(profile)))
-                .accessibilityHint(Text(String(localized: "detail_director_profile_hint")))
+                .accessibilityHint(Text(AppLanguageController.shared.localized("detail_director_profile_hint")))
             }
             .padding(Spacing.md)
             .background(FilmilaColors.surfaceElevated)
@@ -134,7 +134,7 @@ struct FilmHeroView: View {
     private func filmmakerDisplayName(_ profile: FilmmakerProfile) -> String {
         let trimmed = profile.displayName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !trimmed.isEmpty { return trimmed }
-        return String(localized: "detail_director_fallback")
+        return AppLanguageController.shared.localized("detail_director_fallback")
     }
 
     private func filmmakerInitials(_ profile: FilmmakerProfile) -> String {

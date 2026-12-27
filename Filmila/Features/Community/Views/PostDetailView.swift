@@ -363,7 +363,7 @@ struct PostDetailView: View {
                         let submitted = await vm.submitComment(text, viewer: viewer)
                         if submitted, viewer == auth.session?.user.id, commentDraft == text {
                             commentDraft = ""
-                            isCommentFocused = false
+                            FilmilaComposerKeyboard.dismiss($isCommentFocused)
                             sentRevision += 1
                         }
                     }

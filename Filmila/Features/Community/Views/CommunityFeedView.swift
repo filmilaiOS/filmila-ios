@@ -1686,6 +1686,19 @@ private struct SocialAvailableFilm: Decodable, Identifiable {
 private func socialPosterURL(_ key: String?) -> String? { SocialProfileMedia.url(key) }
 
 /// Filmila composer: compact at rest, expands to a multi-line editor above the keyboard.
+// Return finishes editing without publishing; multiline pasted text and wrapping remain supported.
+enum FilmilaComposerKeyboard {
+    static func isReturn(_ previous: String, _ current: String) -> Bool {
+        current == previous + "\n"
+    }
+
+    @MainActor
+    static func dismiss(_ focus: FocusState<Bool>.Binding) {
+        focus.wrappedValue = false
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+}
+
 struct FilmilaReplyDock: View {
     @Binding var text: String
     var focus: FocusState<Bool>.Binding
@@ -1698,6 +1711,26 @@ struct FilmilaReplyDock: View {
     var limit: Int
     var readingPaper = false
     var onSend: () -> Void
+    @Environment(\.locale) private var locale
+    @State private var previousText = ""
+
+    init(text: Binding<String>, focus: FocusState<Bool>.Binding, placeholder: String,
+         sendTitle: String, avatarURL: String?, canSend: Bool, sending: Bool,
+         count: Int, limit: Int, readingPaper: Bool = false, onSend: @escaping () -> Void) {
+        self._text = text
+        self.focus = focus
+        self.placeholder = placeholder
+        self.sendTitle = sendTitle
+        self.avatarURL = avatarURL
+        self.canSend = canSend
+        self.sending = sending
+        self.count = count
+        self.limit = limit
+        self.readingPaper = readingPaper
+        self.onSend = onSend
+    }
+
+    private var arabic: Bool { locale.language.languageCode?.identifier == "ar" }
 
     private var expanded: Bool { focus.wrappedValue || !text.isEmpty || sending }
     private var ink: Color { readingPaper ? FilmilaColors.readingInk : FilmilaColors.textPrimary }
@@ -1716,8 +1749,20 @@ struct FilmilaReplyDock: View {
                     .font(.filmilaBody)
                     .foregroundStyle(ink)
                     .textFieldStyle(.plain)
-                    .lineLimit(expanded ? (2...5) : (1...1))
+                    .lineLimit(1...5)
                     .focused(focus)
+                    .submitLabel(.done)
+                    .onSubmit { FilmilaComposerKeyboard.dismiss(focus) }
+                    .onAppear { previousText = text }
+                    .onChange(of: text) { current in
+                        let previous = previousText
+                        previousText = current
+                        if focus.wrappedValue && FilmilaComposerKeyboard.isReturn(previous, current) {
+                            previousText = previous
+                            text = previous
+                            FilmilaComposerKeyboard.dismiss(focus)
+                        }
+                    }
                     .disabled(sending)
                     .accessibilityLabel(placeholder)
                     .frame(minHeight: 28)
@@ -1728,6 +1773,16 @@ struct FilmilaReplyDock: View {
                         .foregroundStyle(count > limit ? FilmilaColors.destructive : muted)
                         .accessibilityLabel("\(count) / \(limit)")
                     Spacer(minLength: 0)
+                    if focus.wrappedValue {
+                        Button {
+                            FilmilaComposerKeyboard.dismiss(focus)
+                        } label: {
+                            Image(systemName: "keyboard.chevron.compact.down")
+                                .foregroundStyle(muted)
+                                .frame(width: 44, height: 44)
+                        }.buttonStyle(.plain)
+                            .accessibilityLabel(arabic ? "إخفاء لوحة المفاتيح" : "Hide keyboard")
+                    }
                     Button(action: onSend) {
                         HStack(spacing: 6) {
                             if sending { ProgressView().tint(.white) }
@@ -1846,6 +1901,14 @@ private struct SocialCinemaLibraryView: View {
                     .contains { $0.localizedCaseInsensitiveContains(query) })
         }
     }
+    private func genreLabel(_ value: String) -> String {
+        let keys: [String: String] = ["drama": "genre_drama", "thriller": "genre_thriller",
+            "documentary": "genre_documentary", "comedy": "genre_comedy", "horror": "genre_horror",
+            "romance": "genre_romance", "animation": "genre_animation"]
+        guard let key = keys[value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()] else { return value }
+        return AppLanguageController.shared.localized(key)
+    }
+
     private var genres: [String] {
         Array(Set(movies.compactMap(\.genre) + films.compactMap(\.genre))).sorted()
     }
@@ -1878,7 +1941,7 @@ private struct SocialCinemaLibraryView: View {
                     HStack(spacing: 7) {
                         ForEach(genres, id: \.self) { item in
                             Button { genre = genre == item ? "" : item } label: {
-                                Text(item).font(.caption)
+                                Text(genreLabel(item)).font(.caption)
                                     .padding(.horizontal, 12).padding(.vertical, 8)
                                     .background(genre == item ? FilmilaColors.accentSubtle : FilmilaColors.surface, in: Capsule())
                                     .foregroundStyle(genre == item ? FilmilaColors.accent : FilmilaColors.textPrimary)
@@ -1905,7 +1968,7 @@ private struct SocialCinemaLibraryView: View {
                     NavigationLink {
                         FilmDetailView(filmId: film.id, container: container)
                     } label: {
-                        SocialMoviePoster(url: film.thumbnail_url, title: film.title, subtitle: film.genre)
+                        SocialMoviePoster(url: film.thumbnail_url, title: film.title, subtitle: film.genre.map(genreLabel))
                     }.buttonStyle(.plain)
                     .contextMenu {
                         NavigationLink {
@@ -1954,6 +2017,8 @@ private struct SocialCuratedMovieDetailView: View {
     @State private var authors: [UUID: SocialPublicCommentAuthor] = [:]
     @State private var impressionLoadGeneration = 0
     @State private var draft = ""
+    @FocusState private var impressionFocused: Bool
+    @State private var sendingImpression = false
     @State private var busy = false
     @State private var message: String?
 
@@ -2041,15 +2106,12 @@ private struct SocialCuratedMovieDetailView: View {
                         Text(tr("سجل الدخول من حسابك للمشاركة", "Sign in to share your thoughts"))
                             .font(.subheadline).foregroundStyle(FilmilaColors.textSecondary)
                     } else {
-                        TextEditor(text: $draft).scrollContentBackground(.hidden)
-                            .frame(height: 110).padding(8)
-                            .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 13))
-                        HStack {
-                            Text("\(draft.count)/1000").font(.caption).foregroundStyle(FilmilaColors.textSecondary)
-                            Spacer()
-                            Button(tr("انشر عن الفيلم", "Post impression")) { Task { await postImpression() } }
-                                .buttonStyle(.borderedProminent).tint(FilmilaColors.accent)
-                                .disabled(busy || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || draft.count > 1000)
+                        FilmilaReplyDock(text: $draft, focus: $impressionFocused,
+                            placeholder: tr("ما انطباعك عن الفيلم؟", "What did you think of the film?"),
+                            sendTitle: tr("نشر", "Post"), avatarURL: auth.displayAvatarURL,
+                            canSend: !busy && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && draft.count <= 1000,
+                            sending: sendingImpression, count: draft.count, limit: 1000) {
+                            Task { await postImpression() }
                         }
                     }
                 }
@@ -2066,7 +2128,7 @@ private struct SocialCuratedMovieDetailView: View {
                     CommentAuthorCard(
                         displayName: CommentIdentity.displayName([author?.display_name, own?.resolvedDisplayName]),
                         username: author?.username,
-                        avatarURL: socialPosterURL(author?.avatar_url) ?? own?.avatarUrl,
+                        avatarURL: isOwn ? auth.displayAvatarURL : socialPosterURL(author?.avatar_url),
                         createdAt: post.created_at.flatMap { socialCommentDate($0) },
                         content: post.content,
                         isOwn: isOwn
@@ -2075,6 +2137,7 @@ private struct SocialCuratedMovieDetailView: View {
             }
             .padding(20)
         }
+        .scrollDismissesKeyboard(.interactively)
         .background(FilmilaColors.background.ignoresSafeArea())
         .navigationTitle(movie.title).navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
@@ -2082,6 +2145,7 @@ private struct SocialCuratedMovieDetailView: View {
         .onChange(of: auth.session?.user.id) { _ in
             impressionLoadGeneration += 1
             posts = []; reactions = []; authors = [:]; draft = ""
+            impressionFocused = false
         }
         .task(id: auth.session?.user.id) { await load() }
     }
@@ -2138,7 +2202,8 @@ private struct SocialCuratedMovieDetailView: View {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, text.count <= 1000 else { return }
         busy = true
-        defer { busy = false }
+        sendingImpression = true
+        defer { busy = false; sendingImpression = false }
         do {
             struct NewImpression: Encodable { let user_id: UUID; let movie_id: UUID; let content: String }
             let client = SupabaseManager.shared.client
@@ -2147,6 +2212,8 @@ private struct SocialCuratedMovieDetailView: View {
                 .insert(NewImpression(user_id: uid, movie_id: movie.id, content: text)).execute()
             guard uid == auth.session?.user.id else { return }
             draft = ""
+            FilmilaComposerKeyboard.dismiss($impressionFocused)
+            sendingImpression = false
             await load()
         } catch {
             guard uid == auth.session?.user.id else { return }
@@ -2191,6 +2258,7 @@ private struct NativeSocialEngagement: View {
     @State private var draft = ""
     @State private var busy = false
     @State private var sendingReply = false
+    @State private var replySentRevision = 0
     @State private var error: String?
     private struct Like: Codable { let user_id: UUID }
     private struct Reply: Decodable, Identifiable { let id: UUID; let user_id: UUID; let content: String; let created_at: String? }
@@ -2210,19 +2278,29 @@ private struct NativeSocialEngagement: View {
     var body: some View {
         Group {
             if let detailHeader {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        detailHeader
-                        actions
-                        Divider()
-                        Text(tr("الردود والنقاش", "Replies and discussion")).font(.headline)
-                        replyList
-                        if auth.session == nil { errorView }
-                    }.padding(16)
-                }
-                .scrollDismissesKeyboard(.interactively)
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if auth.session != nil { composer }
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 12) {
+                            detailHeader
+                            actions
+                            Divider()
+                            Text(tr("الردود والنقاش", "Replies and discussion")).font(.headline)
+                            replyList
+                            Color.clear.frame(height: 1).id("social-replies-end")
+                            if auth.session == nil { errorView }
+                        }.padding(16)
+                    }
+                    .scrollDismissesKeyboard(.interactively)
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        if auth.session != nil { composer }
+                    }
+                    .task(id: replySentRevision) {
+                        guard replySentRevision > 0 else { return }
+                        // Wait for the keyboard inset, not for network activity.
+                        do { try await Task.sleep(nanoseconds: 250_000_000) } catch { return }
+                        guard !replyFocused, !Task.isCancelled else { return }
+                        proxy.scrollTo("social-replies-end", anchor: .bottom)
+                    }
                 }
             } else {
                 VStack(alignment: .leading, spacing: 10) {
@@ -2315,7 +2393,7 @@ private struct NativeSocialEngagement: View {
 
     private var replyList: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if !repliesReady && error == nil {
+            if !repliesReady && replies.isEmpty && error == nil {
                 ProgressView().frame(maxWidth: .infinity)
             } else if repliesReady && visibleReplies.isEmpty && detailHeader != nil {
                 Text(tr("كن أول من يشارك برأيه", "Be the first to reply")).font(.subheadline).foregroundStyle(FilmilaColors.textSecondary)
@@ -2428,10 +2506,11 @@ private struct NativeSocialEngagement: View {
             guard uid == auth.session?.user.id else { return }
             if draft.trimmingCharacters(in: .whitespacesAndNewlines) == content {
                 draft = ""
-                replyFocused = false
+                FilmilaComposerKeyboard.dismiss($replyFocused)
             }
             sendingReply = false
             await load()
+            if uid == auth.session?.user.id, repliesReady { replySentRevision += 1 }
             if uid == auth.session?.user.id, error != nil {
                 self.error = tr("تم إرسال الرد، لكن تعذر تحديث القائمة. أعد تحميل الردود.", "Reply sent, but the list could not refresh. Reload replies.")
             }
@@ -2622,7 +2701,6 @@ private struct SocialProfileImageEditor: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text(title).font(.filmilaDisplayMd)
                     GeometryReader { geo in
                         Group {
                             if let preview {

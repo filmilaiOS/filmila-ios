@@ -200,9 +200,11 @@ struct CachedAsyncImage: View {
         GeometryReader { geo in
             let target = max(geo.size.width, geo.size.height) * scale
             let pixels = target <= 192 ? 256 : (target <= 640 ? 768 : 2048)
+            // Reuse an already decoded rendition synchronously when navigating back.
+            let cachedImage = normalizedURLString.flatMap { FilmilaImageMemoryCache.shared.image(forKey: "\(pixels):\($0)") }
             ZStack {
-                if let currentImage {
-                    Image(uiImage: currentImage)
+                if let displayedImage = currentImage ?? cachedImage {
+                    Image(uiImage: displayedImage)
                         .resizable()
                         .aspectRatio(contentMode: contentMode)
                 } else if showPlaceholder {

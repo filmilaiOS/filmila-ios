@@ -129,3 +129,14 @@ extension AuthServiceTests {
         XCTAssertNil(SocialProfileMedia.url(nil))
     }
 }
+
+extension AuthServiceTests {
+    func testComposerReturnFinishesEditingWithoutChangingDraft() {
+        XCTAssertTrue(FilmilaComposerKeyboard.isReturn("مرحبا", "مرحبا\n"))
+        XCTAssertTrue(FilmilaComposerKeyboard.isReturn("Hello", "Hello\n"))
+        XCTAssertTrue(FilmilaComposerKeyboard.isReturn("", "\n"))
+        XCTAssertFalse(FilmilaComposerKeyboard.isReturn("Hello", "Hello\nWorld"))
+        XCTAssertFalse(FilmilaComposerKeyboard.isReturn("Hello", "Hello!"))
+        XCTAssertFalse(FilmilaComposerKeyboard.isReturn("Hello", ""))
+    }
+}

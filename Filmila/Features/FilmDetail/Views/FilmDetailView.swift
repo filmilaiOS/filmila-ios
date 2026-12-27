@@ -562,7 +562,7 @@ struct FilmDetailView: View {
                     Task {
                         if await vm.submitComment(text, viewer: viewer), viewer == auth.session?.user.id, commentDraft == text {
                             commentDraft = ""
-                            commentFocused = false
+                            FilmilaComposerKeyboard.dismiss($commentFocused)
                             commentSentRevision += 1
                         }
                     }

@@ -423,7 +423,7 @@ private struct ProfileLoggedOutView: View {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, Spacing.xl)
 
-                Button(String(localized: "auth_sign_in"), action: onLogIn)
+                Button(language.localized("auth_sign_in"), action: onLogIn)
                     .buttonStyle(FilmilaPrimaryButtonStyle())
                     .padding(.horizontal, Spacing.lg)
 
