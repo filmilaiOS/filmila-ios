@@ -157,3 +157,39 @@ extension AuthServiceTests {
         XCTAssertTrue(focused)
     }
 }
+
+extension AuthServiceTests {
+    @MainActor
+    func testDrawerLabelsFollowAppLanguageAndSwitchBack() {
+        let language = AppLanguageController.shared
+        let previousCode = language.code
+        let previousPreference = UserDefaults.standard.object(forKey: AppLanguage.storageKey)
+        defer {
+            language.select(previousCode)
+            UserDefaults.standard.set(previousPreference, forKey: AppLanguage.storageKey)
+        }
+
+        let labels: [(key: String, ar: String, en: String)] = [
+            ("shell_menu_open", "فتح القائمة", "Open menu"),
+            ("shell_menu_close", "إغلاق القائمة", "Close menu"),
+            ("shell_browse_heading", "تصفح", "Browse"),
+            ("shell_browse_films", "أفلام", "Films"),
+            ("shell_browse_genres", "الأنواع", "Genres"),
+            ("tab_watchlist", "مكتبتي", "My Library"),
+            ("tab_community", "المجتمع", "Community"),
+            ("tab_profile", "حسابي", "Profile"),
+            ("auth_sign_in", "تسجيل الدخول", "Sign In"),
+            ("shell_submit_film_title", "قدّم فيلمًا", "Submit a film"),
+            ("shell_submit_film_subtitle", "شارك عملك مع جمهور فيلميلا.", "Share your work with Filmila audiences.")
+        ]
+
+        for code in ["en", "ar", "en"] {
+            language.select(code)
+            XCTAssertEqual(language.code, code)
+            XCTAssertEqual(language.layoutDirection, code == "ar" ? .rightToLeft : .leftToRight)
+            for label in labels {
+                XCTAssertEqual(language.localized(label.key), code == "ar" ? label.ar : label.en, label.key)
+            }
+        }
+    }
+}

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct HomeView: View {
     @EnvironmentObject private var auth: AuthService
+    @ObservedObject private var language = AppLanguageController.shared
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -10,15 +11,18 @@ struct HomeView: View {
     @State private var featuredIndex = 0
     @StateObject private var vm: HomeViewModel
     @Binding private var selectedBrowseTab: HomeBrowseTab
+    let isDrawerOpen: Bool
     var onWatchlistAuthRequired: () -> Void
 
     init(
         container: AppContainer,
         selectedBrowseTab: Binding<HomeBrowseTab> = .constant(.films),
+        isDrawerOpen: Bool = false,
         onWatchlistAuthRequired: @escaping () -> Void = {}
     ) {
         _vm = StateObject(wrappedValue: HomeViewModel(container: container))
         _selectedBrowseTab = selectedBrowseTab
+        self.isDrawerOpen = isDrawerOpen
         self.onWatchlistAuthRequired = onWatchlistAuthRequired
     }
 
@@ -33,7 +37,7 @@ struct HomeView: View {
                             .font(.filmilaBody)
                             .foregroundStyle(FilmilaColors.destructive)
                             .multilineTextAlignment(.center)
-                        Button(String(localized: "home_retry")) {
+                        Button(language.localized("home_retry")) {
                             Task { await vm.loadAll(viewer: auth.session?.user.id, forceRefresh: true) }
                         }
                         .font(.filmilaBodyMedium)
@@ -54,12 +58,12 @@ struct HomeView: View {
         .refreshable {
             await vm.loadAll(viewer: auth.session?.user.id, forceRefresh: true)
         }
-        .task(id: "\(scenePhase == .active)-\(selectedBrowseTab == .films)-\(vm.featured.count)-\(featuredIndex)-\(isDraggingHero)-\(reduceMotion)") {
+        .task(id: "\(scenePhase == .active)-\(selectedBrowseTab == .films)-\(vm.featured.count)-\(featuredIndex)-\(isDraggingHero)-\(reduceMotion)-\(isDrawerOpen)") {
             guard scenePhase == .active, selectedBrowseTab == .films,
-                  vm.featured.count > 1, !isDraggingHero, !reduceMotion else { return }
+                  vm.featured.count > 1, !isDraggingHero, !reduceMotion, !isDrawerOpen else { return }
             do { try await Task.sleep(for: .seconds(8)) }
             catch { return }
-            guard !Task.isCancelled, vm.featured.count > 1, !isDraggingHero else { return }
+            guard !Task.isCancelled, vm.featured.count > 1, !isDraggingHero, !isDrawerOpen else { return }
             withAnimation(.easeInOut(duration: 0.45)) {
                 featuredIndex = (featuredIndex + 1) % vm.featured.count
             }
@@ -75,19 +79,19 @@ struct HomeView: View {
         case .films:
             filmsHomeContent
         case .collections:
-            ComingSoonView(title: String(localized: "shell_browse_collections"))
+            ComingSoonView(title: language.localized("shell_browse_collections"))
         case .genres:
             Button {
                 selectedGenre = nil
                 selectedBrowseTab = .films
             } label: {
-                Label(String(localized: "tab_home"), systemImage: "chevron.backward")
+                Label(language.localized("tab_home"), systemImage: "chevron.backward")
                     .frame(minHeight: 44)
             }
             .padding(.horizontal, Spacing.lg)
             genresBrowseContent
         case .moods:
-            ComingSoonView(title: String(localized: "shell_browse_moods"))
+            ComingSoonView(title: language.localized("shell_browse_moods"))
         }
     }
 
@@ -124,7 +128,7 @@ struct HomeView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(String(format: String(localized: "film_position"), featuredIndex + 1, vm.featured.count)))
+                .accessibilityLabel(Text(String(format: language.localized("film_position"), featuredIndex + 1, vm.featured.count)))
                 }
             }
         }
@@ -137,8 +141,8 @@ struct HomeView: View {
         }
 
         if !vm.isLoading && vm.error == nil && vm.featured.isEmpty && vm.recentlyAdded.isEmpty && vm.trending.isEmpty {
-            Text(String(localized: "catalog_empty")).padding(Spacing.lg)
-            Button(String(localized: "home_retry")) { Task { await vm.loadAll(viewer: auth.session?.user.id) } }
+            Text(language.localized("catalog_empty")).padding(Spacing.lg)
+            Button(language.localized("home_retry")) { Task { await vm.loadAll(viewer: auth.session?.user.id) } }
                 .frame(minHeight: 44).padding(.horizontal, Spacing.lg)
         }
 
@@ -148,7 +152,7 @@ struct HomeView: View {
         )
 
         FilmRowSection(
-            title: String(localized: "home_trending"),
+            title: language.localized("home_trending"),
             films: vm.popular,
             averageRatingByFilmId: vm.averageRatingByFilmId
         )
@@ -157,14 +161,14 @@ struct HomeView: View {
     @ViewBuilder
     private var genresBrowseContent: some View {
         VStack(alignment: .leading, spacing: Spacing.md) {
-            FilmilaSectionHeader(title: String(localized: "shell_browse_genres"))
+            FilmilaSectionHeader(title: language.localized("shell_browse_genres"))
 
             let genres = Array(
                 Set(vm.recentlyAdded.compactMap { $0.genre?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })
             ).sorted()
 
             if genres.isEmpty, !vm.isLoading {
-                Text(String(localized: "genres_empty"))
+                Text(language.localized("genres_empty"))
                     .font(.filmilaBody)
                     .foregroundStyle(FilmilaColors.textSecondary)
                     .padding(.horizontal, Spacing.lg)

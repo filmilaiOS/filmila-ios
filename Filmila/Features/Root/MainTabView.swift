@@ -114,6 +114,7 @@ struct MainTabView: View {
                     HomeView(
                         container: container,
                         selectedBrowseTab: $homeBrowseTab,
+                        isDrawerOpen: isDrawerOpen,
                         onWatchlistAuthRequired: { authSheet = .login }
                     )
                 }
@@ -245,11 +246,11 @@ struct MainTabView: View {
                 set: { if !$0 { comingSoonTitle = nil } }
             )
         ) {
-            Button(String(localized: "common_cancel"), role: .cancel) {
+            Button(language.localized("common_cancel"), role: .cancel) {
                 comingSoonTitle = nil
             }
         } message: {
-            Text(String(localized: "shell_coming_soon_body"))
+            Text(language.localized("shell_coming_soon_body"))
         }
     }
 
@@ -317,7 +318,7 @@ struct MainTabView: View {
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(String(localized: "common_cancel")) {
+                    Button(language.localized("common_cancel")) {
                         authSheet = nil
                         linkedFilmAuth = nil
                     }
@@ -373,7 +374,7 @@ struct MainTabView: View {
             homeBrowseTab = .moods
             selectedTab = MainTabTag.home
         case .themes:
-            comingSoonTitle = String(localized: "shell_browse_themes")
+            comingSoonTitle = language.localized("shell_browse_themes")
         case .myList:
             presentedFilm = nil
             selectedTab = MainTabTag.watchlist
@@ -384,11 +385,11 @@ struct MainTabView: View {
                 UIApplication.shared.open(url)
             }
         case .about:
-            comingSoonTitle = String(localized: "shell_about_filmila")
+            comingSoonTitle = language.localized("shell_about_filmila")
         case .partners:
-            comingSoonTitle = String(localized: "shell_partners")
+            comingSoonTitle = language.localized("shell_partners")
         case .help:
-            comingSoonTitle = String(localized: "shell_help_center")
+            comingSoonTitle = language.localized("shell_help_center")
         case .profile:
             selectedTab = MainTabTag.profile
         }

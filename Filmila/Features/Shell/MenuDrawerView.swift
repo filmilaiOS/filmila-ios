@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MenuDrawerView: View {
     @EnvironmentObject private var auth: AuthService
+    @ObservedObject private var language = AppLanguageController.shared
     @Environment(\.shellNavigation) private var shellNavigation
 
     let onClose: () -> Void
@@ -17,7 +18,7 @@ struct MenuDrawerView: View {
                         .frame(width: 44, height: 44)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(Text(String(localized: "shell_menu_close")))
+                .accessibilityLabel(Text(language.localized("shell_menu_close")))
             }
             .padding(.horizontal, Spacing.lg)
             .padding(.top, Spacing.md)
@@ -51,7 +52,7 @@ struct MenuDrawerView: View {
                 onClose()
                 shellNavigation.presentLogin()
             } label: {
-                Text(String(localized: "auth_sign_in"))
+                Text(language.localized("auth_sign_in"))
                     .font(.filmilaBodyMedium)
             }
             .buttonStyle(FilmilaWhiteButtonStyle())
@@ -62,23 +63,23 @@ struct MenuDrawerView: View {
 
     private var browseSection: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
-            Text(String(localized: "shell_browse_heading"))
+            Text(language.localized("shell_browse_heading"))
                 .font(.filmilaLabel)
                 .foregroundStyle(FilmilaColors.textMuted)
                 .tracking(1.6)
                 .padding(.bottom, Spacing.xs)
 
-            drawerLink(String(localized: "shell_browse_films")) {
+            drawerLink(language.localized("shell_browse_films")) {
                 shellNavigation.navigateBrowse(.films)
             }
-            drawerLink(String(localized: "shell_browse_genres")) {
+            drawerLink(language.localized("shell_browse_genres")) {
                 shellNavigation.navigateBrowse(.genres)
             }
-            drawerLink(String(localized: "shell_browse_my_list")) {
+            drawerLink(language.localized("tab_watchlist")) {
                 shellNavigation.navigateBrowse(.myList)
             }
 #if DEBUG
-            drawerLink(String(localized: "tab_community")) {
+            drawerLink(language.localized("tab_community")) {
                 shellNavigation.navigateBrowse(.community)
             }
 #endif
@@ -91,10 +92,10 @@ struct MenuDrawerView: View {
             shellNavigation.navigateBrowse(.submitFilm)
         } label: {
             VStack(alignment: .leading, spacing: Spacing.xs) {
-                Text(String(localized: "shell_submit_film_title"))
+                Text(language.localized("shell_submit_film_title"))
                     .font(.filmilaBodyMedium)
                     .foregroundStyle(FilmilaColors.textPrimary)
-                Text(String(localized: "shell_submit_film_subtitle"))
+                Text(language.localized("shell_submit_film_subtitle"))
                     .font(.filmilaCaption)
                     .foregroundStyle(FilmilaColors.textSecondary)
                     .multilineTextAlignment(.leading)
@@ -114,7 +115,7 @@ struct MenuDrawerView: View {
     private var footerSection: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
             if auth.session != nil {
-                drawerLink(String(localized: "tab_profile")) {
+                drawerLink(language.localized("tab_profile")) {
                     shellNavigation.navigateBrowse(.profile)
                 }
             }

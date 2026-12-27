@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AppHeaderView: View {
     @EnvironmentObject private var auth: AuthService
+    @ObservedObject private var language = AppLanguageController.shared
     @Environment(\.mainTabSelection) private var mainTabSelection
     @Environment(\.shellNavigation) private var shellNavigation
 
@@ -26,14 +27,14 @@ struct AppHeaderView: View {
             }
             .buttonStyle(.plain)
             .frame(minHeight: 44)
-            .accessibilityLabel(Text(String(localized: "shell_menu_open")))
+            .accessibilityLabel(Text(language.localized("shell_menu_open")))
 
             Spacer(minLength: 0)
 
             headerIconButton(systemName: "magnifyingglass") {
                 mainTabSelection?.wrappedValue = TabIndex.search
             }
-            .accessibilityLabel(Text(String(localized: "tab_search")))
+            .accessibilityLabel(Text(language.localized("tab_search")))
 
             Button {
                 if auth.session != nil {
@@ -45,7 +46,7 @@ struct AppHeaderView: View {
                 headerProfileAvatar
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(Text(String(localized: "tab_profile")))
+            .accessibilityLabel(Text(language.localized("tab_profile")))
         }
         .padding(.horizontal, Spacing.lg)
         .padding(.top, Spacing.sm)

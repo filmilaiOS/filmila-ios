@@ -22,6 +22,8 @@ struct AppShellView<Content: View>: View {
                     content()
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .allowsHitTesting(!isDrawerOpen)
+                .accessibilityHidden(isDrawerOpen)
 
                 if isDrawerOpen {
                     Color.black.opacity(0.55)
