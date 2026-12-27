@@ -140,3 +140,20 @@ extension AuthServiceTests {
         XCTAssertFalse(FilmilaComposerKeyboard.isReturn("Hello", ""))
     }
 }
+
+
+extension AuthServiceTests {
+    @MainActor
+    func testRootTabBarHidesOnlyForDrawerOrRootEditing() {
+        XCTAssertTrue(RootTabKeyboardFocusKey.showsBar(drawerOpen: false, editing: false))
+        XCTAssertFalse(RootTabKeyboardFocusKey.showsBar(drawerOpen: true, editing: false))
+        XCTAssertFalse(RootTabKeyboardFocusKey.showsBar(drawerOpen: false, editing: true))
+        XCTAssertFalse(RootTabKeyboardFocusKey.showsBar(drawerOpen: true, editing: true))
+        var focused = RootTabKeyboardFocusKey.defaultValue
+        RootTabKeyboardFocusKey.reduce(value: &focused, nextValue: { false })
+        XCTAssertFalse(focused)
+        RootTabKeyboardFocusKey.reduce(value: &focused, nextValue: { true })
+        RootTabKeyboardFocusKey.reduce(value: &focused, nextValue: { false })
+        XCTAssertTrue(focused)
+    }
+}

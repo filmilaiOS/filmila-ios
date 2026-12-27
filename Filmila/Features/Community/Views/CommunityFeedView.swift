@@ -92,6 +92,7 @@ struct CommunityFeedView: View {
     private enum ExploreFilter: CaseIterable { case all, posts, accounts, movies }
     @State private var exploreFilter: ExploreFilter = .all
     @State private var exploreQuery = ""
+    @FocusState private var exploreFocused: Bool
     @State private var visibleLimit = 15
     @State private var followingOnly = false
     @State private var followingIDs: Set<UUID> = []
@@ -332,7 +333,7 @@ struct CommunityFeedView: View {
                     }.accessibilityLabel(tr("نشاطي السينمائي", "My cinema activity"))
                 }
                 Button { section = .explore } label: {
-                    Image(systemName: "person.2.magnifyingglass").font(.system(size: 16, weight: .medium)).foregroundStyle(FilmilaColors.textPrimary).frame(width: 44, height: 44)
+                    Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .medium)).foregroundStyle(FilmilaColors.textPrimary).frame(width: 44, height: 44)
                         .background(FilmilaColors.surfaceElevated, in: Circle())
                         .overlay(Circle().strokeBorder(FilmilaColors.cardBorder))
                 }.accessibilityLabel(tr("استكشف المجتمع", "Explore community"))
@@ -678,6 +679,10 @@ struct CommunityFeedView: View {
             HStack {
                 Image(systemName: "magnifyingglass").foregroundStyle(FilmilaColors.textSecondary)
                 TextField(tr("ابحث عن حساب، فيلم أو منشور", "Search accounts, films or posts"), text: $exploreQuery)
+                    .focused($exploreFocused)
+                    .preference(key: RootTabKeyboardFocusKey.self, value: exploreFocused)
+                    .submitLabel(.search)
+                    .onSubmit { exploreFocused = false }
                     .autocorrectionDisabled()
                 if !exploreQuery.isEmpty {
                     Button { exploreQuery = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(FilmilaColors.textSecondary) }
@@ -1710,13 +1715,17 @@ struct FilmilaReplyDock: View {
     var count: Int
     var limit: Int
     var readingPaper = false
+    var resetRevision: Int
+    var focusRequest: Int
     var onSend: () -> Void
     @Environment(\.locale) private var locale
     @State private var previousText = ""
+    @State private var isEditing = false
 
     init(text: Binding<String>, focus: FocusState<Bool>.Binding, placeholder: String,
          sendTitle: String, avatarURL: String?, canSend: Bool, sending: Bool,
-         count: Int, limit: Int, readingPaper: Bool = false, onSend: @escaping () -> Void) {
+         count: Int, limit: Int, readingPaper: Bool = false, resetRevision: Int = 0,
+         focusRequest: Int = 0, onSend: @escaping () -> Void) {
         self._text = text
         self.focus = focus
         self.placeholder = placeholder
@@ -1727,12 +1736,20 @@ struct FilmilaReplyDock: View {
         self.count = count
         self.limit = limit
         self.readingPaper = readingPaper
+        self.resetRevision = resetRevision
+        self.focusRequest = focusRequest
         self.onSend = onSend
     }
 
     private var arabic: Bool { locale.language.languageCode?.identifier == "ar" }
 
-    private var expanded: Bool { focus.wrappedValue || !text.isEmpty || sending }
+    private var expanded: Bool { isEditing || !text.isEmpty || sending }
+
+    @MainActor
+    private func endEditing() {
+        if focus.wrappedValue { FilmilaComposerKeyboard.dismiss(focus) }
+        isEditing = false
+    }
     private var ink: Color { readingPaper ? FilmilaColors.readingInk : FilmilaColors.textPrimary }
     private var muted: Color { readingPaper ? FilmilaColors.readingMuted : FilmilaColors.textSecondary }
     private var border: Color { readingPaper ? FilmilaColors.readingBorder : FilmilaColors.cardBorder }
@@ -1745,27 +1762,46 @@ struct FilmilaReplyDock: View {
                         .frame(width: 32, height: 32).clipShape(Circle())
                         .accessibilityHidden(true)
                 }
-                TextField("", text: $text, prompt: Text(placeholder).foregroundColor(muted), axis: .vertical)
-                    .font(.filmilaBody)
-                    .foregroundStyle(ink)
-                    .textFieldStyle(.plain)
-                    .lineLimit(1...5)
-                    .focused(focus)
-                    .submitLabel(.done)
-                    .onSubmit { FilmilaComposerKeyboard.dismiss(focus) }
-                    .onAppear { previousText = text }
-                    .onChange(of: text) { current in
-                        let previous = previousText
-                        previousText = current
-                        if focus.wrappedValue && FilmilaComposerKeyboard.isReturn(previous, current) {
-                            previousText = previous
-                            text = previous
-                            FilmilaComposerKeyboard.dismiss(focus)
+                if isEditing {
+                    TextField("", text: $text, prompt: Text(placeholder).foregroundColor(muted), axis: .vertical)
+                        .font(.filmilaBody)
+                        .foregroundStyle(ink)
+                        .textFieldStyle(.plain)
+                        .lineLimit(1...5)
+                        .focused(focus)
+                        .submitLabel(.done)
+                        .onSubmit { endEditing() }
+                        .onAppear { previousText = text }
+                        .task {
+                            // Focus only once the newly mounted editor can receive it.
+                            await Task.yield()
+                            guard isEditing, !Task.isCancelled else { return }
+                            focus.wrappedValue = true
                         }
+                        .onChange(of: text) { current in
+                            let previous = previousText
+                            previousText = current
+                            if focus.wrappedValue && FilmilaComposerKeyboard.isReturn(previous, current) {
+                                previousText = previous
+                                text = previous
+                                endEditing()
+                            }
+                        }
+                        .accessibilityLabel(placeholder)
+                        .frame(minHeight: 28)
+                } else {
+                    Button { isEditing = true } label: {
+                        Text(text.isEmpty ? placeholder : text)
+                            .font(.filmilaBody)
+                            .foregroundStyle(text.isEmpty ? muted : ink)
+                            .lineLimit(5)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
                     }
-                    .disabled(sending)
+                    .buttonStyle(.plain)
                     .accessibilityLabel(placeholder)
-                    .frame(minHeight: 28)
+                }
             }
             if expanded {
                 HStack(spacing: 8) {
@@ -1773,9 +1809,9 @@ struct FilmilaReplyDock: View {
                         .foregroundStyle(count > limit ? FilmilaColors.destructive : muted)
                         .accessibilityLabel("\(count) / \(limit)")
                     Spacer(minLength: 0)
-                    if focus.wrappedValue {
+                    if isEditing {
                         Button {
-                            FilmilaComposerKeyboard.dismiss(focus)
+                            endEditing()
                         } label: {
                             Image(systemName: "keyboard.chevron.compact.down")
                                 .foregroundStyle(muted)
@@ -1801,6 +1837,15 @@ struct FilmilaReplyDock: View {
         .background(readingPaper ? Color.white : FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: expanded ? 18 : 24))
         .overlay(RoundedRectangle(cornerRadius: expanded ? 18 : 24)
             .strokeBorder(expanded && !readingPaper ? FilmilaColors.cinemaCyan.opacity(0.35) : border))
+        .onChange(of: resetRevision) { _ in endEditing() }
+        .onChange(of: focusRequest) { _ in isEditing = true }
+        .onChange(of: focus.wrappedValue) { focused in
+            if !focused { isEditing = false }
+        }
+        .onDisappear {
+            isEditing = false
+            focus.wrappedValue = false
+        }
     }
 }
 
@@ -1864,6 +1909,7 @@ private struct SocialCinemaLibraryView: View {
     @State private var films: [SocialAvailableFilm] = []
     @State private var filter: Filter = .weekly
     @State private var query = ""
+    @FocusState private var queryFocused: Bool
     @State private var genre = ""
     @State private var isLoading = false
     @State private var errorMessage: String?
@@ -1918,6 +1964,10 @@ private struct SocialCinemaLibraryView: View {
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass").foregroundStyle(FilmilaColors.textSecondary)
                 TextField(tr("ابحث عن أي فيلم أو مخرج", "Search films and directors"), text: $query)
+                    .focused($queryFocused)
+                    .preference(key: RootTabKeyboardFocusKey.self, value: queryFocused)
+                    .submitLabel(.search)
+                    .onSubmit { queryFocused = false }
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
             }
@@ -2018,6 +2068,7 @@ private struct SocialCuratedMovieDetailView: View {
     @State private var impressionLoadGeneration = 0
     @State private var draft = ""
     @FocusState private var impressionFocused: Bool
+    @State private var impressionEditorRevision = 0
     @State private var sendingImpression = false
     @State private var busy = false
     @State private var message: String?
@@ -2110,7 +2161,7 @@ private struct SocialCuratedMovieDetailView: View {
                             placeholder: tr("ما انطباعك عن الفيلم؟", "What did you think of the film?"),
                             sendTitle: tr("نشر", "Post"), avatarURL: auth.displayAvatarURL,
                             canSend: !busy && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && draft.count <= 1000,
-                            sending: sendingImpression, count: draft.count, limit: 1000) {
+                            sending: sendingImpression, count: draft.count, limit: 1000, resetRevision: impressionEditorRevision) {
                             Task { await postImpression() }
                         }
                     }
@@ -2211,8 +2262,10 @@ private struct SocialCuratedMovieDetailView: View {
             try await client.from("social_posts")
                 .insert(NewImpression(user_id: uid, movie_id: movie.id, content: text)).execute()
             guard uid == auth.session?.user.id else { return }
-            draft = ""
-            FilmilaComposerKeyboard.dismiss($impressionFocused)
+            if draft.trimmingCharacters(in: .whitespacesAndNewlines) == text {
+                draft = ""
+                impressionEditorRevision += 1
+            }
             sendingImpression = false
             await load()
         } catch {
@@ -2259,6 +2312,8 @@ private struct NativeSocialEngagement: View {
     @State private var busy = false
     @State private var sendingReply = false
     @State private var replySentRevision = 0
+    @State private var replyEditorRevision = 0
+    @State private var replyFocusRequest = 0
     @State private var error: String?
     private struct Like: Codable { let user_id: UUID }
     private struct Reply: Decodable, Identifiable { let id: UUID; let user_id: UUID; let content: String; let created_at: String? }
@@ -2373,8 +2428,9 @@ private struct NativeSocialEngagement: View {
                 .accessibilityLabel(tr("إعجاب", "Like"))
                 .accessibilityValue(Text(String(likes.count)))
             Button {
-                if detailHeader != nil { replyFocused = auth.session != nil }
-                else if let onOpen { onOpen() }
+                if detailHeader != nil {
+                    if auth.session != nil { replyFocusRequest += 1 }
+                } else if let onOpen { onOpen() }
                 else { expanded.toggle() }
             } label: {
                 HStack { Image(systemName: "bubble"); if visibleReplyCount > 0 { Text(String(visibleReplyCount)) } }
@@ -2421,7 +2477,8 @@ private struct NativeSocialEngagement: View {
             FilmilaReplyDock(text: $draft, focus: $replyFocused,
                 placeholder: tr("اكتب ردك…", "Write a reply…"),
                 sendTitle: tr("رد", "Reply"), avatarURL: auth.displayAvatarURL,
-                canSend: canSend, sending: sendingReply, count: draft.count, limit: 1000) {
+                canSend: canSend, sending: sendingReply, count: draft.count, limit: 1000,
+                resetRevision: replyEditorRevision, focusRequest: replyFocusRequest) {
                 Task { await send() }
             }
         }
@@ -2506,7 +2563,7 @@ private struct NativeSocialEngagement: View {
             guard uid == auth.session?.user.id else { return }
             if draft.trimmingCharacters(in: .whitespacesAndNewlines) == content {
                 draft = ""
-                FilmilaComposerKeyboard.dismiss($replyFocused)
+                replyEditorRevision += 1
             }
             sendingReply = false
             await load()

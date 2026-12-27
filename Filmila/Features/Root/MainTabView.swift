@@ -6,6 +6,36 @@ private struct PresentedFilm: Identifiable {
     let id: Int
 }
 
+// Only text inputs on the visible tab root may hide its custom bar.
+// Keyboard notifications from modal presentations (including the player) are
+// not a reliable indication of whether a root editor is active.
+struct RootTabKeyboardFocusKey: PreferenceKey {
+    static let defaultValue = false
+    static func showsBar(drawerOpen: Bool, editing: Bool) -> Bool {
+        !drawerOpen && !editing
+    }
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
+    }
+}
+
+private struct FilmilaRootTabChrome<Bar: View>: ViewModifier {
+    let drawerOpen: Bool
+    let selected: Bool
+    let bar: Bar
+    @State private var editing = false
+
+    func body(content: Content) -> some View {
+        content
+            .onPreferenceChange(RootTabKeyboardFocusKey.self) { editing = $0 }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if RootTabKeyboardFocusKey.showsBar(drawerOpen: drawerOpen, editing: editing) { bar }
+            }
+            .onChange(of: selected) { if !$0 { editing = false } }
+            .onDisappear { editing = false }
+    }
+}
+
 private enum MainTabTag {
     static let home = 0
     static let search = 1
@@ -31,7 +61,6 @@ struct MainTabView: View {
     @State private var comingSoonTitle: String?
     @State private var presentedFilm: PresentedFilm?
     @State private var externalSearchQuery: String?
-    @State private var keyboardVisible = false
 
     init(container: AppContainer, selectedTab: Binding<Int>) {
         self.container = container
@@ -88,7 +117,7 @@ struct MainTabView: View {
                         onWatchlistAuthRequired: { authSheet = .login }
                     )
                 }
-                .safeAreaInset(edge: .bottom, spacing: 0) { rootTabBar }
+                .modifier(FilmilaRootTabChrome(drawerOpen: isDrawerOpen, selected: selectedTab == MainTabTag.home, bar: filmilaTabBar))
                 .toolbar(.hidden, for: .tabBar)
             }
             .tabItem {
@@ -107,7 +136,7 @@ struct MainTabView: View {
                         )
                     )
                 }
-                .safeAreaInset(edge: .bottom, spacing: 0) { rootTabBar }
+                .modifier(FilmilaRootTabChrome(drawerOpen: isDrawerOpen, selected: selectedTab == MainTabTag.search, bar: filmilaTabBar))
                 .toolbar(.hidden, for: .tabBar)
             }
             .tabItem {
@@ -122,7 +151,7 @@ struct MainTabView: View {
                         .id(auth.session?.user.id)
                         .toolbar(.hidden, for: .navigationBar)
                 }
-                .safeAreaInset(edge: .bottom, spacing: 0) { rootTabBar }
+                .modifier(FilmilaRootTabChrome(drawerOpen: isDrawerOpen, selected: selectedTab == MainTabTag.community, bar: filmilaTabBar))
                 .toolbar(.hidden, for: .tabBar)
             }
             .tabItem {
@@ -140,7 +169,7 @@ struct MainTabView: View {
                     )
                     .id(auth.session?.user.id)
                 }
-                .safeAreaInset(edge: .bottom, spacing: 0) { rootTabBar }
+                .modifier(FilmilaRootTabChrome(drawerOpen: isDrawerOpen, selected: selectedTab == MainTabTag.watchlist, bar: filmilaTabBar))
                 .toolbar(.hidden, for: .tabBar)
             }
             .tabItem {
@@ -156,7 +185,7 @@ struct MainTabView: View {
                         onCreateAccount: { authSheet = .register }
                     )
                 }
-                .safeAreaInset(edge: .bottom, spacing: 0) { rootTabBar }
+                .modifier(FilmilaRootTabChrome(drawerOpen: isDrawerOpen, selected: selectedTab == MainTabTag.profile, bar: filmilaTabBar))
                 .toolbar(.hidden, for: .tabBar)
             }
             .tabItem {
@@ -168,12 +197,7 @@ struct MainTabView: View {
         .background(FilmilaColors.background.ignoresSafeArea())
         .tint(FilmilaColors.accent)
         .toolbar(.hidden, for: .tabBar)
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-            keyboardVisible = true
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            keyboardVisible = false
-        }
+        .onChange(of: selectedTab) { _ in isDrawerOpen = false }
         .environment(\.mainTabSelection, $selectedTab)
         .environment(\.shellNavigation, shellNavigation)
         .onChange(of: auth.session?.user.id) { userId in
@@ -226,15 +250,6 @@ struct MainTabView: View {
             }
         } message: {
             Text(String(localized: "shell_coming_soon_body"))
-        }
-    }
-
-    // Each navigation root owns its own chrome. Pushed destinations cannot
-    // inherit a parent-level overlay, even during keyboard or back transitions.
-    @ViewBuilder
-    private var rootTabBar: some View {
-        if !isDrawerOpen && !keyboardVisible {
-            filmilaTabBar
         }
     }
 

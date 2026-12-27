@@ -250,6 +250,7 @@ struct SearchView: View {
                 .foregroundStyle(FilmilaColors.textMuted)
             TextField(language.localized("search_field_placeholder_v2"), text: $vm.query)
                 .focused($searchFocused)
+                .preference(key: RootTabKeyboardFocusKey.self, value: searchFocused)
                 .textFieldStyle(.plain)
                 .foregroundStyle(FilmilaColors.textPrimary)
                 .font(.filmilaBody)

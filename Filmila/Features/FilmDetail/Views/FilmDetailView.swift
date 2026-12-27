@@ -557,12 +557,11 @@ struct FilmDetailView: View {
                     placeholder: language.localized("detail_comment_placeholder"),
                     sendTitle: language.prefersArabic ? "تعليق" : "Comment",
                     avatarURL: auth.displayAvatarURL, canSend: canSendComment,
-                    sending: vm.sendingComment, count: commentCharacterCount, limit: 1000) {
+                    sending: vm.sendingComment, count: commentCharacterCount, limit: 1000, resetRevision: commentSentRevision) {
                     let text = commentDraft
                     Task {
                         if await vm.submitComment(text, viewer: viewer), viewer == auth.session?.user.id, commentDraft == text {
                             commentDraft = ""
-                            FilmilaComposerKeyboard.dismiss($commentFocused)
                             commentSentRevision += 1
                         }
                     }

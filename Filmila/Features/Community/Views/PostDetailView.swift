@@ -126,9 +126,11 @@ struct PostDetailView: View {
             }
         }
         .background(pageBackground.ignoresSafeArea())
-        .toolbarBackground(pageBackground, for: .navigationBar)
+        // Keep the system status and navigation controls legible in the dark shell;
+        // only the article body uses reading paper.
+        .toolbarBackground(FilmilaColors.background, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
-        .toolbarColorScheme(readingArticle ? .light : .dark, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
         .task(id: vm.comments.compactMap(\.authorId) + [vm.post?.authorId].compactMap { $0 }) { await loadAvatars() }
         .navigationTitle(vm.post?.isFilmClub == true ? Text("community_film_club_title") : Text("community_discussion_title"))
         .toolbar {
@@ -356,14 +358,13 @@ struct PostDetailView: View {
                     placeholder: vm.post?.isFilmClub == true ? tr("شارك برأيك في الفيلم…", "Share your thoughts…") : language.localized("community_write_comment"),
                     sendTitle: tr("تعليق", "Comment"), avatarURL: auth.displayAvatarURL,
                     canSend: !vm.isSubmittingComment && !commentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && commentDraft.count <= 2000,
-                    sending: vm.isSubmittingComment, count: commentDraft.count, limit: 2000, readingPaper: readingArticle) {
+                    sending: vm.isSubmittingComment, count: commentDraft.count, limit: 2000, readingPaper: readingArticle, resetRevision: sentRevision) {
                     let text = commentDraft
                     let viewer = auth.session?.user.id
                     Task {
                         let submitted = await vm.submitComment(text, viewer: viewer)
                         if submitted, viewer == auth.session?.user.id, commentDraft == text {
                             commentDraft = ""
-                            FilmilaComposerKeyboard.dismiss($isCommentFocused)
                             sentRevision += 1
                         }
                     }
