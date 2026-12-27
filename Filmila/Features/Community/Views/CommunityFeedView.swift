@@ -3263,10 +3263,19 @@ private struct NativePublicCinemaProfile: View {
                         }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 12)
                             .overlay(alignment: .bottom) { Divider() }
                     }
-                } else if error == nil { ProgressView() }
+                } else if error == nil {
+                    ProgressView()
+                        .accessibilityLabel(Text(tr("جارٍ تحميل الملف السينمائي", "Loading cinema profile")))
+                        .frame(maxWidth: .infinity, alignment: .center)
+                }
                 if let error { Text(error).font(.caption).foregroundStyle(.secondary) }
-            }.padding(20)
-        }.background(FilmilaColors.background).navigationTitle(tr("الملف السينمائي", "Cinema profile"))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(20)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(FilmilaColors.background.ignoresSafeArea())
+        .navigationTitle(tr("الملف السينمائي", "Cinema profile"))
             .navigationBarTitleDisplayMode(.inline)
             .sheet(isPresented: $editing, onDismiss: { Task { await load() } }) {
                 NavigationStack { NativeCinemaProfile(presentedAsSheet: true, startEditing: true) }
