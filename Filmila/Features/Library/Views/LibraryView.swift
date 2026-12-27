@@ -11,7 +11,7 @@ struct LibraryView: View {
     @StateObject private var homeVM: HomeViewModel
     @EnvironmentObject private var auth: AuthService
     @Environment(\.container) private var container
-    @Environment(\.mainTabSelection) private var mainTabSelection
+    @Environment(\.shellNavigation) private var shellNavigation
 
     var onCreateAccount: () -> Void = {}
     var onLogIn: () -> Void = {}
@@ -141,9 +141,7 @@ struct LibraryView: View {
         let count = itemCount(for: tab)
 
         return Button {
-            withAnimation(.easeInOut(duration: 0.22)) {
-                vm.selectedTab = tab
-            }
+            vm.selectedTab = tab
         } label: {
             VStack(spacing: 8) {
                 HStack(spacing: 4) {
@@ -161,7 +159,7 @@ struct LibraryView: View {
                 .frame(maxWidth: .infinity, minHeight: 44)
                 Rectangle()
                     .fill(isSelected ? FilmilaColors.accent : FilmilaColors.cardBorder)
-                    .frame(height: isSelected ? 3 : 1)
+                    .frame(height: 2)
             }
             .contentShape(Rectangle())
         }
@@ -289,7 +287,7 @@ struct LibraryView: View {
     }
 
     private func browseFilms() {
-        mainTabSelection?.wrappedValue = 0
+        shellNavigation.navigateBrowse(.films)
     }
 }
 

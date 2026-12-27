@@ -309,6 +309,7 @@ struct CommunityFeedView: View {
         }
         .sheet(isPresented: $showingProfile, onDismiss: { Task { await loadSocial() } }) {
             NavigationStack { NativeCinemaProfile(presentedAsSheet: true) }
+                .environment(\.layoutDirection, ar ? .rightToLeft : .leftToRight)
         }
         .task(id: photo) {
             await preparePhoto(photo)
@@ -3053,6 +3054,7 @@ struct NativeCinemaProfile: View {
                 }
             }.padding(20)
         }.background(FilmilaColors.background).navigationTitle(tr("نشاطي السينمائي", "My cinema activity"))
+            .environment(\.layoutDirection, locale.language.languageCode?.identifier == "ar" ? .rightToLeft : .leftToRight)
             .navigationBarTitleDisplayMode(.inline)
             .scrollDismissesKeyboard(.interactively)
             .toolbar {
@@ -3267,6 +3269,7 @@ private struct NativePublicCinemaProfile: View {
             .navigationBarTitleDisplayMode(.inline)
             .sheet(isPresented: $editing, onDismiss: { Task { await load() } }) {
                 NavigationStack { NativeCinemaProfile(presentedAsSheet: true, startEditing: true) }
+                    .environment(\.layoutDirection, locale.language.languageCode?.identifier == "ar" ? .rightToLeft : .leftToRight)
             }
             .task(id: auth.session?.user.id) { await load() }
     }

@@ -9,20 +9,28 @@ struct MenuDrawerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
+            HStack(spacing: Spacing.sm) {
+                Image("FilmilaLogo")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 24, height: 28)
+                    .accessibilityHidden(true)
+                FilmilaWordmark(size: 20)
                 Spacer()
                 Button(action: onClose) {
                     Image(systemName: "xmark")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(FilmilaColors.textSecondary)
                         .frame(width: 44, height: 44)
+                        .background(FilmilaColors.surfaceElevated, in: Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(language.localized("shell_menu_close")))
             }
-            .padding(.horizontal, Spacing.lg)
-            .padding(.top, Spacing.md)
+            .padding(.horizontal, Spacing.md)
+            .padding(.vertical, Spacing.md)
 
+            Divider().overlay(FilmilaColors.cardBorder)
             ScrollView {
                 VStack(alignment: .leading, spacing: Spacing.lg) {
                     if auth.session == nil {
@@ -32,14 +40,18 @@ struct MenuDrawerView: View {
 
                     browseSection
 
-#if DEBUG
-                    submitFilmCard
-#endif
+                    if auth.session != nil {
+                        drawerLink(language.localized("tab_profile"), icon: "person.crop.circle") {
+                            shellNavigation.navigateBrowse(.profile)
+                        }
+                    }
 
-                    footerSection
+                    if showsSubmissionStatus {
+                        submissionStatus
+                    }
                 }
-                .padding(.horizontal, Spacing.lg)
-                .padding(.bottom, Spacing.xxl)
+                .padding(.horizontal, Spacing.md)
+                .padding(.vertical, Spacing.lg)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -47,93 +59,98 @@ struct MenuDrawerView: View {
     }
 
     private var authButtons: some View {
-        HStack(spacing: Spacing.sm) {
-            Button {
-                onClose()
-                shellNavigation.presentLogin()
-            } label: {
-                Text(language.localized("auth_sign_in"))
-                    .font(.filmilaBodyMedium)
-            }
-            .buttonStyle(FilmilaWhiteButtonStyle())
-
+        Button {
+            onClose()
+            shellNavigation.presentLogin()
+        } label: {
+            Text(language.localized("auth_sign_in"))
+                .font(.filmilaBodyMedium)
         }
-        .padding(.top, Spacing.sm)
+        .buttonStyle(FilmilaWhiteButtonStyle())
     }
 
     private var browseSection: some View {
-        VStack(alignment: .leading, spacing: Spacing.sm) {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
             Text(language.localized("shell_browse_heading"))
                 .font(.filmilaLabel)
                 .foregroundStyle(FilmilaColors.textMuted)
-                .tracking(1.6)
-                .padding(.bottom, Spacing.xs)
+                .padding(.horizontal, Spacing.sm)
+                .padding(.bottom, Spacing.sm)
+                .accessibilityAddTraits(.isHeader)
 
-            drawerLink(language.localized("shell_browse_films")) {
+            drawerLink(language.localized("shell_browse_films"), icon: "film") {
                 shellNavigation.navigateBrowse(.films)
             }
-            drawerLink(language.localized("shell_browse_genres")) {
+            drawerLink(language.localized("shell_browse_genres"), icon: "square.grid.2x2") {
                 shellNavigation.navigateBrowse(.genres)
             }
-            drawerLink(language.localized("tab_watchlist")) {
+            drawerLink(language.localized("tab_watchlist"), icon: "bookmark") {
                 shellNavigation.navigateBrowse(.myList)
             }
 #if DEBUG
-            drawerLink(language.localized("tab_community")) {
+            drawerLink(language.localized("tab_community"), icon: "rectangle.on.rectangle") {
                 shellNavigation.navigateBrowse(.community)
             }
 #endif
         }
     }
 
-    private var submitFilmCard: some View {
-        Button {
-            onClose()
-            shellNavigation.navigateBrowse(.submitFilm)
-        } label: {
+    private var showsSubmissionStatus: Bool {
+#if DEBUG
+        true
+#else
+        auth.profile?.normalizedRole == "FILMMAKER"
+#endif
+    }
+
+    // Informational, intentionally not a button: no submission URL may open.
+    private var submissionStatus: some View {
+        HStack(alignment: .top, spacing: Spacing.sm) {
+            Image(systemName: "pause.circle")
+                .font(.title3)
+                .foregroundStyle(FilmilaColors.textSecondary)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Spacing.xs) {
-                Text(language.localized("shell_submit_film_title"))
+                Text(language.localized("shell_submission_paused_title"))
                     .font(.filmilaBodyMedium)
                     .foregroundStyle(FilmilaColors.textPrimary)
-                Text(language.localized("shell_submit_film_subtitle"))
+                Text(language.localized("shell_submission_paused_body"))
                     .font(.filmilaCaption)
                     .foregroundStyle(FilmilaColors.textSecondary)
-                    .multilineTextAlignment(.leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(Spacing.md)
-            .background(FilmilaColors.accentSubtle)
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .stroke(FilmilaColors.accent.opacity(0.35), lineWidth: 1)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
         }
-        .buttonStyle(.plain)
+        .padding(Spacing.md)
+        .background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(FilmilaColors.cardBorder))
+        .accessibilityElement(children: .combine)
     }
 
-    private var footerSection: some View {
-        VStack(alignment: .leading, spacing: Spacing.sm) {
-            if auth.session != nil {
-                drawerLink(language.localized("tab_profile")) {
-                    shellNavigation.navigateBrowse(.profile)
-                }
-            }
-
-        }
-        .padding(.top, Spacing.md)
-    }
-
-    private func drawerLink(_ title: String, action: @escaping () -> Void) -> some View {
+    private func drawerLink(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
         Button {
             onClose()
             action()
         } label: {
-            Text(title)
-                .font(.filmilaBody)
-                .foregroundStyle(FilmilaColors.textPrimary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, Spacing.sm)
+            HStack(spacing: Spacing.md) {
+                Image(systemName: icon)
+                    .font(.system(size: 19, weight: .medium))
+                    .foregroundStyle(FilmilaColors.textSecondary)
+                    .frame(width: 25)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(.filmilaBodyMedium)
+                    .foregroundStyle(FilmilaColors.textPrimary)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.forward")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(FilmilaColors.textMuted)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, Spacing.sm)
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }

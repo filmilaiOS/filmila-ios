@@ -299,3 +299,10 @@
 "auth_error_connection" = "Check your connection and try again.";
 "auth_error_invalid_credentials" = "Incorrect email or password.";
 "auth_registering" = "Creating account…";
+
+"splash_tagline" = "Short films worth your time.";
+"splash_preparing" = "Preparing Filmila";
+"shell_submission_paused_title" = "Film submissions temporarily paused";
+"shell_submission_paused_body" = "We are updating the submission process. Submissions will reopen when it is ready.";
+"genres_all_films" = "All films";
+"catalog_loading" = "Loading films…";

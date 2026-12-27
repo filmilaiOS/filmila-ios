@@ -1,7 +1,26 @@
 import SwiftUI
 
+/// Read-only catalog filtering. Unclassified films stay visible in the All filter.
+enum HomeGenreCatalog {
+    static func key(_ raw: String?) -> String? {
+        guard let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+              !value.isEmpty else { return nil }
+        return value
+    }
+
+    static func keys(in films: [Film]) -> [String] {
+        Array(Set(films.compactMap { key($0.genre) })).sorted()
+    }
+
+    static func filtered(_ films: [Film], genre: String?) -> [Film] {
+        guard let genre = key(genre) else { return films }
+        return films.filter { key($0.genre) == genre }
+    }
+}
+
 struct HomeView: View {
     @EnvironmentObject private var auth: AuthService
+    @Environment(\.container) private var container
     @ObservedObject private var language = AppLanguageController.shared
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scenePhase
@@ -26,28 +45,34 @@ struct HomeView: View {
         self.onWatchlistAuthRequired = onWatchlistAuthRequired
     }
 
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                browseTabContent
+    private var heroHeight: CGFloat {
+        typeSize.isAccessibilitySize ? 580 : min(UIScreen.main.bounds.height * 0.52, UIScreen.main.bounds.height < 720 ? 340 : 480)
+    }
 
-                if let error = vm.error {
-                    VStack(spacing: Spacing.sm) {
-                        Text(error)
-                            .font(.filmilaBody)
-                            .foregroundStyle(FilmilaColors.destructive)
-                            .multilineTextAlignment(.center)
-                        Button(language.localized("home_retry")) {
-                            Task { await vm.loadAll(viewer: auth.session?.user.id, forceRefresh: true) }
+    var body: some View {
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    browseTabContent(availableWidth: geometry.size.width)
+
+                    if let error = vm.error {
+                        VStack(spacing: Spacing.sm) {
+                            Text(error)
+                                .font(.filmilaBody)
+                                .foregroundStyle(FilmilaColors.destructive)
+                                .multilineTextAlignment(.center)
+                            Button(language.localized("home_retry")) {
+                                Task { await vm.loadAll(viewer: auth.session?.user.id, forceRefresh: true) }
+                            }
+                            .font(.filmilaBodyMedium)
+                            .foregroundStyle(FilmilaColors.accent)
                         }
-                        .font(.filmilaBodyMedium)
-                        .foregroundStyle(FilmilaColors.accent)
+                        .frame(maxWidth: .infinity)
+                        .padding(Spacing.lg)
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(Spacing.lg)
                 }
+                .padding(.bottom, Spacing.xxl)
             }
-            .padding(.bottom, Spacing.xxl)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(FilmilaColors.background.ignoresSafeArea())
@@ -68,13 +93,16 @@ struct HomeView: View {
                 featuredIndex = (featuredIndex + 1) % vm.featured.count
             }
         }
+        .onChange(of: selectedBrowseTab) { tab in
+            if tab != .genres { selectedGenre = nil }
+        }
         .onChange(of: vm.featured.map(\.id)) { _ in
             featuredIndex = 0
         }
     }
 
     @ViewBuilder
-    private var browseTabContent: some View {
+    private func browseTabContent(availableWidth: CGFloat) -> some View {
         switch selectedBrowseTab {
         case .films:
             filmsHomeContent
@@ -89,7 +117,7 @@ struct HomeView: View {
                     .frame(minHeight: 44)
             }
             .padding(.horizontal, Spacing.lg)
-            genresBrowseContent
+            genresBrowseContent(availableWidth: availableWidth)
         case .moods:
             ComingSoonView(title: language.localized("shell_browse_moods"))
         }
@@ -98,8 +126,17 @@ struct HomeView: View {
     @ViewBuilder
     private var filmsHomeContent: some View {
         if vm.isLoading, vm.featured.isEmpty {
-            LoadingShimmer(width: nil, height: UIScreen.main.bounds.height * 0.48, cornerRadius: 0)
-                .frame(height: UIScreen.main.bounds.height * 0.48)
+            ZStack {
+                LoadingShimmer(width: nil, height: heroHeight, cornerRadius: 0)
+                    .accessibilityHidden(true)
+                VStack(spacing: Spacing.sm) {
+                    ProgressView().tint(FilmilaColors.cinemaCyan)
+                    Text(language.localized("catalog_loading"))
+                        .font(.filmilaCaption)
+                        .foregroundStyle(FilmilaColors.textSecondary)
+                }
+            }
+            .frame(height: heroHeight)
         } else if !vm.featured.isEmpty {
             VStack(spacing: Spacing.sm) {
                 TabView(selection: $featuredIndex) {
@@ -116,7 +153,7 @@ struct HomeView: View {
                 .simultaneousGesture(DragGesture(minimumDistance: 10).updating($isDraggingHero) { _, state, _ in
                     state = true
                 })
-                .frame(height: typeSize.isAccessibilitySize ? 580 : min(UIScreen.main.bounds.height * 0.52, UIScreen.main.bounds.height < 720 ? 340 : 480))
+                .frame(height: heroHeight)
 
                 if vm.featured.count > 1 {
                     HStack(spacing: 7) {
@@ -159,52 +196,80 @@ struct HomeView: View {
     }
 
     @ViewBuilder
-    private var genresBrowseContent: some View {
+    private func genresBrowseContent(availableWidth: CGFloat) -> some View {
+        let genres = HomeGenreCatalog.keys(in: vm.recentlyAdded)
+            .sorted { Film.localizedGenreName($0).localizedStandardCompare(Film.localizedGenreName($1)) == .orderedAscending }
+        let activeGenre = selectedGenre.flatMap { genres.contains($0) ? $0 : nil }
+        let films = HomeGenreCatalog.filtered(vm.recentlyAdded, genre: activeGenre)
+        let metrics = LibraryGridMetrics(availableWidth: availableWidth, accessibility: typeSize.isAccessibilitySize)
         VStack(alignment: .leading, spacing: Spacing.md) {
             FilmilaSectionHeader(title: language.localized("shell_browse_genres"))
 
-            let genres = Array(
-                Set(vm.recentlyAdded.compactMap { $0.genre?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })
-            ).sorted()
-
-            if genres.isEmpty, !vm.isLoading {
-                Text(language.localized("genres_empty"))
-                    .font(.filmilaBody)
-                    .foregroundStyle(FilmilaColors.textSecondary)
-                    .padding(.horizontal, Spacing.lg)
+            if vm.isLoading && vm.recentlyAdded.isEmpty {
+                ProgressView(language.localized("catalog_loading"))
+                    .tint(FilmilaColors.cinemaCyan)
+                    .frame(maxWidth: .infinity)
+                    .padding(Spacing.xxl)
+            } else if vm.recentlyAdded.isEmpty {
+                if vm.error == nil {
+                    Text(language.localized("genres_empty"))
+                        .font(.filmilaBody)
+                        .foregroundStyle(FilmilaColors.textSecondary)
+                        .padding(.horizontal, Spacing.lg)
+                }
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: Spacing.sm) {
+                        genreChip(language.localized("search_filter_all"), selected: activeGenre == nil) {
+                            selectedGenre = nil
+                        }
                         ForEach(genres, id: \.self) { genre in
-                            let selected = selectedGenre == genre
-                            Button {
-                                selectedGenre = selected ? nil : genre
-                            } label: {
-                                Text(Film.localizedGenreName(genre))
-                                    .font(.filmilaBodyMedium)
-                                    .foregroundStyle(selected ? FilmilaColors.background : FilmilaColors.textPrimary)
-                                    .padding(.horizontal, Spacing.md)
-                                    .frame(minHeight: 44)
-                                    .background(selected ? FilmilaColors.textPrimary : FilmilaColors.surfaceElevated)
-                                    .clipShape(Capsule())
+                            genreChip(Film.localizedGenreName(genre), selected: activeGenre == genre) {
+                                selectedGenre = genre
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(selected ? .isSelected : [])
                         }
                     }
                     .padding(.horizontal, Spacing.lg)
                 }
-            }
 
-            RecentReleasesRow(
-                films: vm.recentlyAdded.filter { film in
-                    guard let selectedGenre, genres.contains(selectedGenre) else { return true }
-                    return film.genre?.trimmingCharacters(in: .whitespacesAndNewlines) == selectedGenre
-                },
-                averageRatingByFilmId: vm.averageRatingByFilmId
-            )
+                FilmilaSectionHeader(title: activeGenre.map { Film.localizedGenreName($0) } ?? language.localized("genres_all_films"))
+                LazyVGrid(
+                    columns: Array(repeating: GridItem(.fixed(metrics.posterWidth), spacing: Spacing.md), count: metrics.columns),
+                    alignment: .leading,
+                    spacing: Spacing.lg
+                ) {
+                    ForEach(films) { film in
+                        NavigationLink {
+                            FilmDetailView(filmId: film.id, container: container)
+                        } label: {
+                            FilmPosterCard(film: film, width: metrics.posterWidth,
+                                           averageRating: vm.averageRatingByFilmId[film.id])
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, Spacing.lg)
+            }
         }
+        .frame(maxWidth: 650, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .center)
+        .padding(.top, Spacing.sm)
     }
+
+    private func genreChip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.filmilaBodyMedium)
+                .foregroundStyle(selected ? FilmilaColors.primaryActionForeground : FilmilaColors.textSecondary)
+                .padding(.horizontal, Spacing.md)
+                .frame(minHeight: 44)
+                .background(selected ? FilmilaColors.primaryActionFill : FilmilaColors.surfaceElevated, in: Capsule())
+                .overlay(Capsule().strokeBorder(selected ? Color.clear : FilmilaColors.cardBorder))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
 }
 
 #if DEBUG

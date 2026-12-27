@@ -179,8 +179,12 @@ extension AuthServiceTests {
             ("tab_community", "المجتمع", "Community"),
             ("tab_profile", "حسابي", "Profile"),
             ("auth_sign_in", "تسجيل الدخول", "Sign In"),
-            ("shell_submit_film_title", "قدّم فيلمًا", "Submit a film"),
-            ("shell_submit_film_subtitle", "شارك عملك مع جمهور فيلميلا.", "Share your work with Filmila audiences.")
+            ("shell_submission_paused_title", "تقديم الأفلام متوقف مؤقتًا", "Film submissions temporarily paused"),
+            ("shell_submission_paused_body", "نعمل على تحديث آلية التقديم. سيُفتح التقديم مجددًا عند اكتمالها.", "We are updating the submission process. Submissions will reopen when it is ready."),
+            ("splash_tagline", "أفلام قصيرة.. تستاهل وقتك.", "Short films worth your time."),
+            ("splash_preparing", "جارٍ تجهيز فلميلا", "Preparing Filmila"),
+            ("genres_all_films", "جميع الأفلام", "All films"),
+            ("catalog_loading", "جارٍ تحميل الأفلام…", "Loading films…")
         ]
 
         for code in ["en", "ar", "en"] {

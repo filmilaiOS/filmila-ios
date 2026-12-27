@@ -453,3 +453,17 @@ extension FilmsRepositoryTests {
         XCTAssertEqual(Profile.publicSocialName(String(repeating: "a", count: 40)), String(repeating: "a", count: 40))
     }
 }
+
+extension FilmsRepositoryTests {
+    func testGenreCatalogNormalizesAndFiltersWithoutDroppingUnclassifiedFilms() {
+        func film(_ id: Int, _ genre: String?) -> Film {
+            Film(id: id, title: "Film \(id)", price: 0, status: .approved, genre: genre, createdAt: Date())
+        }
+        let films = [film(1, "Drama"), film(2, " drama "), film(3, "Thriller"), film(4, nil), film(5, " ")]
+        XCTAssertEqual(HomeGenreCatalog.keys(in: films), ["drama", "thriller"])
+        XCTAssertEqual(HomeGenreCatalog.filtered(films, genre: "DRAMA").map(\.id), [1, 2])
+        XCTAssertEqual(HomeGenreCatalog.filtered(films, genre: "thriller").map(\.id), [3])
+        XCTAssertEqual(HomeGenreCatalog.filtered(films, genre: nil), films)
+        XCTAssertTrue(HomeGenreCatalog.filtered(films, genre: "horror").isEmpty)
+    }
+}

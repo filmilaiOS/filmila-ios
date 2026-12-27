@@ -273,6 +273,7 @@ struct MainTabView: View {
     private func tabButton(_ tag: Int, _ title: String, _ symbol: String) -> some View {
         let active = selectedTab == tag
         return Button {
+            if tag == MainTabTag.home { homeBrowseTab = .films }
             selectedTab = tag
         } label: {
             VStack(spacing: 4) {
@@ -381,9 +382,9 @@ struct MainTabView: View {
         case .community:
             selectedTab = MainTabTag.community
         case .submitFilm:
-            if let url = URL(string: "https://filmila.com/submit") {
-                UIApplication.shared.open(url)
-            }
+            // Submissions are paused until the new agreements and finance system are ready.
+            // Fail closed even if another caller requests the legacy destination.
+            break
         case .about:
             comingSoonTitle = language.localized("shell_about_filmila")
         case .partners:

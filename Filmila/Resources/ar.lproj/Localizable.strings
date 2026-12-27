@@ -299,3 +299,10 @@
 "auth_error_connection" = "تعذر الاتصال. تحقق من الإنترنت وحاول مجددًا.";
 "auth_error_invalid_credentials" = "البريد الإلكتروني أو كلمة المرور غير صحيحة.";
 "auth_registering" = "جارٍ إنشاء الحساب…";
+
+"splash_tagline" = "أفلام قصيرة.. تستاهل وقتك.";
+"splash_preparing" = "جارٍ تجهيز فلميلا";
+"shell_submission_paused_title" = "تقديم الأفلام متوقف مؤقتًا";
+"shell_submission_paused_body" = "نعمل على تحديث آلية التقديم. سيُفتح التقديم مجددًا عند اكتمالها.";
+"genres_all_films" = "جميع الأفلام";
+"catalog_loading" = "جارٍ تحميل الأفلام…";
