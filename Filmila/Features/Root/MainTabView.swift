@@ -11,8 +11,8 @@ private struct PresentedFilm: Identifiable {
 // not a reliable indication of whether a root editor is active.
 struct RootTabKeyboardFocusKey: PreferenceKey {
     static let defaultValue = false
-    static func showsBar(drawerOpen: Bool, editing: Bool) -> Bool {
-        !drawerOpen && !editing
+    static func showsBar(drawerOpen: Bool, editing: Bool, rootVisible: Bool = true, selected: Bool = true) -> Bool {
+        rootVisible && selected && !drawerOpen && !editing
     }
     static func reduce(value: inout Bool, nextValue: () -> Bool) {
         value = value || nextValue()
@@ -24,15 +24,21 @@ private struct FilmilaRootTabChrome<Bar: View>: ViewModifier {
     let selected: Bool
     let bar: Bar
     @State private var editing = false
+    @State private var rootVisible = true
 
     func body(content: Content) -> some View {
         content
             .onPreferenceChange(RootTabKeyboardFocusKey.self) { editing = $0 }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if RootTabKeyboardFocusKey.showsBar(drawerOpen: drawerOpen, editing: editing) { bar }
+                if RootTabKeyboardFocusKey.showsBar(drawerOpen: drawerOpen, editing: editing,
+                                                    rootVisible: rootVisible, selected: selected) { bar }
             }
             .onChange(of: selected) { if !$0 { editing = false } }
-            .onDisappear { editing = false }
+            .onAppear { rootVisible = true }
+            .onDisappear {
+                rootVisible = false
+                editing = false
+            }
     }
 }
 

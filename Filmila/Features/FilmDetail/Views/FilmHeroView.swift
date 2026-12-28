@@ -9,7 +9,17 @@ struct FilmHeroView: View {
     var filmmaker: FilmmakerProfile?
     var showsDirector: Bool = true
 
-    private let directorAvatarSize: CGFloat = 48
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private let directorAvatarSize: CGFloat = 52
+
+    private var heroTitleFont: Font {
+        // Same Arabic/system and Latin/editorial hierarchy as Home.
+        let usesArabicScript = film.displayTitle.unicodeScalars.contains {
+            (0x0600...0x06FF).contains($0.value) || (0x0750...0x077F).contains($0.value) ||
+            (0x08A0...0x08FF).contains($0.value)
+        }
+        return .system(.largeTitle, design: usesArabicScript ? .default : .serif).weight(.bold)
+    }
 
     private var durationText: String? {
         film.formattedDurationForListing
@@ -26,102 +36,121 @@ struct FilmHeroView: View {
     }
 
     private var heroBanner: some View {
-        ZStack(alignment: .bottomLeading) {
+        VStack(alignment: .leading, spacing: 0) {
             Color.clear
-                .aspectRatio(1.35, contentMode: .fit)
+                .aspectRatio(1.58, contentMode: .fit)
                 .overlay {
-                    CachedAsyncImage(url: film.thumbnailUrl)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    GeometryReader { geometry in
+                        ZStack {
+                            CachedAsyncImage(url: film.thumbnailUrl)
+                                .frame(width: geometry.size.width, height: geometry.size.height)
+                                .clipped()
+                            LinearGradient(stops: [
+                                .init(color: .black.opacity(0.04), location: 0),
+                                .init(color: .black.opacity(0.12), location: 0.42),
+                                .init(color: FilmilaColors.background.opacity(0.75), location: 0.82),
+                                .init(color: FilmilaColors.background, location: 1)
+                            ], startPoint: .top, endPoint: .bottom)
+                        }
                         .clipped()
+                    }
                 }
-                .clipped()
-            LinearGradient(stops: [
-                .init(color: .clear, location: 0),
-                .init(color: .black.opacity(0.24), location: 0.35),
-                .init(color: FilmilaColors.background.opacity(0.94), location: 0.85),
-                .init(color: FilmilaColors.background, location: 1)
-            ], startPoint: .top, endPoint: .bottom)
-            VStack(alignment: .leading, spacing: Spacing.sm) {
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 9) {
                 Text(film.displayTitle)
-                    .font(.filmilaFilmTitle(film.displayTitle))
+                    .font(heroTitleFont)
                     .foregroundStyle(FilmilaColors.textPrimary)
+                    .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: Spacing.sm) { heroMetadata }
-                    VStack(alignment: .leading, spacing: 4) { heroMetadata }
+                    HStack(spacing: 10) { heroMetadata }
+                    VStack(alignment: .leading, spacing: 6) { heroMetadata }
                 }
                 .font(.filmilaCaptionMd)
                 .foregroundStyle(FilmilaColors.textSecondary)
             }
-            .padding(.horizontal, Spacing.lg)
-            .padding(.vertical, Spacing.md)
+            .frame(maxWidth: 560, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.top, typeSize.isAccessibilitySize ? 8 : -22)
+            .frame(maxWidth: .infinity, alignment: .center)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .background(FilmilaColors.background)
     }
 
     @ViewBuilder
     private var heroMetadata: some View {
-        if let durationText { Text(durationText) }
-        if let genre = film.localizedGenreLabel { Text(genre).foregroundStyle(FilmilaColors.cinemaCyan) }
+        if let genre = film.localizedGenreLabel {
+            Text(genre)
+                .foregroundStyle(FilmilaColors.cinemaCyan)
+        }
+        if let durationText {
+            Text(durationText)
+                .foregroundStyle(FilmilaColors.textSecondary)
+        }
         if Film.hasDisplayableAverageRating(averageRating) {
             Label(Film.formattedAverageRating(averageRating), systemImage: "star.fill")
+                .font(.filmilaCaptionMd.monospacedDigit())
                 .foregroundStyle(FilmilaColors.cinemaCyan)
                 .accessibilityLabel(heroRatingAccessibilityLabel)
         }
     }
 
     func directorSection(_ profile: FilmmakerProfile) -> some View {
-        VStack(alignment: .leading, spacing: Spacing.sm) {
-            Text(AppLanguageController.shared.localized("detail_director"))
-                .font(.filmilaTitleSm)
-                .foregroundStyle(FilmilaColors.textPrimary)
-                .padding(.horizontal, Spacing.lg)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "person.crop.circle")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(FilmilaColors.accent)
+                    .accessibilityHidden(true)
+                Text(AppLanguageController.shared.localized("detail_director"))
+                    .font(.filmilaTitle)
+                    .foregroundStyle(FilmilaColors.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+            }
 
-            HStack(alignment: .center, spacing: Spacing.md) {
-                NavigationLink {
-                    DirectorProfileView(directorId: profile.id, container: container)
-                } label: {
-                    HStack(spacing: Spacing.md) {
-                        DirectorAvatarView(
-                            urlString: profile.resolvedAvatarURL,
-                            initials: filmmakerInitials(profile),
-                            size: directorAvatarSize
-                        )
+            NavigationLink {
+                DirectorProfileView(directorId: profile.id, container: container)
+            } label: {
+                HStack(spacing: 12) {
+                    DirectorAvatarView(
+                        urlString: profile.resolvedAvatarURL,
+                        initials: filmmakerInitials(profile),
+                        size: directorAvatarSize
+                    )
+                    .accessibilityHidden(true)
 
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(filmmakerDisplayName(profile))
-                                .font(.filmilaBodyMedium)
-                                .foregroundStyle(FilmilaColors.textPrimary)
-                                .lineLimit(2)
-
-                            Text(AppLanguageController.shared.localized("detail_director_subtitle"))
-                                .font(.filmilaCaption)
-                                .foregroundStyle(FilmilaColors.textSecondary)
-                                .lineLimit(1)
-                        }
-
-                        Spacer(minLength: 0)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(filmmakerDisplayName(profile))
+                            .font(.filmilaBodyMedium)
+                            .foregroundStyle(FilmilaColors.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
 
                         Text(String(localized: "detail_view_profile"))
                             .font(.filmilaCaptionMd)
-                            .foregroundStyle(FilmilaColors.textSecondary)
+                            .foregroundStyle(FilmilaColors.cinemaCyan)
                     }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(DirectorRowButtonStyle())
-                .accessibilityLabel(Text(filmmakerDisplayName(profile)))
-                .accessibilityHint(Text(AppLanguageController.shared.localized("detail_director_profile_hint")))
-            }
-            .padding(Spacing.md)
-            .background(FilmilaColors.surfaceElevated)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(FilmilaColors.cardBorder, lineWidth: 1)
-            )
-            .padding(.horizontal, Spacing.lg)
+                    .frame(maxWidth: .infinity, alignment: .leading)
 
+                    Image(systemName: "chevron.forward")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(FilmilaColors.textMuted)
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: 52)
+                .padding(12)
+                .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(FilmilaColors.cardBorder))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(filmmakerDisplayName(profile)))
+            .accessibilityHint(Text(AppLanguageController.shared.localized("detail_director_profile_hint")))
         }
+        .padding(.horizontal, 20)
     }
 
     private var heroRatingAccessibilityLabel: Text {
@@ -133,8 +162,8 @@ struct FilmHeroView: View {
 
     private func filmmakerDisplayName(_ profile: FilmmakerProfile) -> String {
         let trimmed = profile.displayName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if !trimmed.isEmpty { return trimmed }
-        return AppLanguageController.shared.localized("detail_director_fallback")
+        if !trimmed.isEmpty, !trimmed.contains("@"), !trimmed.lowercased().hasPrefix("system:") { return trimmed }
+        return film.publicFilmmakerDisplayName ?? AppLanguageController.shared.localized("detail_director_fallback")
     }
 
     private func filmmakerInitials(_ profile: FilmmakerProfile) -> String {
@@ -144,17 +173,6 @@ struct FilmHeroView: View {
             return "\(parts[0].prefix(1))\(parts[1].prefix(1))".uppercased()
         }
         return String(source.prefix(2)).uppercased()
-    }
-}
-
-// MARK: - Director row press feedback
-
-private struct DirectorRowButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .opacity(configuration.isPressed ? 0.72 : 1)
-            .scaleEffect(configuration.isPressed ? 0.985 : 1)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 

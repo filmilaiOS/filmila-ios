@@ -10,9 +10,11 @@ struct FilmDetailView: View {
     @State private var trailer: PublicTrailer?
     @State private var showingTrailer = false
     @State private var retryingAccess = false
+    @State private var hasRequestedFilm = false
     private let container: AppContainer
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var networkMonitor: NetworkMonitor
     @EnvironmentObject private var auth: AuthService
@@ -39,7 +41,7 @@ struct FilmDetailView: View {
             if let film = vm.film {
                 ScrollViewReader { proxy in
                     ScrollView {
-                        VStack(alignment: .leading, spacing: Spacing.lg) {
+                        VStack(alignment: .leading, spacing: 24) {
                             FilmHeroView(
                                 film: film,
                                 container: container,
@@ -53,30 +55,37 @@ struct FilmDetailView: View {
                                 Text(message)
                                     .font(.filmilaCaption)
                                     .foregroundStyle(FilmilaColors.destructive)
-                                    .padding(.horizontal, Spacing.lg)
+                                    .padding(.horizontal, 20)
                             }
-                            descriptionSection(film: film)
-                            if let filmmaker = vm.filmmakerProfile {
-                                FilmHeroView(film: film, container: container).directorSection(filmmaker)
+                            filmInformationSection(film: film)
+                            Group {
+                                sectionDivider
+                                ratingReviewsSection
+                                if vm.ratingsFailed {
+                                    Button(language.localized("home_retry")) { Task { await vm.refreshRatingSummary() } }
+                                        .font(.filmilaCaptionMd)
+                                        .foregroundStyle(FilmilaColors.cinemaCyan)
+                                        .frame(minHeight: 44)
+                                        .padding(.horizontal, 20)
+                                }
                             }
-                            Divider().padding(.horizontal, Spacing.lg)
-                            ratingReviewsSection
-                            if vm.ratingsFailed {
-                                Button(language.localized("home_retry")) { Task { await vm.refreshRatingSummary() } }
-                                    .font(.filmilaCaptionMd)
-                                    .frame(minHeight: 44)
-                                    .padding(.horizontal, Spacing.lg)
-                            }
+                            sectionDivider
                             commentsSection
                                 .id("film-comments")
+                            if auth.session != nil { commentComposer }
                             Color.clear.frame(height: 1).id("film-comments-end")
                                 .accessibilityHidden(true)
                         }
-                        .padding(.bottom, Spacing.xxl)
+                        .padding(.bottom, 24)
                     }
                     .scrollDismissesKeyboard(.interactively)
-                    .onChange(of: commentFocused) { focused in
-                        if focused { proxy.scrollTo("film-comments-end", anchor: .bottom) }
+                    .task(id: commentFocused) {
+                        guard commentFocused else { return }
+                        // Wait for the inline editor and keyboard-safe viewport to settle.
+                        do { try await Task.sleep(nanoseconds: 250_000_000) }
+                        catch { return }
+                        guard commentFocused, !Task.isCancelled else { return }
+                        proxy.scrollTo("film-comments-end", anchor: .bottom)
                     }
                     .task(id: commentSentRevision) {
                         guard commentSentRevision > lastScrolledCommentRevision else { return }
@@ -85,13 +94,14 @@ struct FilmDetailView: View {
                         do { try await Task.sleep(nanoseconds: 300_000_000) }
                         catch { return }
                         guard !commentFocused else { return }
-                        withAnimation(.easeOut(duration: 0.2)) {
+                        if reduceMotion {
                             proxy.scrollTo("film-comments-end", anchor: .bottom)
+                        } else {
+                            withAnimation(.easeOut(duration: 0.2)) {
+                                proxy.scrollTo("film-comments-end", anchor: .bottom)
+                            }
                         }
                     }
-                }
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if auth.session != nil { commentComposer }
                 }
                 .background(FilmilaColors.background.ignoresSafeArea())
                 .fullScreenCover(item: $playbackFilm) { film in
@@ -126,7 +136,7 @@ struct FilmDetailView: View {
                 .onAppear {
                     userStarBinding = vm.userRating ?? 0
                 }
-            } else if vm.isLoading {
+            } else if !hasRequestedFilm || vm.isLoading {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .tint(FilmilaColors.accent)
@@ -145,7 +155,7 @@ struct FilmDetailView: View {
                         .font(.filmilaBody)
                         .foregroundStyle(FilmilaColors.textSecondary)
                         .multilineTextAlignment(.center)
-                        .padding(.horizontal, Spacing.lg)
+                        .padding(.horizontal, 20)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -169,6 +179,9 @@ struct FilmDetailView: View {
         .navigationTitle(vm.film?.displayTitle ?? language.localized("detail_title"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
+        .toolbarBackground(FilmilaColors.background, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         .onChange(of: auth.session?.user.id) { _ in
             commentDraft = ""
@@ -177,54 +190,83 @@ struct FilmDetailView: View {
             showRatingSheet = false
         }
         .task(id: auth.session?.user.id) {
+            hasRequestedFilm = true
             await vm.load(viewer: auth.session?.user.id)
         }
     }
 
     @ViewBuilder
     private func actionButtons(film: Film) -> some View {
-        VStack(alignment: .leading, spacing: Spacing.md) {
+        VStack(alignment: .leading, spacing: 16) {
             let canWatch = vm.accessState == .free || (vm.accessState == .purchased && vm.viewerID == auth.session?.user.id)
             if canWatch {
                 Button {
                     playbackFilm = film
                 } label: {
-                    Label(film.formattedDurationForListing.map { "\(language.localized("home_watch_now")) (\($0))" } ?? language.localized("home_watch_now"), systemImage: "play.fill")
+                    Label(language.localized("home_watch_now"), systemImage: "play.fill")
                         .font(.filmilaBodyMedium)
-                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 12)
+                        .frame(maxWidth: .infinity, minHeight: 50)
                         .foregroundStyle(FilmilaColors.primaryActionForeground)
                         .background(FilmilaColors.primaryActionFill, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .disabled(vm.accessState == .checking)
             } else if vm.accessState == .checking || vm.viewerID != auth.session?.user.id {
-                ProgressView(language.localized("access_checking")).frame(minHeight: 48)
+                HStack(spacing: 12) {
+                    ProgressView().tint(FilmilaColors.cinemaCyan)
+                    Text(language.localized("access_checking"))
+                        .font(.filmilaBody)
+                        .foregroundStyle(FilmilaColors.textSecondary)
+                }
+                .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+                .padding(12)
+                .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 14))
             } else if vm.accessState == .verificationFailed {
-                Text(language.localized("access_failed"))
-                accessRetryButton
+                VStack(alignment: .leading, spacing: 12) {
+                    Label(language.localized("access_failed"), systemImage: "exclamationmark.shield")
+                        .font(.filmilaBody)
+                        .foregroundStyle(FilmilaColors.textSecondary)
+                    accessRetryButton
+                }
+                .padding(14)
+                .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(FilmilaColors.cardBorder))
             } else if !film.isFree {
                 lockedAccessCard
             }
             if trailer != nil {
                 Button { showingTrailer = true } label: {
                     Label(language.localized("detail_watch_trailer"), systemImage: "play.rectangle")
+                        .font(.filmilaBodyMedium)
+                        .foregroundStyle(FilmilaColors.textPrimary)
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                        .background(FilmilaColors.surface, in: Capsule())
+                        .overlay(Capsule().strokeBorder(FilmilaColors.cardBorder))
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(FilmilaSecondaryButtonStyle())
+                .buttonStyle(.plain)
             }
 
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: Spacing.sm) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8),
+                                     count: typeSize.isAccessibilitySize ? 2 : 4), spacing: 8) {
                 Button {
                     guard auth.session != nil else { shellNavigation.presentFilmLogin(filmId); return }
                     guard vm.viewerID == auth.session?.user.id else { return }
                     Task { await vm.toggleWatchlist() }
                 } label: {
                     detailActionLabel(
-                        vm.isInWatchlist ? language.localized("detail_watchlist_remove") : language.localized("detail_watchlist_add"),
-                        icon: vm.isInWatchlist ? "checkmark" : "plus"
+                        vm.isInWatchlist ? language.localized("detail_watchlist_remove") : language.localized("detail_watchlist_short"),
+                        icon: vm.isInWatchlist ? "checkmark" : "plus",
+                        active: vm.isInWatchlist,
+                        busy: vm.savingWatchlist
                     )
                 }
                 .buttonStyle(.plain)
                 .disabled(vm.isLoading || vm.savingWatchlist)
+                .accessibilityAddTraits(vm.isInWatchlist ? .isSelected : [])
                 .frame(maxWidth: .infinity)
 
                 Button {
@@ -234,7 +276,9 @@ struct FilmDetailView: View {
                 } label: {
                     detailActionLabel(
                         language.localized(vm.isInFavorites ? "detail_favorite_remove" : "detail_favorite_add"),
-                        icon: vm.isInFavorites ? "heart.fill" : "heart"
+                        icon: vm.isInFavorites ? "heart.fill" : "heart",
+                        active: vm.isInFavorites,
+                        busy: vm.savingFavorite
                     )
                 }
                 .buttonStyle(.plain)
@@ -248,39 +292,52 @@ struct FilmDetailView: View {
                 } label: {
                     detailActionLabel(
                         language.localized("detail_rate"),
-                        icon: vm.userRating != nil ? "star.fill" : "star"
+                        icon: vm.userRating != nil ? "star.fill" : "star",
+                        active: vm.userRating != nil
                     )
                 }
                 .buttonStyle(.plain)
                 .frame(maxWidth: .infinity)
 
                 ShareLink(item: Env.apiBaseURL.appendingPathComponent("films/\(film.id)", isDirectory: false)) {
-                    detailActionLabel(language.localized("detail_share_film"), icon: "square.and.arrow.up")
+                    detailActionLabel(language.localized("detail_share_short"), icon: "square.and.arrow.up")
                 }
                 .buttonStyle(.plain)
                 .frame(maxWidth: .infinity)
             }
         }
-        .padding(.horizontal, Spacing.lg)
+        .padding(.horizontal, 20)
     }
 
-    private func detailActionLabel(_ title: String, icon: String) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: icon)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(FilmilaColors.cinemaCyan)
+    private func detailActionLabel(_ title: String, icon: String, active: Bool = false,
+                                   busy: Bool = false) -> some View {
+        VStack(spacing: 6) {
+            ZStack {
+                Circle()
+                    .fill(active ? FilmilaColors.accentSubtle : FilmilaColors.surfaceElevated)
+                if busy {
+                    ProgressView().tint(FilmilaColors.cinemaCyan)
+                } else {
+                    Image(systemName: icon)
+                        .font(.system(size: 19, weight: .medium))
+                        .foregroundStyle(active ? FilmilaColors.cinemaCyan : FilmilaColors.textPrimary)
+                }
+            }
+            .frame(width: 46, height: 46)
+            .overlay(Circle().strokeBorder(active ? FilmilaColors.cinemaCyan.opacity(0.45) : FilmilaColors.cardBorder))
+            .accessibilityHidden(true)
+
             Text(title)
                 .font(.filmilaCaption)
+                .foregroundStyle(active ? FilmilaColors.cinemaCyan : FilmilaColors.textSecondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
         }
-        .foregroundStyle(FilmilaColors.textPrimary)
-        .padding(.horizontal, 6)
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, minHeight: 44)
-        .background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(FilmilaColors.cardBorder, lineWidth: 1))
+        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity, minHeight: 64, alignment: .top)
         .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 
     private var accessRetryButton: some View {
@@ -292,65 +349,81 @@ struct FilmDetailView: View {
                 await vm.checkAccess()
             }
         }
+        .font(.filmilaBodyMedium)
         .buttonStyle(FilmilaPrimaryButtonStyle())
         .disabled(retryingAccess)
+        .opacity(retryingAccess ? 0.6 : 1)
     }
 
     private var lockedAccessCard: some View {
-        VStack(alignment: .leading, spacing: Spacing.sm) {
-            HStack(spacing: Spacing.sm) {
-                Image(systemName: "checkmark.shield")
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: auth.session == nil ? "person.crop.circle" : "lock.shield")
+                    .font(.system(size: 20, weight: .medium))
                     .foregroundStyle(FilmilaColors.cinemaCyan)
+                    .frame(width: 38, height: 38)
+                    .background(FilmilaColors.cinemaCyan.opacity(0.10), in: Circle())
                     .accessibilityHidden(true)
-                Text(auth.session == nil
-                    ? (language.prefersArabic ? "سجّل الدخول لعرض مكتبتك" : "Sign in to view your library")
-                    : language.localized("detail_locked_title"))
-                    .font(.filmilaBodyMedium)
-                    .foregroundStyle(FilmilaColors.textPrimary)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(language.localized(auth.session == nil ? "detail_locked_guest_title" : "detail_locked_title"))
+                        .font(.filmilaBodyMedium)
+                        .foregroundStyle(FilmilaColors.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(language.localized(auth.session == nil ? "detail_locked_guest_body" : "detail_locked_signed_in_body"))
+                        .font(.filmilaCaptionMd)
+                        .foregroundStyle(FilmilaColors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             if auth.session == nil {
-                Text(language.prefersArabic ? "سجّل الدخول للتحقق من الأفلام المتاحة لحسابك." : "Sign in to check which films are available on your account.")
-                    .font(.filmilaBody)
-                    .foregroundStyle(FilmilaColors.textSecondary)
-
                 Button(language.localized("auth_sign_in")) {
                     shellNavigation.presentFilmLogin(filmId)
                 }
-                .buttonStyle(FilmilaSecondaryButtonStyle(height: 42))
+                .font(.filmilaBodyMedium)
+                .buttonStyle(FilmilaPrimaryButtonStyle())
             } else {
-                Text(language.localized("detail_locked_signed_in_body"))
-                    .font(.filmilaBody)
-                    .foregroundStyle(FilmilaColors.textSecondary)
                 accessRetryButton
-                Button(language.localized("detail_open_library")) {
+                Button {
                     shellNavigation.navigateBrowse(.myList)
+                } label: {
+                    Label(language.localized("detail_open_library"), systemImage: "film")
+                        .font(.filmilaCaptionMd)
+                        .foregroundStyle(FilmilaColors.cinemaCyan)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .frame(minHeight: 44)
+                .buttonStyle(.plain)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Spacing.md)
-        .background(FilmilaColors.surfaceElevated)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(FilmilaColors.cardBorder, lineWidth: 1)
-        )
+        .padding(14)
+        .background(FilmilaColors.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(FilmilaColors.cardBorder))
     }
 
     private var ratingSheet: some View {
         ScrollView { ratingControls }
             .background(FilmilaColors.background.ignoresSafeArea())
-            .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.height(300), .large])
+            .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.height(360), .large])
             .presentationDragIndicator(.visible)
     }
 
     private var ratingControls: some View {
         VStack(spacing: Spacing.lg) {
-            Text(language.localized("detail_rate"))
-                .font(.filmilaTitleSm)
-                .foregroundStyle(FilmilaColors.textPrimary)
+            VStack(spacing: 6) {
+                Text(language.localized("detail_rate"))
+                    .font(.filmilaTitle)
+                    .foregroundStyle(FilmilaColors.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                if let title = vm.film?.displayTitle {
+                    Text(title)
+                        .font(.filmilaBody)
+                        .foregroundStyle(FilmilaColors.textSecondary)
+                        .multilineTextAlignment(.center)
+                }
+            }
 
             if let message = vm.ratingFeedbackMessage {
                 Text(message)
@@ -387,49 +460,68 @@ struct FilmDetailView: View {
             Button(language.localized("common_done")) {
                 showRatingSheet = false
             }
-            .buttonStyle(.borderedProminent)
-            .tint(FilmilaColors.accent)
+            .font(.filmilaBodyMedium)
+            .buttonStyle(FilmilaPrimaryButtonStyle())
         }
         .padding(Spacing.lg)
         .frame(maxWidth: .infinity)
         .background(FilmilaColors.background.ignoresSafeArea())
     }
 
-    private func descriptionSection(film: Film) -> some View {
-        VStack(alignment: .leading, spacing: Spacing.md) {
-            if let desc = film.displayDescription, !desc.isEmpty {
-                Text(language.prefersArabic ? "عن الفيلم" : "About the film")
-                    .font(.filmilaTitleSm)
+    @ViewBuilder
+    private func filmInformationSection(film: Film) -> some View {
+        if film.displayDescription?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false ||
+            vm.filmmakerProfile != nil || film.publicFilmmakerDisplayName != nil {
+            sectionDivider
+        }
+        descriptionSection(film: film)
+        if let filmmaker = vm.filmmakerProfile {
+            FilmHeroView(film: film, container: container).directorSection(filmmaker)
+        } else if let name = film.publicFilmmakerDisplayName {
+            VStack(alignment: .leading, spacing: 10) {
+                sectionHeading("detail_director", icon: "person.crop.circle")
+                Text(name)
+                    .font(.filmilaBodyMedium)
                     .foregroundStyle(FilmilaColors.textPrimary)
+            }
+            .padding(.horizontal, 20)
+        }
+    }
+
+    private var sectionDivider: some View {
+        Rectangle()
+            .fill(FilmilaColors.cardBorder)
+            .frame(height: 1)
+            .padding(.horizontal, 20)
+            .accessibilityHidden(true)
+    }
+
+    private func sectionHeading(_ key: String, icon: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(FilmilaColors.accent)
+                .accessibilityHidden(true)
+            Text(language.localized(key))
+                .font(.filmilaTitle)
+                .foregroundStyle(FilmilaColors.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    @ViewBuilder
+    private func descriptionSection(film: Film) -> some View {
+        if let desc = film.displayDescription?.trimmingCharacters(in: .whitespacesAndNewlines), !desc.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                sectionHeading("detail_about_heading", icon: "film")
                 Text(desc)
                     .font(.filmilaBody)
                     .foregroundStyle(FilmilaColors.textSecondary)
+                    .lineSpacing(5)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-
-            if let genre = film.genre?.trimmingCharacters(in: .whitespacesAndNewlines), !genre.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: Spacing.sm) {
-                        ForEach(genreTags(from: genre), id: \.self) { tag in
-                            Text(Film.localizedGenreName(tag))
-                                .font(.filmilaCaptionMd)
-                                .foregroundStyle(FilmilaColors.textSecondary)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .background(FilmilaColors.surfaceElevated)
-                                .clipShape(Capsule())
-                        }
-                    }
-                }
-            }
+            .padding(.horizontal, 20)
         }
-        .padding(.horizontal, Spacing.lg)
-    }
-
-    private func genreTags(from genre: String) -> [String] {
-        genre
-            .split(separator: ",")
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
     }
 
     private var hasPublishedAverage: Bool {
@@ -437,69 +529,115 @@ struct FilmDetailView: View {
     }
 
     private var ratingReviewsSection: some View {
-        VStack(alignment: .leading, spacing: Spacing.sm) {
-            Text(language.localized("detail_rating_reviews_heading"))
-                .font(.filmilaTitleSm)
-                .foregroundStyle(FilmilaColors.textPrimary)
-                .padding(.horizontal, Spacing.lg)
+        VStack(alignment: .leading, spacing: 12) {
+            sectionHeading("detail_rating_heading", icon: "star")
 
-            HStack(alignment: .center, spacing: Spacing.lg) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(hasPublishedAverage ? String(format: "%.1f / 5", vm.averageRating) : "—")
-                        .font(.filmilaDisplayMd)
-                        .foregroundStyle(FilmilaColors.cinemaCyan)
-
-                    StarRatingView(
-                        rating: .constant(hasPublishedAverage ? Int(vm.averageRating.rounded()) : 0),
-                        isInteractive: false
-                    )
-
-                    if vm.ratingCount > 0 {
-                        Text(String(format: language.localized("detail_rating_total_format"), vm.ratingCount))
-                            .font(.filmilaCaption)
-                            .foregroundStyle(FilmilaColors.textSecondary)
+            VStack(alignment: .leading, spacing: 14) {
+                if typeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 12) {
+                        averageRatingSummary
+                        personalRatingSummary
+                    }
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .center, spacing: 12) {
+                            averageRatingSummary
+                            Spacer(minLength: 8)
+                            personalRatingSummary
+                        }
+                        VStack(alignment: .leading, spacing: 12) {
+                            averageRatingSummary
+                            personalRatingSummary
+                        }
                     }
                 }
+                Button {
+                    guard auth.session != nil else { shellNavigation.presentFilmLogin(filmId); return }
+                    showRatingSheet = true
+                } label: {
+                    Label(language.localized(vm.userRating == nil ? "detail_rate" : "detail_edit_rating"), systemImage: "star")
+                        .font(.filmilaBodyMedium)
+                        .foregroundStyle(FilmilaColors.cinemaCyan)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(FilmilaColors.cinemaCyan.opacity(0.08), in: Capsule())
+                        .overlay(Capsule().strokeBorder(FilmilaColors.cinemaCyan.opacity(0.25)))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(FilmilaColors.cardBorder))
+        }
+        .padding(.horizontal, 20)
+    }
 
-                Spacer(minLength: 0)
-
-                VStack(alignment: .trailing, spacing: Spacing.sm) {
-                    Text(language.localized("detail_rate_this_film"))
+    private var averageRatingSummary: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if hasPublishedAverage {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "star.fill")
+                        .font(.filmilaIconRating)
+                        .foregroundStyle(FilmilaColors.cinemaCyan)
+                        .accessibilityHidden(true)
+                    Text(String(format: language.localized("detail_average_out_of_five"),
+                                Film.formattedAverageRating(vm.averageRating)))
+                        .font(.filmilaDisplayMd.monospacedDigit())
+                        .foregroundStyle(FilmilaColors.textPrimary)
+                }
+                .accessibilityElement(children: .combine)
+                if vm.ratingCount > 0 {
+                    Text(String(format: language.localized("detail_rating_total_format"), vm.ratingCount))
                         .font(.filmilaCaption)
                         .foregroundStyle(FilmilaColors.textSecondary)
-
-                    Button {
-                        guard auth.session != nil else { shellNavigation.presentFilmLogin(filmId); return }
-                        showRatingSheet = true
-                    } label: {
-                        StarRatingView(
-                            rating: Binding(
-                                get: { userStarBinding },
-                                set: { _ in showRatingSheet = true }
-                            ),
-                            isInteractive: false
-                        )
-                    }
-                    .buttonStyle(.plain)
                 }
+            } else if vm.isLoading {
+                ProgressView().tint(FilmilaColors.cinemaCyan)
+                    .frame(minHeight: 32)
+            } else {
+                Text(language.localized((vm.ratingsFailed || vm.ratingCount > 0) ? "detail_ratings_unavailable" : "detail_no_ratings"))
+                    .font(.filmilaBodyMedium)
+                    .foregroundStyle(FilmilaColors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(Spacing.lg)
-            .background(FilmilaColors.surfaceElevated)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(FilmilaColors.cardBorder, lineWidth: 1)
-            )
-            .padding(.horizontal, Spacing.lg)
+        }
+    }
+
+    private var personalRatingSummary: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(language.localized("detail_rating_yours"))
+                .font(.filmilaCaption)
+                .foregroundStyle(FilmilaColors.textSecondary)
+            if auth.session == nil {
+                Text(language.localized("detail_rating_sign_in"))
+                    .font(.filmilaCaptionMd)
+                    .foregroundStyle(FilmilaColors.textMuted)
+            } else if let rating = vm.userRating, (1...5).contains(rating) {
+                Text(String(format: language.localized("rating_value"), rating, 5))
+                    .font(.filmilaBodyMedium)
+                    .foregroundStyle(FilmilaColors.cinemaCyan)
+            } else if vm.isLoading {
+                ProgressView().tint(FilmilaColors.cinemaCyan)
+            } else {
+                Text(language.localized("detail_not_rated"))
+                    .font(.filmilaBodyMedium)
+                    .foregroundStyle(FilmilaColors.textMuted)
+            }
         }
     }
 
     private var commentsSection: some View {
         LazyVStack(alignment: .leading, spacing: Spacing.sm) {
-            Text(language.localized("detail_comments_heading"))
-                .font(.filmilaTitleSm)
-                .foregroundStyle(FilmilaColors.textPrimary)
-                .padding(.horizontal, Spacing.lg)
+            HStack(spacing: 8) {
+                sectionHeading("detail_comments_heading", icon: "bubble.left")
+                Spacer(minLength: 8)
+                if !vm.comments.isEmpty, !vm.commentsFailed {
+                    Text("\(vm.comments.count)")
+                        .font(.filmilaCaptionMd.monospacedDigit())
+                        .foregroundStyle(FilmilaColors.textMuted)
+                }
+            }
+            .padding(.horizontal, 20)
 
             if vm.commentsLoading && vm.comments.isEmpty {
                 ProgressView().tint(FilmilaColors.accent)
@@ -512,7 +650,7 @@ struct FilmDetailView: View {
                     Button(language.localized("home_retry")) { Task { await vm.refreshComments() } }
                         .frame(minHeight: 44)
                 }
-                .padding(.horizontal, Spacing.lg)
+                .padding(.horizontal, 20)
             }
             ForEach(vm.comments) { comment in
                 CommentCell(
@@ -521,14 +659,14 @@ struct FilmDetailView: View {
                     canDelete: auth.session?.user.id == comment.userId,
                     onDelete: { commentPendingDeletion = comment.id }
                 )
-                    .padding(.horizontal, Spacing.lg)
+                    .padding(.horizontal, 20)
             }
 
             if vm.comments.isEmpty && !vm.commentsLoading && !vm.commentsFailed {
                 Text(language.localized("community_comments_empty"))
                     .font(.filmilaBody)
                     .foregroundStyle(FilmilaColors.textSecondary)
-                    .padding(.horizontal, Spacing.lg)
+                    .padding(.horizontal, 20)
             }
             if auth.session == nil {
                 Button { shellNavigation.presentFilmLogin(filmId) } label: {
@@ -538,7 +676,7 @@ struct FilmDetailView: View {
                         .foregroundStyle(FilmilaColors.accent)
                 }
                 .buttonStyle(.plain)
-                .padding(.horizontal, Spacing.lg)
+                .padding(.horizontal, 20)
             }
         }
     }
@@ -550,6 +688,8 @@ struct FilmDetailView: View {
                     .font(.filmilaCaption)
                     .foregroundStyle(FilmilaColors.textSecondary)
                     .accessibilityLabel(Text(message))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 4)
             }
 
             if let viewer = auth.session?.user.id {
@@ -568,9 +708,8 @@ struct FilmDetailView: View {
                 }
             }
         }
-        .padding(.horizontal, Spacing.lg)
-        .padding(.vertical, 8)
-        .background(FilmilaColors.background)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 8)
     }
 
     private var commentCharacterCount: Int {

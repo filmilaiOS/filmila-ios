@@ -26,6 +26,16 @@
 "common_cancel" = "إلغاء";
 "common_preview_placeholder" = "معاينة";
 "config_error" = "تحقق من عنوان Supabase والمفتاح في ملفات الإعداد.";
+"detail_share_short" = "مشاركة";
+"detail_watchlist_short" = "قائمتي";
+"detail_locked_guest_title" = "سجّل الدخول لعرض مكتبتك";
+"detail_about_heading" = "عن الفيلم";
+"detail_edit_rating" = "تعديل التقييم";
+"detail_no_ratings" = "لا توجد تقييمات بعد";
+"detail_ratings_unavailable" = "تعذّر تحميل التقييمات";
+"detail_rating_sign_in" = "سجّل الدخول للتقييم";
+"detail_not_rated" = "لم تقيّم الفيلم بعد";
+"detail_average_out_of_five" = "%@ من ٥";
 "detail_comment_anonymous" = "مشاهد";
 "detail_comment_placeholder" = "اكتب تعليقاً…";
 "detail_comments_heading" = "التعليقات";
@@ -41,7 +51,7 @@
 "detail_rating_thanks_average_format" = "شكراً للتقييم · متوسط %@";
 "detail_rating_yours_stars_format" = "شكراً للتقييم · قيّمت %d نجوم";
 "detail_director" = "المخرج";
-"detail_director_subtitle" = "صانع أفلام حائز على جوائز";
+"detail_director_subtitle" = "صانع أفلام";
 "detail_rate_this_film" = "قيّم هذا الفيلم:";
 "detail_rating_reviews_heading" = "التقييمات والمراجعات";
 "detail_rating_total_format" = "%d تقييم";

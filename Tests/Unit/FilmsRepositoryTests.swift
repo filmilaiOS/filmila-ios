@@ -509,3 +509,13 @@ final class DiscoverCatalogFilterTests: XCTestCase {
         XCTAssertTrue(DiscoverCatalogFilter.matches(approved, query: "", genre: nil, duration: nil))
     }
 }
+
+final class RootTabVisibilityTests: XCTestCase {
+    func testTabBarOnlyAppearsOnSelectedVisibleRoot() {
+        XCTAssertTrue(RootTabKeyboardFocusKey.showsBar(drawerOpen: false, editing: false, rootVisible: true, selected: true))
+        XCTAssertFalse(RootTabKeyboardFocusKey.showsBar(drawerOpen: false, editing: false, rootVisible: false, selected: true))
+        XCTAssertFalse(RootTabKeyboardFocusKey.showsBar(drawerOpen: false, editing: false, rootVisible: true, selected: false))
+        XCTAssertFalse(RootTabKeyboardFocusKey.showsBar(drawerOpen: true, editing: false, rootVisible: true, selected: true))
+        XCTAssertFalse(RootTabKeyboardFocusKey.showsBar(drawerOpen: false, editing: true, rootVisible: true, selected: true))
+    }
+}
