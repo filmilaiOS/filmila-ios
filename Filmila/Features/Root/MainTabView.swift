@@ -186,7 +186,7 @@ struct MainTabView: View {
             .tag(MainTabTag.watchlist)
 
             NavigationStack {
-                AppShellView(isDrawerOpen: $isDrawerOpen) {
+                AppShellView(homeHeaderStyle: true, isDrawerOpen: $isDrawerOpen) {
                     ProfileTabContent(
                         onLogIn: { authSheet = .login },
                         onCreateAccount: { authSheet = .register }
@@ -428,40 +428,59 @@ private struct ProfileLoggedOutView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: Spacing.lg) {
-                Spacer(minLength: 0)
-
-                Image(systemName: "person.crop.circle")
-                    .font(.system(size: 64, weight: .light))
-                    .foregroundStyle(FilmilaColors.accent)
-
-                Text(language.localized("profile_logged_out_title"))
-                    .font(.filmilaTitle)
+            VStack(alignment: .leading, spacing: 20) {
+                Text(language.localized("profile_my_account"))
+                    .font(.filmilaDisplayMd)
                     .foregroundStyle(FilmilaColors.textPrimary)
-                    .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
 
-                Text(language.localized("profile_logged_out_body"))
-                    .font(.filmilaBody)
+                VStack(spacing: 14) {
+                    Image(systemName: "person.crop.circle")
+                        .font(.system(size: 48, weight: .light))
+                        .foregroundStyle(FilmilaColors.cinemaCyan)
+                        .accessibilityHidden(true)
+
+                    Text(language.localized("profile_logged_out_title"))
+                        .font(.filmilaTitle)
+                        .foregroundStyle(FilmilaColors.textPrimary)
+                        .multilineTextAlignment(.center)
+
+                    Text(language.localized("profile_logged_out_body"))
+                        .font(.filmilaBody)
+                        .foregroundStyle(FilmilaColors.textSecondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Button(language.localized("auth_sign_in"), action: onLogIn)
+                        .buttonStyle(FilmilaPrimaryButtonStyle())
+
+                    Button(language.localized("auth_create_account"), action: onCreateAccount)
+                        .font(.filmilaBodyMedium)
+                        .foregroundStyle(FilmilaColors.textPrimary)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
+                }
+                .padding(20)
+                .frame(maxWidth: .infinity)
+                .background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 16))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 16)
+                        .strokeBorder(FilmilaColors.cardBorder, lineWidth: 1)
+                }
+
+                Text(language.localized("profile_section_preferences"))
+                    .font(.filmilaCaptionMd)
                     .foregroundStyle(FilmilaColors.textSecondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, Spacing.xl)
-
-                Button(language.localized("auth_sign_in"), action: onLogIn)
-                    .buttonStyle(FilmilaPrimaryButtonStyle())
-                    .padding(.horizontal, Spacing.lg)
+                    .accessibilityAddTraits(.isHeader)
 
                 GuestLanguagePicker()
                 PushPreferences()
-
-                Button(String(localized: "auth_create_account"), action: onCreateAccount)
-                    .font(.filmilaBodyMedium)
-                    .foregroundStyle(FilmilaColors.textPrimary)
-                    .frame(minHeight: 44)
-
-                Spacer(minLength: 0)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.vertical, Spacing.xl)
+            .padding(.horizontal, 20)
+            .padding(.top, 20)
+            .padding(.bottom, Spacing.xxl)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(FilmilaColors.background.ignoresSafeArea())
     }

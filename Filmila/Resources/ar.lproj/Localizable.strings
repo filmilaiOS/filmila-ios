@@ -155,6 +155,15 @@
 "profile_terms" = "شروط الاستخدام";
 "profile_title" = "الحساب";
 "profile_account_management" = "إدارة الحساب";
+"profile_my_account" = "حسابي";
+"profile_edit_photo" = "تعديل الصورة الشخصية";
+"profile_section_activity" = "نشاطي";
+"profile_my_library" = "مكتبتي";
+"profile_cinema_profile" = "ملفي السينمائي";
+"profile_section_preferences" = "التفضيلات";
+"profile_section_privacy" = "الخصوصية والشروط";
+"profile_role_admin" = "مسؤول";
+"profile_sign_out_confirm_message" = "هل تريد تسجيل الخروج من حسابك؟";
 "profile_comments_empty" = "ستظهر هنا التعليقات التي تتركها على الأفلام.";
 "profile_history_empty" = "ستظهر هنا الأفلام التي تشاهدها.";
 "profile_history_progress_format" = "شُوهد · %d/%d د";

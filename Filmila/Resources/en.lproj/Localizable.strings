@@ -154,7 +154,16 @@
 "profile_delete_account_not_signed_in" = "Sign in to delete your account.";
 "profile_terms" = "Terms of Service";
 "profile_title" = "Profile";
-"profile_account_management" = "ACCOUNT MANAGEMENT";
+"profile_account_management" = "Account management";
+"profile_my_account" = "My account";
+"profile_edit_photo" = "Edit profile photo";
+"profile_section_activity" = "My activity";
+"profile_my_library" = "My library";
+"profile_cinema_profile" = "My cinema profile";
+"profile_section_preferences" = "Preferences";
+"profile_section_privacy" = "Privacy & terms";
+"profile_role_admin" = "Administrator";
+"profile_sign_out_confirm_message" = "Are you sure you want to sign out of your account?";
 "profile_comments_empty" = "Comments you leave on films will appear here.";
 "profile_history_empty" = "Films you watch will appear in your history.";
 "profile_history_progress_format" = "Watched · %d/%d min";

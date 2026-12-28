@@ -40,6 +40,7 @@ struct ProfileView: View {
     @State private var watchlistFilms: [Film] = []
     @State private var isLoadingActivity = false
     @State private var activityFailed = false
+    @State private var showSignOutConfirm = false
     @State private var signOutFailed = false
     @State private var isSigningOut = false
     @State private var showDeleteAccountConfirm = false
@@ -53,54 +54,13 @@ struct ProfileView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.lg) {
                 profileHeaderCard
-                VStack(spacing: 0) {
-                    Button {
-                        mainTabSelection?.wrappedValue = 2
-                    } label: {
-                        settingsRowLabel(language.prefersArabic ? "مكتبتي" : "My library", icon: "bookmark")
-                    }
-                    .buttonStyle(.plain)
-                    settingsDivider
-                    Button {
-                        mainTabSelection?.wrappedValue = 4
-                    } label: {
-                        settingsRowLabel(language.localized("community_title"), icon: "person.3")
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("profile_community_entry")
-                    settingsDivider
-                    NavigationLink {
-                        NativeCinemaProfile()
-                            .toolbar(.visible, for: .navigationBar)
-                            .toolbar(.hidden, for: .tabBar)
-                    } label: {
-                        settingsRowLabel(language.prefersArabic ? "ملفي السينمائي" : "My cinema profile", icon: "person.crop.circle")
-                    }
-                    .buttonStyle(.plain)
-                    settingsDivider
-                    NavigationLink {
-                        NotificationsView(container: container)
-                    } label: {
-                        settingsRowLabel(language.localized("notifications_title"), icon: "bell")
-                    }
-                    .buttonStyle(.plain)
-                    settingsDivider
-                    Button {
-                        showSettings = true
-                    } label: {
-                        settingsRowLabel(language.localized("profile_account_management"), icon: "gearshape")
-                    }
-                    .buttonStyle(.plain)
-                }
-                .background(FilmilaColors.surfaceElevated)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 16)
-                        .strokeBorder(FilmilaColors.cardBorder, lineWidth: 1)
-                }
+                activitySection
+                preferencesSection
+                privacySection
+                signOutButton
             }
-            .padding(.horizontal, Spacing.lg)
-            .padding(.top, Spacing.md)
+            .padding(.horizontal, 20)
+            .padding(.top, 20)
             .padding(.bottom, Spacing.xxl)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -118,6 +78,17 @@ struct ProfileView: View {
             guard let viewerID = auth.session?.user.id else { return }
             await auth.refreshProfile()
             guard !Task.isCancelled, auth.session?.user.id == viewerID else { return }
+        }
+        .alert(language.localized("profile_sign_out"), isPresented: $showSignOutConfirm) {
+            Button(language.localized("common_cancel"), role: .cancel) {}
+            Button(language.localized("profile_sign_out"), role: .destructive) {
+                Task { await performSignOut() }
+            }
+        } message: {
+            Text(language.localized("profile_sign_out_confirm_message"))
+        }
+        .alert(language.localized("sign_out_failed"), isPresented: $signOutFailed) {
+            Button(language.localized("profile_ok")) {}
         }
         .sheet(isPresented: $showSettings) {
             NavigationStack {
@@ -140,9 +111,6 @@ struct ProfileView: View {
                     .padding(Spacing.lg)
                 }
                 .background(FilmilaColors.background.ignoresSafeArea())
-                .alert(language.localized("sign_out_failed"), isPresented: $signOutFailed) {
-                    Button(language.localized("profile_ok")) {}
-                }
                 .navigationTitle(language.localized("profile_account_management"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -182,61 +150,195 @@ struct ProfileView: View {
     }
 
     private var profileHeaderCard: some View {
-        VStack(alignment: .leading, spacing: Spacing.lg) {
-            HStack {
-                Text(language.prefersArabic ? "حسابي" : "My account")
-                    .font(.filmilaDisplayMd)
-                    .foregroundStyle(FilmilaColors.textPrimary)
-                Spacer()
-                Button {
-                    showSettings = true
-                } label: {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 18))
-                        .foregroundStyle(FilmilaColors.textPrimary)
-                        .frame(width: 44, height: 44)
-                        .background(FilmilaColors.surfaceElevated, in: Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(language.localized("profile_account_management"))
-            }
-            VStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(language.localized("profile_my_account"))
+                .font(.filmilaDisplayMd)
+                .foregroundStyle(FilmilaColors.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+
+            HStack(alignment: .center, spacing: 16) {
                 NavigationLink {
                     NativeCinemaProfile(startEditing: true)
                         .toolbar(.visible, for: .navigationBar)
                         .toolbar(.hidden, for: .tabBar)
                 } label: {
-                    avatar.frame(width: 76, height: 76)
+                    avatar.frame(width: 68, height: 68)
                         .overlay(alignment: .bottomTrailing) {
-                            Image(systemName: "camera.fill").font(.system(size: 12, weight: .semibold))
+                            Image(systemName: "camera.fill")
+                                .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(FilmilaColors.background)
-                                .frame(width: 27, height: 27)
+                                .frame(width: 25, height: 25)
                                 .background(FilmilaColors.cinemaCyan, in: Circle())
+                                .overlay(Circle().strokeBorder(FilmilaColors.surfaceElevated, lineWidth: 2))
                         }
-                }.buttonStyle(.plain)
-                    .accessibilityLabel(language.prefersArabic ? "تعديل الصورة الشخصية" : "Edit profile photo")
-                Text(displayName)
-                    .font(.filmilaDisplayMd)
-                    .foregroundStyle(FilmilaColors.textPrimary)
-                    .multilineTextAlignment(.center)
-                if let roleLabel {
-                    Text(roleLabel)
-                        .font(.filmilaCaptionMd)
-                        .foregroundStyle(FilmilaColors.primaryActionForeground)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 5)
-                        .background(FilmilaColors.primaryActionFill, in: Capsule())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(language.localized("profile_edit_photo"))
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(displayName)
+                        .font(.filmilaTitle)
+                        .foregroundStyle(FilmilaColors.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let roleLabel {
+                        Text(roleLabel)
+                            .font(.filmilaCaptionMd)
+                            .foregroundStyle(FilmilaColors.cinemaCyan)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(FilmilaColors.cinemaCyan.opacity(0.09), in: Capsule())
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: 0)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 28)
-            .background(FilmilaColors.surfaceElevated)
-            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .padding(18)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 16))
             .overlay {
                 RoundedRectangle(cornerRadius: 16)
                     .strokeBorder(FilmilaColors.cardBorder, lineWidth: 1)
             }
         }
+    }
+
+    private var activitySection: some View {
+        accountSection(language.localized("profile_section_activity")) {
+            Button {
+                mainTabSelection?.wrappedValue = 2
+            } label: {
+                settingsRowLabel(language.localized("profile_my_library"), icon: "bookmark")
+            }
+            .buttonStyle(.plain)
+            settingsDivider
+            Button {
+                mainTabSelection?.wrappedValue = 4
+            } label: {
+                settingsRowLabel(language.localized("community_title"), icon: "person.3")
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("profile_community_entry")
+            settingsDivider
+            NavigationLink {
+                NativeCinemaProfile()
+                    .toolbar(.visible, for: .navigationBar)
+                    .toolbar(.hidden, for: .tabBar)
+            } label: {
+                settingsRowLabel(language.localized("profile_cinema_profile"), icon: "person.crop.circle")
+            }
+            .buttonStyle(.plain)
+            settingsDivider
+            NavigationLink {
+                NotificationsView(container: container)
+            } label: {
+                settingsRowLabel(language.localized("notifications_title"), icon: "bell")
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var preferencesSection: some View {
+        accountSection(language.localized("profile_section_preferences")) {
+            languageRow
+            settingsDivider
+            Button {
+                showSettings = true
+            } label: {
+                settingsRowLabel(language.localized("profile_account_management"), icon: "gearshape")
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var privacySection: some View {
+        accountSection(language.localized("profile_section_privacy")) {
+            settingsButton(language.localized("profile_privacy"), icon: "shield") {
+                openURL(Self.privacyPolicyURL)
+            }
+            settingsDivider
+            settingsButton(language.localized("profile_terms"), icon: "doc.text") {
+                openURL(Self.termsOfServiceURL)
+            }
+        }
+    }
+
+    private func accountSection<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.filmilaCaptionMd)
+                .foregroundStyle(FilmilaColors.textSecondary)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, 2)
+            VStack(spacing: 0, content: content)
+                .background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 14))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 14)
+                        .strokeBorder(FilmilaColors.cardBorder, lineWidth: 1)
+                }
+        }
+    }
+
+    private var languageRow: some View {
+        HStack(spacing: 12) {
+            rowIcon("globe")
+            Text(language.localized("profile_language"))
+                .font(.filmilaBody)
+                .foregroundStyle(FilmilaColors.textPrimary)
+            Spacer(minLength: 8)
+            Picker(language.localized("profile_language"), selection: Binding(
+                get: { language.code },
+                set: { language.select($0) }
+            )) {
+                Text(language.localized("profile_lang_english")).tag("en")
+                Text(language.localized("profile_lang_arabic")).tag("ar")
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .tint(FilmilaColors.textSecondary)
+            .frame(minHeight: 44)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 4)
+        .frame(minHeight: 54)
+    }
+
+    private var signOutButton: some View {
+        Button {
+            showSignOutConfirm = true
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "rectangle.portrait.and.arrow.right")
+                    .font(.system(size: 17, weight: .medium))
+                    .accessibilityHidden(true)
+                Text(language.localized(isSigningOut ? "auth_feedback_signing_out" : "profile_sign_out"))
+                    .font(.filmilaBodyMedium)
+                Spacer(minLength: 0)
+                if isSigningOut {
+                    ProgressView().tint(FilmilaColors.destructive)
+                }
+            }
+            .foregroundStyle(FilmilaColors.destructive)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+            .background(FilmilaColors.destructive.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+            .overlay {
+                RoundedRectangle(cornerRadius: 14)
+                    .strokeBorder(FilmilaColors.destructive.opacity(0.22), lineWidth: 1)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isDeletingAccount || isSigningOut)
+    }
+
+    @MainActor
+    private func performSignOut() async {
+        guard !isSigningOut, !isDeletingAccount else { return }
+        isSigningOut = true
+        defer { isSigningOut = false }
+        do { try await auth.signOut() }
+        catch { signOutFailed = true }
     }
 
     private var activityTabBar: some View {
@@ -421,13 +523,8 @@ struct ProfileView: View {
 
     private var accountManagementSection: some View {
         VStack(alignment: .leading, spacing: Spacing.md) {
-            Text(language.localized("profile_account_management"))
-                .font(.filmilaLabel)
-                .foregroundStyle(FilmilaColors.textMuted)
-                .tracking(1.5)
-
-            settingsCard
             PushPreferences()
+            settingsCard
         }
         .padding(.top, Spacing.sm)
     }
@@ -445,9 +542,11 @@ struct ProfileView: View {
     private var roleLabel: String? {
         switch auth.profile?.normalizedRole {
         case "FILMMAKER":
-            return language.localized("profile_role_filmmaker_badge")
+            return language.localized("profile_role_filmmaker")
         case "VIEWER":
-            return language.localized("profile_role_viewer_badge")
+            return language.localized("profile_role_viewer")
+        case "ADMIN":
+            return language.localized("profile_role_admin")
         default:
             return nil
         }
@@ -510,54 +609,9 @@ struct ProfileView: View {
     private var settingsCard: some View {
         VStack(spacing: 0) {
             NavigationLink {
-                NotificationsView(container: container)
-            } label: {
-                settingsRowLabel(language.localized("notifications_title"), icon: "bell")
-            }
-
-            settingsDivider
-
-            HStack {
-                Image(systemName: "globe")
-                    .foregroundStyle(FilmilaColors.accent)
-                    .frame(width: 26)
-                    .accessibilityHidden(true)
-                Text(language.localized("profile_language"))
-                    .font(.filmilaBody)
-                    .foregroundStyle(FilmilaColors.textPrimary)
-                Spacer()
-                Picker("", selection: Binding(
-                    get: { language.code },
-                    set: { language.select($0) }
-                )) {
-                    Text(language.localized("profile_lang_english")).tag("en")
-                    Text(language.localized("profile_lang_arabic")).tag("ar")
-                }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .tint(FilmilaColors.accent)
-            }
-            .padding(.horizontal, Spacing.md)
-            .padding(.vertical, Spacing.md)
-
-            settingsDivider
-
-            NavigationLink {
                 BlockedUsersView()
             } label: {
                 settingsRowLabel(language.localized("safety_blocked_users"), icon: "nosign")
-            }
-
-            settingsDivider
-
-            settingsButton(language.localized("profile_privacy"), icon: "shield") {
-                openURL(Self.privacyPolicyURL)
-            }
-
-            settingsDivider
-
-            settingsButton(language.localized("profile_terms"), icon: "doc.text") {
-                openURL(Self.termsOfServiceURL)
             }
 
             settingsDivider
@@ -577,42 +631,15 @@ struct ProfileView: View {
                         ProgressView().tint(FilmilaColors.accent)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, Spacing.md)
-                .padding(.vertical, Spacing.md)
-            }
-            .buttonStyle(.plain)
-            .disabled(isDeletingAccount || isSigningOut)
-
-            settingsDivider
-
-            Button {
-                guard !isSigningOut else { return }
-                isSigningOut = true
-                Task {
-                    defer { isSigningOut = false }
-                    do { try await auth.signOut() }
-                    catch { signOutFailed = true }
-                }
-            } label: {
-                HStack {
-                    Image(systemName: "rectangle.portrait.and.arrow.right")
-                        .foregroundStyle(FilmilaColors.destructive)
-                        .accessibilityHidden(true)
-                    Text(language.localized(isSigningOut ? "auth_feedback_signing_out" : "profile_sign_out"))
-                        .font(.filmilaBodyMedium)
-                        .foregroundStyle(FilmilaColors.destructive)
-                    Spacer()
-                    if isSigningOut {
-                        ProgressView().tint(FilmilaColors.accent)
-                    }
-                }
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .padding(.horizontal, Spacing.md)
-                .padding(.vertical, Spacing.sm)
+                .padding(.vertical, Spacing.md)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(isDeletingAccount || isSigningOut)
+
+
         }
         .background(FilmilaColors.surface)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -623,28 +650,42 @@ struct ProfileView: View {
     }
 
     private var settingsDivider: some View {
-        Divider().background(FilmilaColors.surfaceBright)
+        Rectangle()
+            .fill(FilmilaColors.cardBorder)
+            .frame(height: 1)
+            .padding(.horizontal, 14)
+            .accessibilityHidden(true)
+    }
+
+    private func rowIcon(_ icon: String) -> some View {
+        let tint = icon == "bell" ? FilmilaColors.cinemaCyan : FilmilaColors.textSecondary
+        return Image(systemName: icon)
+            .font(.system(size: 16, weight: .medium))
+            .foregroundStyle(tint)
+            .frame(width: 32, height: 32)
+            .background(FilmilaColors.surfaceBright, in: RoundedRectangle(cornerRadius: 9))
+            .accessibilityHidden(true)
     }
 
     private func settingsRowLabel(_ title: String, icon: String? = nil) -> some View {
         HStack(spacing: 12) {
             if let icon {
-                Image(systemName: icon)
-                    .font(.system(size: 18))
-                    .foregroundStyle(icon == "bell" ? FilmilaColors.cinemaCyan : FilmilaColors.accent)
-                    .frame(width: 26)
-                    .accessibilityHidden(true)
+                rowIcon(icon)
             }
             Text(title)
                 .font(.filmilaBody)
                 .foregroundStyle(FilmilaColors.textPrimary)
-            Spacer()
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
             Image(systemName: "chevron.forward")
                 .font(.filmilaCapsBadge)
                 .foregroundStyle(FilmilaColors.textMuted)
+                .accessibilityHidden(true)
         }
-        .padding(.horizontal, Spacing.md)
-        .padding(.vertical, Spacing.md)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
+        .contentShape(Rectangle())
     }
 
     private func settingsButton(_ title: String, icon: String? = nil, action: @escaping () -> Void) -> some View {
