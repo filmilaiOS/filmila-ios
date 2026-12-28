@@ -110,7 +110,7 @@ struct MainTabView: View {
     var body: some View {
         TabView(selection: $selectedTab) {
             NavigationStack {
-                AppShellView(isDrawerOpen: $isDrawerOpen) {
+                AppShellView(homeHeaderStyle: true, isDrawerOpen: $isDrawerOpen) {
                     HomeView(
                         container: container,
                         selectedBrowseTab: $homeBrowseTab,
@@ -257,9 +257,9 @@ struct MainTabView: View {
     private var filmilaTabBar: some View {
         HStack(spacing: 0) {
             tabButton(MainTabTag.home, language.localized("tab_home"), "house")
-            tabButton(MainTabTag.search, language.localized("tab_search"), "magnifyingglass")
+            tabButton(MainTabTag.search, language.localized("tab_search"), "safari")
             tabButton(MainTabTag.community, language.prefersArabic ? "المجتمع" : "Community", "bubble.left.and.bubble.right")
-            tabButton(MainTabTag.watchlist, language.localized("tab_watchlist"), "bookmark")
+            tabButton(MainTabTag.watchlist, language.localized("tab_watchlist"), "film")
             tabButton(MainTabTag.profile, language.localized("tab_profile"), "person.crop.circle")
         }
         .padding(.horizontal, 8)
@@ -278,24 +278,16 @@ struct MainTabView: View {
         } label: {
             VStack(spacing: 4) {
                 Image(systemName: symbol)
-                    .font(.system(size: 21, weight: active ? .semibold : .regular))
+                    .font(.system(size: 20, weight: .medium))
+                    .frame(width: 42, height: 28)
+                    .background(active ? FilmilaColors.accent.opacity(0.12) : Color.clear, in: Capsule())
                 Text(title)
                     .font(.caption2.weight(active ? .semibold : .regular))
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
             }
-            .foregroundStyle(active ? FilmilaColors.textPrimary : FilmilaColors.textSecondary)
+            .foregroundStyle(active ? FilmilaColors.accent : FilmilaColors.textSecondary)
             .frame(maxWidth: .infinity, minHeight: 50)
-            .overlay(alignment: .top) {
-                if active {
-                    Capsule()
-                        .fill(FilmilaColors.accent)
-                        .frame(width: 18, height: 2)
-                        .offset(y: -5)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
-            }
             .padding(.horizontal, 2)
             .contentShape(Rectangle())
         }

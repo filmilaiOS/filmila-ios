@@ -5,14 +5,12 @@ struct ContinueWatchingRow: View {
     var averageRatingByFilmId: [Int: Double] = [:]
     @Environment(\.container) private var container
 
-    private let cardWidth: CGFloat = 280
-
     var body: some View {
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: Spacing.md) {
-                FilmilaSectionHeader(
+                HomeSectionHeader(
                     title: String(localized: "home_continue_watching"),
-                    systemImage: "clock.fill"
+                    systemImage: "clock"
                 )
 
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -21,7 +19,7 @@ struct ContinueWatchingRow: View {
                             ContinueWatchingCard(item: item)
                         }
                     }
-                    .padding(.horizontal, Spacing.lg)
+                    .padding(.horizontal, 20)
                 }
             }
             .padding(.top, Spacing.xl)
@@ -37,7 +35,7 @@ private struct ContinueWatchingCard: View {
 
     private var progress: CGFloat {
         guard let duration = item.film.duration, duration > 0 else { return 0 }
-        return min(1, CGFloat(item.progress.progressSeconds) / CGFloat(duration))
+        return max(0, min(1, CGFloat(item.progress.progressSeconds) / CGFloat(duration)))
     }
 
     var body: some View {
@@ -85,7 +83,7 @@ private struct ContinueWatchingCard: View {
                             .lineLimit(1)
                     }
                     if let duration = item.film.formattedDurationForListing {
-                        Text("• \(duration)")
+                        Text(item.film.publicFilmmakerDisplayName == nil ? duration : "· \(duration)")
                     }
                 }
                 .font(.filmilaCaption)

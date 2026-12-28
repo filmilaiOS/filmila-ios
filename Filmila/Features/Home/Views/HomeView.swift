@@ -25,6 +25,9 @@ struct HomeView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+    @Environment(\.mainTabSelection) private var mainTabSelection
+    @ScaledMetric(relativeTo: .body) private var heroContentAllowance: CGFloat = 200
     @GestureState private var isDraggingHero = false
     @State private var selectedGenre: String?
     @State private var featuredIndex = 0
@@ -45,8 +48,13 @@ struct HomeView: View {
         self.onWatchlistAuthRequired = onWatchlistAuthRequired
     }
 
-    private var heroHeight: CGFloat {
-        typeSize.isAccessibilitySize ? 580 : min(UIScreen.main.bounds.height * 0.52, UIScreen.main.bounds.height < 720 ? 340 : 480)
+    private func computedHeroHeight(for width: CGFloat) -> CGFloat {
+        let imageAndContent = min(510, max(380, width * 1.10))
+        return imageAndContent + max(0, heroContentAllowance - 200) + (typeSize.isAccessibilitySize ? 150 : 0)
+    }
+
+    private var isHomeSelected: Bool {
+        mainTabSelection?.wrappedValue == nil || mainTabSelection?.wrappedValue == 0
     }
 
     var body: some View {
@@ -71,8 +79,9 @@ struct HomeView: View {
                         .padding(Spacing.lg)
                     }
                 }
-                .padding(.bottom, Spacing.xxl)
+                .padding(.bottom, Spacing.lg)
             }
+            .id(selectedBrowseTab)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(FilmilaColors.background.ignoresSafeArea())
@@ -83,12 +92,14 @@ struct HomeView: View {
         .refreshable {
             await vm.loadAll(viewer: auth.session?.user.id, forceRefresh: true)
         }
-        .task(id: "\(scenePhase == .active)-\(selectedBrowseTab == .films)-\(vm.featured.count)-\(featuredIndex)-\(isDraggingHero)-\(reduceMotion)-\(isDrawerOpen)") {
+        .task(id: "\(scenePhase == .active)-\(selectedBrowseTab == .films)-\(vm.featured.count)-\(featuredIndex)-\(isDraggingHero)-\(reduceMotion)-\(isDrawerOpen)-\(voiceOverEnabled)-\(isHomeSelected)") {
             guard scenePhase == .active, selectedBrowseTab == .films,
-                  vm.featured.count > 1, !isDraggingHero, !reduceMotion, !isDrawerOpen else { return }
-            do { try await Task.sleep(for: .seconds(8)) }
+                  vm.featured.count > 1, !isDraggingHero, !reduceMotion, !isDrawerOpen,
+                  !voiceOverEnabled, isHomeSelected else { return }
+            do { try await Task.sleep(for: .seconds(12)) }
             catch { return }
-            guard !Task.isCancelled, vm.featured.count > 1, !isDraggingHero, !isDrawerOpen else { return }
+            guard !Task.isCancelled, vm.featured.count > 1, !isDraggingHero, !isDrawerOpen,
+                  !voiceOverEnabled, isHomeSelected else { return }
             withAnimation(.easeInOut(duration: 0.45)) {
                 featuredIndex = (featuredIndex + 1) % vm.featured.count
             }
@@ -105,7 +116,7 @@ struct HomeView: View {
     private func browseTabContent(availableWidth: CGFloat) -> some View {
         switch selectedBrowseTab {
         case .films:
-            filmsHomeContent
+            filmsHomeContent(availableWidth: availableWidth)
         case .collections:
             ComingSoonView(title: language.localized("shell_browse_collections"))
         case .genres:
@@ -124,10 +135,12 @@ struct HomeView: View {
     }
 
     @ViewBuilder
-    private var filmsHomeContent: some View {
+    private func filmsHomeContent(availableWidth: CGFloat) -> some View {
+        let heroHeight = computedHeroHeight(for: availableWidth)
+        let posterWidth = typeSize.isAccessibilitySize ? min(240, max(1, availableWidth - 40)) : min(180, max(116, (availableWidth - 66) / 2.25))
         if vm.isLoading, vm.featured.isEmpty {
             ZStack {
-                LoadingShimmer(width: nil, height: heroHeight, cornerRadius: 16)
+                LoadingShimmer(width: nil, height: heroHeight, cornerRadius: 0)
                     .accessibilityHidden(true)
                 VStack(spacing: Spacing.sm) {
                     ProgressView().tint(FilmilaColors.cinemaCyan)
@@ -137,8 +150,6 @@ struct HomeView: View {
                 }
             }
             .frame(height: heroHeight)
-            .padding(.horizontal, Spacing.md)
-            .padding(.top, Spacing.sm)
         } else if !vm.featured.isEmpty {
             VStack(spacing: Spacing.sm) {
                 TabView(selection: $featuredIndex) {
@@ -156,19 +167,28 @@ struct HomeView: View {
                     state = true
                 })
                 .frame(height: heroHeight)
-                .padding(.top, Spacing.sm)
+                .clipped()
 
                 if vm.featured.count > 1 {
                     HStack(spacing: 7) {
                         ForEach(vm.featured.indices, id: \.self) { index in
                             Capsule()
-                                .fill(index == featuredIndex ? FilmilaColors.textPrimary : FilmilaColors.pageDotInactive)
-                                .frame(width: index == featuredIndex ? 18 : 5, height: 3)
+                                .fill(index == featuredIndex ? FilmilaColors.accent : FilmilaColors.pageDotInactive)
+                                .frame(width: index == featuredIndex ? 22 : 5, height: 4)
                         }
                     }
                     .frame(maxWidth: .infinity)
+                    .padding(.top, 4)
+                    .padding(.bottom, 10)
                     .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(String(format: language.localized("film_position"), featuredIndex + 1, vm.featured.count)))
+                    .accessibilityLabel(Text(String(format: language.localized("film_position"), featuredIndex + 1, vm.featured.count)))
+                    .accessibilityAdjustableAction { direction in
+                        switch direction {
+                        case .increment: featuredIndex = min(featuredIndex + 1, vm.featured.count - 1)
+                        case .decrement: featuredIndex = max(featuredIndex - 1, 0)
+                        @unknown default: break
+                        }
+                    }
                 }
             }
         }
@@ -188,13 +208,22 @@ struct HomeView: View {
 
         RecentReleasesRow(
             films: vm.releases,
-            averageRatingByFilmId: vm.averageRatingByFilmId
+            averageRatingByFilmId: vm.averageRatingByFilmId,
+            posterWidth: posterWidth,
+            onShowAll: {
+                // Reuse the existing all-films catalog and its navigation/access rules.
+                selectedGenre = nil
+                selectedBrowseTab = .genres
+            }
         )
 
         FilmRowSection(
             title: language.localized("home_trending"),
             films: vm.popular,
-            averageRatingByFilmId: vm.averageRatingByFilmId
+            averageRatingByFilmId: vm.averageRatingByFilmId,
+            systemImage: "chart.line.uptrend.xyaxis",
+            posterWidth: posterWidth,
+            homePresentation: true
         )
     }
 

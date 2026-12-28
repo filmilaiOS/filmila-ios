@@ -6,33 +6,36 @@ struct FilmRowSection: View {
     var averageRatingByFilmId: [Int: Double] = [:]
     var accentHeader: Bool = false
     var systemImage: String?
+    var posterWidth: CGFloat = 130
+    var homePresentation: Bool = false
     @Environment(\.container) private var container
 
     var body: some View {
         if !films.isEmpty {
             VStack(alignment: .leading, spacing: Spacing.md) {
-                FilmilaSectionHeader(
-                    title: title,
-                    systemImage: systemImage,
-                    accentTitle: accentHeader
-                )
+                if homePresentation {
+                    HomeSectionHeader(title: title, systemImage: systemImage)
+                } else {
+                    FilmilaSectionHeader(title: title, systemImage: systemImage, accentTitle: accentHeader)
+                }
 
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: Spacing.md) {
+                    LazyHStack(alignment: .top, spacing: homePresentation ? 12 : Spacing.md) {
                         ForEach(films) { film in
                             NavigationLink {
                                 FilmDetailView(filmId: film.id, container: container)
                             } label: {
                                 FilmPosterCard(
                                     film: film,
-                                    width: 130,
-                                    averageRating: averageRatingByFilmId[film.id]
+                                    width: posterWidth,
+                                    averageRating: averageRatingByFilmId[film.id],
+                                    homePresentation: homePresentation
                                 )
                             }
                             .buttonStyle(.plain)
                         }
                     }
-                    .padding(.horizontal, Spacing.lg)
+                    .padding(.horizontal, homePresentation ? 20 : Spacing.lg)
                 }
             }
             .padding(.top, Spacing.xl)

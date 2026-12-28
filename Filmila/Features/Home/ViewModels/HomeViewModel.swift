@@ -30,9 +30,8 @@ final class HomeViewModel: ObservableObject {
     private var viewerID: UUID?
 
     var releases: [Film] {
-        let highlighted = Set(featured.map(\.id))
-        let other = recentlyAdded.filter { !highlighted.contains($0.id) }
-        return other.isEmpty ? recentlyAdded : other
+        // Being featured does not disqualify a film from the latest releases.
+        recentlyAdded
     }
 
     var popular: [Film] {

@@ -6,6 +6,7 @@ struct AppHeaderView: View {
     @Environment(\.mainTabSelection) private var mainTabSelection
     @Environment(\.shellNavigation) private var shellNavigation
 
+    var homeStyle: Bool = false
     var onMenuTap: () -> Void = {}
 
     private enum TabIndex {
@@ -14,7 +15,7 @@ struct AppHeaderView: View {
     }
 
     var body: some View {
-        HStack(spacing: Spacing.md) {
+        HStack(spacing: homeStyle ? 8 : Spacing.md) {
             Button(action: onMenuTap) {
                 HStack(spacing: 7) {
                     Image("FilmilaLogo")
@@ -22,15 +23,16 @@ struct AppHeaderView: View {
                         .scaledToFit()
                         .frame(width: 23, height: 27)
                         .accessibilityHidden(true)
-                    FilmilaWordmark(size: 22)
+                    FilmilaWordmark(size: homeStyle ? 21 : 22)
                     Image(systemName: "chevron.down")
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(FilmilaColors.textMuted)
                         .accessibilityHidden(true)
                 }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .frame(minHeight: 44)
             .accessibilityLabel(Text(language.localized("shell_menu_open")))
 
             Spacer(minLength: 0)
@@ -40,19 +42,21 @@ struct AppHeaderView: View {
             }
             .accessibilityLabel(Text(language.localized("tab_search")))
 
-            Button {
-                if auth.session != nil {
-                    mainTabSelection?.wrappedValue = TabIndex.profile
-                } else {
-                    shellNavigation.presentLogin()
+            if !homeStyle {
+                Button {
+                    if auth.session != nil {
+                        mainTabSelection?.wrappedValue = TabIndex.profile
+                    } else {
+                        shellNavigation.presentLogin()
+                    }
+                } label: {
+                    headerProfileAvatar
                 }
-            } label: {
-                headerProfileAvatar
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(language.localized("tab_profile")))
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text(language.localized("tab_profile")))
         }
-        .padding(.horizontal, Spacing.lg)
+        .padding(.horizontal, homeStyle ? 20 : Spacing.lg)
         .padding(.vertical, Spacing.xs)
         .background(FilmilaColors.background)
         .overlay(alignment: .bottom) {
@@ -66,6 +70,11 @@ struct AppHeaderView: View {
                 .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(FilmilaColors.textPrimary)
                 .frame(width: 44, height: 44)
+                .background {
+                    if homeStyle {
+                        Circle().fill(FilmilaColors.surfaceElevated).padding(3)
+                    }
+                }
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

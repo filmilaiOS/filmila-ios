@@ -12,6 +12,8 @@ struct FilmPosterCard: View {
     var averageRating: Double?
     /// When set, draws a progress track at the bottom of the poster image (e.g. continue watching).
     var bottomProgress: CGFloat?
+    /// Home uses a compact rating overlay; other screens retain listing metadata.
+    var homePresentation: Bool = false
 
     private var posterHeight: CGFloat {
         width * 3 / 2
@@ -27,6 +29,7 @@ struct FilmPosterCard: View {
                 CachedAsyncImage(url: film.thumbnailUrl)
                     .frame(width: width, height: posterHeight)
                     .clipped()
+                    .accessibilityHidden(true)
 
                 if let bottomProgress {
                     VStack {
@@ -43,9 +46,29 @@ struct FilmPosterCard: View {
                 }
             }
             .frame(width: width, height: posterHeight)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: homePresentation ? 12 : 14, style: .continuous))
+            .overlay(alignment: .topTrailing) {
+                if homePresentation, let averageRating, Film.hasDisplayableAverageRating(averageRating) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "star.fill")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(FilmilaColors.cinemaCyan)
+                            .accessibilityHidden(true)
+                        Text(Film.formattedAverageRating(averageRating))
+                            .font(.filmilaCaptionMd.monospacedDigit())
+                            .foregroundStyle(FilmilaColors.textPrimary)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(Color.black.opacity(0.82), in: Capsule())
+                    .padding(8)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(String(localized: "detail_rating_accessibility")))
+                    .accessibilityValue(Text(Film.formattedAverageRating(averageRating)))
+                }
+            }
             .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                RoundedRectangle(cornerRadius: homePresentation ? 12 : 14, style: .continuous)
                     .strokeBorder(FilmilaColors.cardBorder, lineWidth: 1)
                     .allowsHitTesting(false)
             )
@@ -59,13 +82,13 @@ struct FilmPosterCard: View {
                     .multilineTextAlignment(.leading)
                     .accessibilityLabel(Text(film.displayTitle))
 
-                if let genre = film.localizedGenreLabel {
+                if !homePresentation, let genre = film.localizedGenreLabel {
                     Text(genre)
                         .font(.filmilaCaption)
                         .foregroundStyle(FilmilaColors.textSecondary)
                         .lineLimit(1)
                 }
-                if durationBadge != nil || (averageRating.map { Film.hasDisplayableAverageRating($0) } == true) {
+                if durationBadge != nil || (!homePresentation && averageRating.map { Film.hasDisplayableAverageRating($0) } == true) {
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 6) { listingMetadata }
                         VStack(alignment: .leading, spacing: 3) { listingMetadata }
@@ -85,7 +108,7 @@ struct FilmPosterCard: View {
             Text(durationBadge)
                 .lineLimit(1)
         }
-        if let averageRating, Film.hasDisplayableAverageRating(averageRating) {
+        if !homePresentation, let averageRating, Film.hasDisplayableAverageRating(averageRating) {
             HStack(spacing: 3) {
                 Image(systemName: "star.fill")
                     .font(.system(size: 10, weight: .medium))

@@ -16,70 +16,75 @@ struct FeaturedHeroSection: View {
     @State private var isTogglingWatchlist = false
     @State private var watchlistRevision = 0
 
-    private var isCompactHero: Bool {
-        UIScreen.main.bounds.height < 720
-    }
-
-    private var heroHeight: CGFloat {
-        if typeSize.isAccessibilitySize { return 580 }
-        let screenHeight = UIScreen.main.bounds.height
-        let proposed = screenHeight * 0.52
-        if isCompactHero {
-            return min(proposed, 340)
+    private var heroTitleFont: Font {
+        // Use native Arabic glyphs, and an editorial serif for Latin titles.
+        let usesArabicScript = film.displayTitle.unicodeScalars.contains {
+            (0x0600...0x06FF).contains($0.value) || (0x0750...0x077F).contains($0.value) ||
+            (0x08A0...0x08FF).contains($0.value)
         }
-        return min(proposed, 480)
+        return .system(.largeTitle, design: usesArabicScript ? .default : .serif).weight(.bold)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        GeometryReader { geometry in
             ZStack(alignment: .bottomLeading) {
-                CachedAsyncImage(url: film.thumbnailUrl)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                FilmilaColors.background
+                VStack(spacing: 0) {
+                    ZStack {
+                        CachedAsyncImage(url: film.thumbnailUrl)
+                            .frame(width: geometry.size.width, height: geometry.size.height * 0.88)
+                            .clipped()
+                            .accessibilityHidden(true)
 
-                LinearGradient(
-                    stops: [
-                        .init(color: Color.black.opacity(0.02), location: 0),
-                        .init(color: Color.black.opacity(0.04), location: 0.25),
-                        .init(color: Color.black.opacity(0.72), location: 0.62),
-                        .init(color: Color.black.opacity(0.96), location: 1)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
+                        LinearGradient(
+                            stops: [
+                                .init(color: .black.opacity(0.06), location: 0),
+                                .init(color: .black.opacity(0.12), location: 0.28),
+                                .init(color: .black.opacity(0.68), location: 0.67),
+                                .init(color: FilmilaColors.background, location: 1)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .allowsHitTesting(false)
+                    }
+                    .frame(height: geometry.size.height * 0.88)
+                    Spacer(minLength: 0)
+                }
 
-                VStack(alignment: .leading, spacing: Spacing.sm) {
+                VStack(alignment: .leading, spacing: 8) {
+                    featureStatusRow
+
                     Text(film.displayTitle)
-                        .font(.filmilaFilmTitle(film.displayTitle))
+                        .font(heroTitleFont)
                         .foregroundStyle(FilmilaColors.textPrimary)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.78)
+                        .lineLimit(typeSize.isAccessibilitySize ? 3 : 2)
                         .multilineTextAlignment(.leading)
                         .layoutPriority(1)
-                        .accessibilityLabel(Text(film.displayTitle))
+                        .accessibilityAddTraits(.isHeader)
 
                     metadataRow
 
-                    if !typeSize.isAccessibilitySize, let description = film.displayDescription?.trimmingCharacters(in: .whitespacesAndNewlines),
+                    if let description = film.displayDescription?.trimmingCharacters(in: .whitespacesAndNewlines),
                        !description.isEmpty {
                         Text(description)
                             .font(.filmilaBody)
                             .foregroundStyle(FilmilaColors.textSecondary)
-                            .lineLimit(isCompactHero ? 1 : 2)
+                            .lineLimit(typeSize.isAccessibilitySize ? 3 : 2)
                             .multilineTextAlignment(.leading)
                             .padding(.top, 2)
                     }
 
                     heroCallToActions
-                        .padding(.top, isCompactHero ? 4 : Spacing.sm)
+                        .padding(.top, 8)
                 }
-                .padding(.horizontal, Spacing.md)
-                .padding(.bottom, Spacing.md)
+                .frame(maxWidth: 560, alignment: .leading)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 8)
+                .frame(maxWidth: .infinity, alignment: .center)
             }
-            .frame(height: heroHeight)
-            .frame(maxWidth: .infinity)
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(FilmilaColors.cardBorder).allowsHitTesting(false))
-            .padding(.horizontal, Spacing.md)
+            .frame(width: geometry.size.width, height: geometry.size.height)
+            .clipped()
         }
         .alert(String(localized: "auth_error_request_failed"), isPresented: $saveFailed) {
             Button(String(localized: "profile_ok")) {}
@@ -97,18 +102,15 @@ struct FeaturedHeroSection: View {
 
     @ViewBuilder
     private var heroCallToActions: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: Spacing.sm) {
-                watchNowButton
-                watchlistIconButton
-            }
-            HStack(spacing: Spacing.sm) {
-                watchNowButton
-                watchlistTitleButton
-            }
+        if typeSize.isAccessibilitySize {
             VStack(spacing: Spacing.sm) {
                 watchNowButton
                 watchlistTitleButton
+            }
+        } else {
+            HStack(spacing: 10) {
+                watchNowButton
+                watchlistIconButton
             }
         }
     }
@@ -119,12 +121,12 @@ struct FeaturedHeroSection: View {
         } label: {
             Label(locale.identifier.hasPrefix("ar") ? "تفاصيل الفيلم" : "Film details", systemImage: "arrow.forward")
                 .font(.filmilaBodyMedium)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .padding(.horizontal, 20)
-                .frame(maxWidth: .infinity, minHeight: 50)
-                .foregroundStyle(FilmilaColors.textInverse)
-                .background(FilmilaColors.textPrimary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .foregroundStyle(FilmilaColors.heroWatchButtonForeground)
+                .background(FilmilaColors.heroWatchButtonFill, in: Capsule())
         }
         .buttonStyle(.plain)
     }
@@ -138,8 +140,8 @@ struct FeaturedHeroSection: View {
                 systemImage: isInWatchlist ? "checkmark" : "plus"
             )
             .font(.filmilaBodyMedium)
-            .lineLimit(1)
-            .fixedSize(horizontal: true, vertical: false)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
         }
         .buttonStyle(FilmilaAccentOutlineButtonStyle())
         .disabled(isTogglingWatchlist)
@@ -150,58 +152,80 @@ struct FeaturedHeroSection: View {
         Button {
             Task { await toggleWatchlist() }
         } label: {
-            Image(systemName: isInWatchlist ? "checkmark" : "plus")
-                .font(.system(size: 16, weight: .semibold))
-                .frame(width: 48, height: 48)
-                .foregroundStyle(FilmilaColors.textPrimary)
-                .background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(FilmilaColors.cardBorder))
-                .contentShape(Rectangle())
+            ZStack {
+                Circle()
+                    .fill(FilmilaColors.surfaceElevated)
+                if isTogglingWatchlist {
+                    ProgressView().tint(FilmilaColors.textPrimary)
+                } else {
+                    Image(systemName: isInWatchlist ? "checkmark" : "plus")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(isInWatchlist ? FilmilaColors.cinemaCyan : FilmilaColors.textPrimary)
+                }
+            }
+            .frame(width: 48, height: 48)
+            .overlay(Circle().strokeBorder(FilmilaColors.cardBorder))
+            .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .disabled(isTogglingWatchlist)
         .accessibilityLabel(Text(watchlistButtonTitle))
     }
 
-    private var metadataRow: some View {
-        ViewThatFits(in: .horizontal) {
-            metadataContent(includeGenre: true)
-            metadataContent(includeGenre: false)
+    private var featureStatusRow: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(FilmilaColors.accent)
+                    .frame(width: 6, height: 6)
+                    .accessibilityHidden(true)
+                Text(String(localized: "home_hero_label_prefix"))
+                    .font(.filmilaLabel)
+            }
+            .foregroundStyle(FilmilaColors.textPrimary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(FilmilaColors.accent.opacity(0.14), in: Capsule())
+            .overlay(Capsule().strokeBorder(FilmilaColors.accent.opacity(0.38)))
+
+            if let averageRating, Film.hasDisplayableAverageRating(averageRating) {
+                HStack(spacing: 4) {
+                    Image(systemName: "star.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(FilmilaColors.cinemaCyan)
+                        .accessibilityHidden(true)
+                    Text(Film.formattedAverageRating(averageRating))
+                        .font(.filmilaCaptionMd.monospacedDigit())
+                        .foregroundStyle(FilmilaColors.textPrimary)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(String(localized: "detail_rating_accessibility")))
+                .accessibilityValue(Text(Film.formattedAverageRating(averageRating)))
+            }
         }
     }
 
-    private func metadataContent(includeGenre: Bool) -> some View {
-        HStack(spacing: Spacing.sm) {
-            if let averageRating, averageRating > 0 {
-                HStack(spacing: 4) {
-                    Image(systemName: "star.fill")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(FilmilaColors.cinemaCyan)
-                    Text(Film.formattedAverageRating(averageRating))
-                        .font(.filmilaCaptionMd)
-                        .foregroundStyle(FilmilaColors.textPrimary)
-                }
-            }
-
-            if let duration = film.formattedDurationForListing {
-                HStack(spacing: 4) {
-                    Image(systemName: "clock")
-                        .font(.system(size: 11, weight: .medium))
-                    Text(duration)
-                        .font(.filmilaCaptionMd)
-                }
+    @ViewBuilder
+    private var metadataRow: some View {
+        let genre = film.localizedGenreLabel
+        let details = [film.formattedDurationForListing, film.publicFilmmakerDisplayName]
+            .compactMap { $0 }.joined(separator: " · ")
+        if let genre, !details.isEmpty {
+            (Text(genre).foregroundColor(FilmilaColors.cinemaCyan) +
+             Text(" · " + details).foregroundColor(FilmilaColors.textSecondary))
+                .font(.filmilaCaptionMd)
+                .multilineTextAlignment(.leading)
+                .lineLimit(3)
+        } else if let genre {
+            Text(genre)
+                .font(.filmilaCaptionMd)
+                .foregroundStyle(FilmilaColors.cinemaCyan)
+        } else if !details.isEmpty {
+            Text(details)
+                .font(.filmilaCaptionMd)
                 .foregroundStyle(FilmilaColors.textSecondary)
-            }
-
-            if includeGenre, let genre = film.localizedGenreLabel {
-                Text(genre)
-                    .font(.filmilaCaptionMd)
-                    .foregroundStyle(FilmilaColors.cinemaCyan)
-                    .lineLimit(1)
-            }
+                .lineLimit(3)
         }
-        .lineLimit(1)
-        .fixedSize(horizontal: true, vertical: false)
     }
 
     private var watchlistButtonTitle: String {
@@ -262,6 +286,7 @@ struct FeaturedHeroSection: View {
             averageRating: 4.9,
             onWatchlistAuthRequired: {}
         )
+        .frame(height: 440)
     }
     .environment(\.container, PreviewContainer())
     .environmentObject(PreviewContainer.makeSignedInAuthForPreviews())

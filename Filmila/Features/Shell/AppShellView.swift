@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AppShellView<Content: View>: View {
     var showsHeader: Bool = true
+    var homeHeaderStyle: Bool = false
     @Binding var isDrawerOpen: Bool
     @ViewBuilder let content: () -> Content
 
@@ -12,7 +13,7 @@ struct AppShellView<Content: View>: View {
             ZStack(alignment: .leading) {
                 VStack(spacing: 0) {
                     if showsHeader {
-                        AppHeaderView {
+                        AppHeaderView(homeStyle: homeHeaderStyle) {
                             withAnimation(.easeInOut(duration: 0.25)) {
                                 isDrawerOpen = true
                             }
