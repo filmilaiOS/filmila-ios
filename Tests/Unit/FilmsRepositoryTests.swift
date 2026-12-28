@@ -467,3 +467,45 @@ extension FilmsRepositoryTests {
         XCTAssertTrue(HomeGenreCatalog.filtered(films, genre: "horror").isEmpty)
     }
 }
+
+final class DiscoverCatalogFilterTests: XCTestCase {
+    func testDurationBoundariesAreInclusiveAndExcludeUnknownValues() {
+        for duration in DiscoverDuration.allCases {
+            let maximum = duration.rawValue * 60
+            XCTAssertTrue(duration.includes(1))
+            XCTAssertTrue(duration.includes(maximum - 1))
+            XCTAssertTrue(duration.includes(maximum))
+            XCTAssertFalse(duration.includes(maximum + 1))
+            XCTAssertFalse(duration.includes(0))
+            XCTAssertFalse(duration.includes(-1))
+            XCTAssertFalse(duration.includes(nil))
+        }
+    }
+
+    func testCombinedFiltersUseApprovedFilmLocalizedFieldsAndExactDuration() {
+        let film = Film(id: 1, title: "A Journey", titleAr: "رحلة قصيرة",
+                        description: "A night train", descriptionAr: "قطار الليل",
+                        price: 13, status: .approved, genre: " Drama ",
+                        duration: 900, filmmaker: "Nora Ali", createdAt: Date())
+        XCTAssertTrue(DiscoverCatalogFilter.matches(film, query: "رحلة", genre: "drama", duration: .fifteen))
+        XCTAssertTrue(DiscoverCatalogFilter.matches(film, query: "قطار", genre: nil, duration: nil))
+        XCTAssertTrue(DiscoverCatalogFilter.matches(film, query: "NORA", genre: "Drama", duration: .thirty))
+        XCTAssertTrue(DiscoverCatalogFilter.matches(film, query: "drama", genre: nil, duration: .fifteen))
+        XCTAssertFalse(DiscoverCatalogFilter.matches(film, query: "رحلة", genre: "Drama", duration: .five))
+        XCTAssertFalse(DiscoverCatalogFilter.matches(film, query: "رحلة", genre: "Comedy", duration: .thirty))
+        XCTAssertFalse(DiscoverCatalogFilter.matches(film, query: "missing", genre: nil, duration: nil))
+    }
+
+    func testDeduplicationApprovalAndPrivateFilmmakerProtection() {
+        let approved = Film(id: 1, title: "Film", price: 13, status: .approved,
+                            genre: "Drama", duration: nil, filmmaker: "private@example.invalid", createdAt: Date())
+        let pending = Film(id: 2, title: "Film", price: 13, status: .pending, duration: 120, createdAt: Date())
+        let rejected = Film(id: 3, title: "Film", price: 13, status: .rejected, duration: 120, createdAt: Date())
+        XCTAssertEqual(DiscoverCatalogFilter.uniqueApproved([approved, pending, rejected, approved]).map(\.id), [1])
+        XCTAssertFalse(DiscoverCatalogFilter.matches(approved, query: "private@", genre: nil, duration: nil))
+        XCTAssertFalse(DiscoverCatalogFilter.matches(approved, query: "", genre: nil, duration: .thirty))
+        XCTAssertFalse(DiscoverCatalogFilter.matches(pending, query: "Film", genre: nil, duration: .five))
+        XCTAssertFalse(DiscoverCatalogFilter.matches(rejected, query: "Film", genre: nil, duration: .five))
+        XCTAssertTrue(DiscoverCatalogFilter.matches(approved, query: "", genre: nil, duration: nil))
+    }
+}

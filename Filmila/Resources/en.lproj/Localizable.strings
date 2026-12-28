@@ -158,6 +158,17 @@
 "profile_tab_history" = "History";
 "profile_tab_ratings" = "Ratings";
 "profile_tab_watchlist" = "Watchlist";
+"discover_tagline" = "Short films worth your time.";
+"discover_genres_heading" = "Browse by genre";
+"discover_duration_heading" = "Discover by time";
+"discover_duration_format" = "Up to %d min";
+"discover_all_durations" = "All durations";
+"discover_results_count" = "Films: %d";
+"discover_recommendations_heading" = "Films to discover";
+"discover_search_failed" = "Unable to load search results";
+"discover_partial_results" = "Search could not finish. Showing available films.";
+"discover_clear_filters" = "Clear filters and search";
+"discover_remove_recent" = "Remove search: %@";
 "search_empty" = "No films found";
 "search_empty_browse_hint" = "Type a title, genre, or director above to find films.";
 "search_field_placeholder" = "Search films…";

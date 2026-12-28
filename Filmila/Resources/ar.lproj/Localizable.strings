@@ -158,6 +158,17 @@
 "profile_tab_history" = "السجل";
 "profile_tab_ratings" = "التقييمات";
 "profile_tab_watchlist" = "قائمة المشاهدة";
+"discover_tagline" = "أفلام قصيرة.. تستاهل وقتك.";
+"discover_genres_heading" = "تصفح حسب التصنيف";
+"discover_duration_heading" = "اكتشف حسب وقتك";
+"discover_duration_format" = "حتى %d دقيقة";
+"discover_all_durations" = "كل المدد";
+"discover_results_count" = "عدد الأفلام: %d";
+"discover_recommendations_heading" = "أفلام للاكتشاف";
+"discover_search_failed" = "تعذر تحميل نتائج البحث";
+"discover_partial_results" = "تعذر إكمال البحث. نعرض الأفلام المتاحة حالياً.";
+"discover_clear_filters" = "مسح الفلاتر والبحث";
+"discover_remove_recent" = "إزالة البحث: %@";
 "search_empty" = "لا توجد نتائج";
 "search_empty_browse_hint" = "اكتب عنوانًا أو نوعًا أو اسم مخرج أعلاه للعثور على الأفلام.";
 "search_field_placeholder" = "ابحث عن الأفلام…";

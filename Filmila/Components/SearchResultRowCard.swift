@@ -2,14 +2,16 @@ import SwiftUI
 
 struct SearchResultRowCard: View {
     let film: Film
+    var discoverStyle: Bool = false
 
     var body: some View {
-        HStack(alignment: .center, spacing: Spacing.md) {
+        HStack(alignment: .center, spacing: discoverStyle ? 12 : Spacing.md) {
             CachedAsyncImage(url: film.thumbnailUrl)
                 .frame(width: FilmListingPosterMetrics.rowWidth, height: FilmListingPosterMetrics.rowHeight)
                 .clipped()
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(FilmilaColors.cardBorder))
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(film.displayTitle)
@@ -25,26 +27,20 @@ struct SearchResultRowCard: View {
                         .lineLimit(1)
                 }
 
-                HStack(spacing: 6) {
-                    if let genre = film.localizedGenreLabel {
-                        Text(genre)
-                            .lineLimit(1)
-                    }
-                    if film.localizedGenreLabel != nil, film.formattedDurationForListing != nil {
-                        Text("•")
-                            .foregroundStyle(FilmilaColors.textMuted)
-                    }
-                    if let duration = film.formattedDurationForListing {
-                        Text(duration)
-                            .lineLimit(1)
-                    }
+                let metadata = [film.localizedGenreLabel, film.formattedDurationForListing]
+                    .compactMap { $0 }.joined(separator: " · ")
+                if !metadata.isEmpty {
+                    Text(metadata)
+                        .lineLimit(2)
+                        .font(.filmilaCaptionMd)
+                        .foregroundStyle(FilmilaColors.textSecondary)
                 }
-                .font(.filmilaCaptionMd)
-                .foregroundStyle(FilmilaColors.textSecondary)
                 if let rating = film.averageRating, Film.hasDisplayableAverageRating(rating) {
                     Label(Film.formattedAverageRating(rating), systemImage: "star.fill")
                         .font(.system(.caption, design: .monospaced).weight(.medium))
                         .foregroundStyle(FilmilaColors.cinemaCyan)
+                        .accessibilityLabel(Text(String(localized: "detail_rating_accessibility")))
+                        .accessibilityValue(Text(Film.formattedAverageRating(rating)))
                 }
             }
 
@@ -54,12 +50,13 @@ struct SearchResultRowCard: View {
                 .foregroundStyle(FilmilaColors.textMuted)
                 .accessibilityHidden(true)
         }
-        .padding(Spacing.md)
-        .background(FilmilaColors.surfaceElevated)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(discoverStyle ? 10 : Spacing.md)
+        .background(discoverStyle ? FilmilaColors.surface : FilmilaColors.surfaceElevated)
+        .clipShape(RoundedRectangle(cornerRadius: discoverStyle ? 12 : 14, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(FilmilaColors.cardBorder, lineWidth: 1)
+            RoundedRectangle(cornerRadius: discoverStyle ? 12 : 14, style: .continuous)
+                .strokeBorder(FilmilaColors.cardBorder, lineWidth: 1)
+                .allowsHitTesting(false)
         )
     }
 }

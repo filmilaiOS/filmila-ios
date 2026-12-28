@@ -3,6 +3,7 @@ import SwiftUI
 struct AppShellView<Content: View>: View {
     var showsHeader: Bool = true
     var homeHeaderStyle: Bool = false
+    var showsSearchShortcut: Bool = true
     @Binding var isDrawerOpen: Bool
     @ViewBuilder let content: () -> Content
 
@@ -13,7 +14,7 @@ struct AppShellView<Content: View>: View {
             ZStack(alignment: .leading) {
                 VStack(spacing: 0) {
                     if showsHeader {
-                        AppHeaderView(homeStyle: homeHeaderStyle) {
+                        AppHeaderView(homeStyle: homeHeaderStyle, showsSearchShortcut: showsSearchShortcut) {
                             withAnimation(.easeInOut(duration: 0.25)) {
                                 isDrawerOpen = true
                             }

@@ -7,6 +7,7 @@ struct AppHeaderView: View {
     @Environment(\.shellNavigation) private var shellNavigation
 
     var homeStyle: Bool = false
+    var showsSearchShortcut: Bool = true
     var onMenuTap: () -> Void = {}
 
     private enum TabIndex {
@@ -37,10 +38,12 @@ struct AppHeaderView: View {
 
             Spacer(minLength: 0)
 
-            headerIconButton(systemName: "magnifyingglass") {
-                mainTabSelection?.wrappedValue = TabIndex.search
+            if showsSearchShortcut {
+                headerIconButton(systemName: "magnifyingglass") {
+                    mainTabSelection?.wrappedValue = TabIndex.search
+                }
+                .accessibilityLabel(Text(language.localized("tab_search")))
             }
-            .accessibilityLabel(Text(language.localized("tab_search")))
 
             if !homeStyle {
                 Button {

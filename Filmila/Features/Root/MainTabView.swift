@@ -128,7 +128,7 @@ struct MainTabView: View {
             .tag(MainTabTag.home)
 
             NavigationStack {
-                AppShellView(isDrawerOpen: $isDrawerOpen) {
+                AppShellView(homeHeaderStyle: true, showsSearchShortcut: false, isDrawerOpen: $isDrawerOpen) {
                     SearchView(
                         container: container,
                         externalSearchQuery: Binding(
