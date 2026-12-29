@@ -36,42 +36,38 @@ struct PostDetailView: View {
                             if post.isFilmClub {
                                 clubCard(post, proxy: proxy).padding(.horizontal, 10).padding(.vertical, 8).frame(maxWidth: 680)
                             } else {
-                            VStack(alignment: .leading, spacing: 16) {
-                                HStack(alignment: .top) {
+                                VStack(alignment: .leading, spacing: 20) {
+                                    HStack(alignment: .center, spacing: 8) {
+                                        Text(CommunityCategory.name(post.displayCategoryName, locale: locale))
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(Color(hex: "#9A1730"))
+                                            .padding(.horizontal, 10).padding(.vertical, 6)
+                                            .background(Color(hex: "#FBE1E5"), in: Capsule())
+                                        if let date = post.createdAt {
+                                            Text(CommunityDateFormatting.mediumDate(date))
+                                                .font(.filmilaCaption)
+                                                .foregroundStyle(FilmilaColors.readingMuted)
+                                        }
+                                        Spacer(minLength: 0)
+                                    }
+                                    Text(post.title)
+                                        .font(.filmilaDisplay)
+                                        .foregroundStyle(FilmilaColors.readingInk)
+                                        .accessibilityAddTraits(.isHeader)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
                                     postHeader(post, proxy: proxy)
-                                    Spacer(minLength: 0)
-                                    ForumSafetyMenu(postId: post.id, commentId: nil, authorId: post.authorId) {
-                                        dismiss()
+                                    Rectangle().fill(FilmilaColors.readingBorder).frame(height: 1)
+                                    if let image = post.imageUrl, !image.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                        Color.clear.aspectRatio(16.0 / 9.0, contentMode: .fit)
+                                            .overlay { CachedAsyncImage(url: image, contentMode: .fit) }
+                                            .clipShape(RoundedRectangle(cornerRadius: 12))
                                     }
-                                    .background(FilmilaColors.surfaceElevated, in: Circle())
+                                    postBody(post)
                                 }
-                                Text(post.title)
-                                    .font(.filmilaDisplayMd)
-                                    .foregroundStyle(FilmilaColors.textInverse)
-                                    .accessibilityAddTraits(.isHeader)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                postBody(post)
-                                if let image = post.imageUrl, !image.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                    CachedAsyncImage(url: image, contentMode: .fit)
-                                        .frame(width: post.isFilmClub ? 200 : nil, height: post.isFilmClub ? 300 : 220)
-                                        .frame(maxWidth: .infinity)
-                                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                                }
-                                HStack(spacing: 18) {
-                                    if post.displayLikeCount > 0 { Label("\(post.displayLikeCount)", systemImage: "heart") }
-                                    Button { proxy.scrollTo("comments", anchor: .top) } label: {
-                                        Label("\(vm.comments.count)", systemImage: "bubble.left")
-                                    }
-                                    Spacer()
-                                }
-                                .font(.subheadline)
-                                .foregroundStyle(FilmilaColors.textInverse.opacity(0.72))
-                            }
-                            .padding(22)
-                            .frame(maxWidth: 680)
-                            .background(FilmilaColors.readingPaper)
-                            .padding(.horizontal, 4)
-                            .padding(.vertical, 8)
+                                .padding(.horizontal, 22)
+                                .padding(.vertical, 24)
+                                .frame(maxWidth: 680)
+                                .background(FilmilaColors.readingPaper)
                             }
 
                             commentsSection
@@ -126,13 +122,12 @@ struct PostDetailView: View {
             }
         }
         .background(pageBackground.ignoresSafeArea())
-        // Keep the system status and navigation controls legible in the dark shell;
-        // only the article body uses reading paper.
-        .toolbarBackground(FilmilaColors.background, for: .navigationBar)
+        // The article uses a paper reading surface; the film club remains cinematic.
+        .toolbarBackground(pageBackground, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .navigationBar)
+        .toolbarColorScheme(readingArticle ? .light : .dark, for: .navigationBar)
         .task(id: vm.comments.compactMap(\.authorId) + [vm.post?.authorId].compactMap { $0 }) { await loadAvatars() }
-        .navigationTitle(vm.post?.isFilmClub == true ? Text("community_film_club_title") : Text("community_discussion_title"))
+        .navigationTitle(vm.post?.isFilmClub == true ? Text("community_film_club_title") : Text(tr("مقال ونقاش", "Article & discussion")))
         .toolbar {
             if vm.post?.isFilmClub == true {
                 ToolbarItem(placement: .principal) {
@@ -203,21 +198,23 @@ struct PostDetailView: View {
     }
 
     private func clubCard(_ post: ForumPost, proxy: ScrollViewProxy) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 18) {
             if let image = post.imageUrl, !image.isEmpty {
                 GeometryReader { geometry in
                     ZStack {
                         CachedAsyncImage(url: image, contentMode: .fill)
                             .frame(width: geometry.size.width, height: geometry.size.height)
                             .clipped().blur(radius: 22)
-                            .overlay(Color.black.opacity(0.38))
+                            .overlay(Color.black.opacity(0.48))
                         CachedAsyncImage(url: image, contentMode: .fit)
-                            .frame(width: geometry.size.width, height: geometry.size.height)
+                            .frame(width: geometry.size.width * 0.55, height: max(0, geometry.size.height - 28))
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.white.opacity(0.14)))
                     }.clipped()
-                }.aspectRatio(1.35, contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                }.aspectRatio(1.15, contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
             }
-            VStack(alignment: .leading, spacing: 7) {
+            VStack(alignment: .leading, spacing: 14) {
                 let parts = post.title.components(separatedBy: " (")
                 Text(parts.count == 2 ? parts[0] : post.title)
                     .font(.filmilaFilmTitle(parts.count == 2 ? parts[0] : post.title))
@@ -227,6 +224,7 @@ struct PostDetailView: View {
                         .font(.subheadline).foregroundStyle(FilmilaColors.accent)
                 }
                 postBody(post)
+                Divider()
                 HStack(spacing: 10) {
                     ForumDiscussionAvatar(url: post.socialIdentity != nil ? post.socialIdentity?.avatarURL : post.authorId.flatMap { avatars[$0] }, name: post.displayAuthorName)
                     VStack(alignment: .leading, spacing: 3) {
@@ -253,73 +251,49 @@ struct PostDetailView: View {
                         Image(systemName: "square.and.arrow.up").frame(width: 44, height: 44)
                     }
                 }.font(.subheadline).foregroundStyle(FilmilaColors.textSecondary).buttonStyle(.plain)
-            }.padding(.horizontal, 12).padding(.bottom, 4)
+            }.padding(.horizontal, 18).padding(.bottom, 10)
         }
-        .background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 16))
-        .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(FilmilaColors.textMuted.opacity(0.18)) }
+        .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 20))
+        .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(FilmilaColors.cardBorder) }
     }
 
     private func postHeader(_ post: ForumPost, proxy: ScrollViewProxy) -> some View {
-        VStack(alignment: .leading, spacing: Spacing.sm) {
-            if !post.isFilmClub {
-                Text(CommunityCategory.name(post.displayCategoryName, locale: locale))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(FilmilaColors.primaryActionFill)
-            }
-
-            HStack(spacing: Spacing.sm) {
-                if let avatarURL = post.socialIdentity?.avatarURL {
-                    CachedAsyncImage(url: avatarURL).frame(width: 28, height: 28).clipShape(Circle())
-                        .accessibilityHidden(true)
-                } else {
-                    Image(systemName: "person.crop.circle.fill")
-                        .font(.title2)
-                        .foregroundStyle(FilmilaColors.textInverse.opacity(0.60))
-                        .accessibilityHidden(true)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(post.displayAuthorName)
-                        .font(.filmilaCaption)
-                        .foregroundStyle(FilmilaColors.textInverse.opacity(0.72))
-                    if let handle = CommentIdentity.publicHandle(post.socialIdentity?.username) {
-                        Text(handle).font(.filmilaCaption)
-                            .foregroundStyle(FilmilaColors.textInverse.opacity(0.72))
-                            .environment(\.layoutDirection, .leftToRight)
-                    }
-                }
-
-                if let createdAt = post.createdAt {
-                    Text("·")
-                        .foregroundStyle(FilmilaColors.textInverse.opacity(0.60))
-                    Text(CommunityDateFormatting.mediumDate(createdAt))
-                        .font(.filmilaCaption)
-                        .foregroundStyle(FilmilaColors.textInverse.opacity(0.72))
+        HStack(spacing: 10) {
+            ForumDiscussionAvatar(
+                url: post.socialIdentity != nil ? post.socialIdentity?.avatarURL : post.authorId.flatMap { avatars[$0] },
+                name: post.displayAuthorName
+            )
+            VStack(alignment: .leading, spacing: 3) {
+                Text(post.displayAuthorName).font(.subheadline.weight(.semibold))
+                    .foregroundStyle(FilmilaColors.readingInk)
+                if let handle = CommentIdentity.publicHandle(post.socialIdentity?.username) {
+                    Text(handle).font(.caption)
+                        .foregroundStyle(FilmilaColors.readingMuted)
+                        .environment(\.layoutDirection, .leftToRight)
                 }
             }
-
-            HStack(spacing: Spacing.md) {
-                if post.displayLikeCount > 0 { Label("\(post.displayLikeCount)", systemImage: "heart") }
-                Button {
-                    proxy.scrollTo("comments", anchor: .top)
-                } label: {
-                    HStack(spacing: 6) {
-                        Label("community_comments_heading", systemImage: "bubble.left.and.bubble.right")
-                        Text("\(vm.comments.count)")
-                    }
-                    .frame(minHeight: 44)
-                }
-                .foregroundStyle(FilmilaColors.primaryActionFill)
+            Spacer(minLength: 4)
+            if post.displayLikeCount > 0 {
+                Label(String(post.displayLikeCount), systemImage: "heart")
+                    .font(.caption).foregroundStyle(FilmilaColors.readingMuted)
             }
-            .font(.filmilaCaptionMd)
-            .foregroundStyle(FilmilaColors.textInverse.opacity(0.60))
+            Button { proxy.scrollTo("comments", anchor: .top) } label: {
+                Label(String(vm.comments.count), systemImage: "bubble.left")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(FilmilaColors.readingMuted)
+                    .frame(minWidth: 44, minHeight: 44)
+            }.buttonStyle(.plain)
+            ForumSafetyMenu(postId: post.id, commentId: nil, authorId: post.authorId) {
+                dismiss()
+            }
+            .background(FilmilaColors.surfaceElevated, in: Circle())
         }
-        .padding(.top, Spacing.md)
     }
 
     private func postBody(_ post: ForumPost) -> some View {
         let content = post.content?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let paragraphs = content.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n\n")
-        return VStack(alignment: .leading, spacing: post.isFilmClub ? 8 : 20) {
+        return VStack(alignment: .leading, spacing: post.isFilmClub ? 14 : 22) {
             if content.isEmpty {
                 Text("community_post_no_content")
             } else {
@@ -331,8 +305,8 @@ struct PostDetailView: View {
                 }
             }
         }
-        .font(post.isFilmClub ? .subheadline : .body)
-        .lineSpacing(post.isFilmClub ? 3 : 6)
+        .font(.body)
+        .lineSpacing(post.isFilmClub ? 4 : 7)
         .foregroundStyle(post.isFilmClub ? FilmilaColors.textPrimary : FilmilaColors.textInverse)
         .frame(maxWidth: .infinity, alignment: .leading)
         .textSelection(.enabled)
@@ -392,7 +366,7 @@ struct PostDetailView: View {
             HStack(spacing: 10) {
                 Image(systemName: "bubble.left.and.bubble.right.fill")
                     .foregroundStyle(readingArticle ? FilmilaColors.primaryActionFill : FilmilaColors.accentBright)
-                Text(tr("الردود والنقاشات", "Replies and discussion")).foregroundStyle(pageInk)
+                Text(tr("الردود", "Replies")).foregroundStyle(pageInk)
                 Text("\(vm.comments.count)").foregroundStyle(pageMuted)
                 Spacer()
                 Menu { Button(tr("الأحدث", "Newest")) { newestFirst = true }; Button(tr("الأقدم", "Oldest")) { newestFirst = false } } label: { Label(newestFirst ? tr("الأحدث", "Newest") : tr("الأقدم", "Oldest"), systemImage: "chevron.down").font(.caption).frame(minHeight: 44) }
@@ -407,6 +381,8 @@ struct PostDetailView: View {
                 Text(tr("كن أول من يشارك برأيه", "Be the first to share your thoughts"))
                     .font(.filmilaBody)
                     .foregroundStyle(pageMuted)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.vertical, 30)
             } else {
                 ForEach(newestFirst ? Array(vm.comments.reversed()) : vm.comments) { comment in
                     ForumCommentRow(comment: comment, currentUserId: auth.session?.user.id, currentProfile: auth.profile, avatar: comment.authorId.flatMap { avatars[$0] }) { commentToDelete = comment.id }

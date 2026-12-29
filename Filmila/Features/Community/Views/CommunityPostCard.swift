@@ -15,7 +15,7 @@ struct CommunityPostCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 Group {
                     if let avatarURL = post.socialIdentity?.avatarURL {
@@ -24,7 +24,7 @@ struct CommunityPostCard: View {
                         Circle().fill(badgeColor.opacity(0.14))
                             .overlay { Text(String(post.displayAuthorName.prefix(2))).font(.caption.bold()).foregroundStyle(badgeColor) }
                     }
-                }.frame(width: 32, height: 32)
+                }.frame(width: 36, height: 36)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(post.displayAuthorName).font(.subheadline.weight(.semibold)).foregroundStyle(FilmilaColors.textPrimary)
                     if let handle = CommentIdentity.publicHandle(post.socialIdentity?.username) {
@@ -39,33 +39,41 @@ struct CommunityPostCard: View {
             }
             VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(post.title).font(.subheadline.weight(.semibold)).foregroundStyle(FilmilaColors.textPrimary).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                    Text(post.title).font(.headline).foregroundStyle(FilmilaColors.textPrimary).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                     if let content = post.content, !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        Text(content).font(.subheadline).foregroundStyle(FilmilaColors.textSecondary).lineSpacing(2).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                        Text(content).font(.subheadline).foregroundStyle(FilmilaColors.textSecondary).lineSpacing(4).lineLimit(typeSize.isAccessibilitySize ? nil : 3)
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 if hasImage {
-                    CachedAsyncImage(url: post.imageUrl)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 172).clipped()
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                    Color.clear.aspectRatio(16.0 / 9.0, contentMode: .fit)
+                        .overlay { CachedAsyncImage(url: post.imageUrl, contentMode: .fill) }
+                        .clipped()
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
                 }
             }
-            HStack(spacing: 14) {
+            Divider()
+            HStack(spacing: 10) {
                 Text(CommunityCategory.name(post.displayCategoryName, locale: locale)).font(.caption.weight(.medium))
                     .foregroundStyle(badgeColor).padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(badgeColor.opacity(0.14), in: Capsule())
+                    .background(badgeColor.opacity(0.12), in: Capsule())
                 Spacer(minLength: 0)
-                if post.displayLikeCount > 0 { Label("\(post.displayLikeCount)", systemImage: "heart") }
-                if post.displayCommentCount > 0 { Label("\(post.displayCommentCount)", systemImage: "bubble.right") }
-                else { Text(locale.language.languageCode?.identifier == "ar" ? "شارك برأيك" : "Join the discussion") }
-            }.font(.caption).foregroundStyle(FilmilaColors.textSecondary)
+                if post.displayLikeCount > 0 {
+                    Label("\(post.displayLikeCount)", systemImage: "heart")
+                        .foregroundStyle(FilmilaColors.textSecondary)
+                }
+                if post.displayCommentCount > 0 {
+                    Label("\(post.displayCommentCount)", systemImage: "bubble.left")
+                        .foregroundStyle(FilmilaColors.textSecondary)
+                }
+                Label(locale.language.languageCode?.identifier == "ar" ? "اقرأ وانضم للنقاش" : "Read & discuss", systemImage: "arrow.forward")
+                    .foregroundStyle(FilmilaColors.accent)
+            }.font(.caption.weight(.medium))
         }
         .multilineTextAlignment(.leading)
-        .padding(14)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(FilmilaColors.cardBorder))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(FilmilaColors.cardBorder))
     }
 }
 
