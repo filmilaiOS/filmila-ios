@@ -16,7 +16,7 @@
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                         <subviews>
                             <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" horizontalHuggingPriority="251" verticalHuggingPriority="251" image="FilmilaLogo" translatesAutoresizingMaskIntoConstraints="NO" id="logo-image">
-                                <rect key="frame" x="144.5" y="374" width="104" height="104"/>
+                                <rect key="frame" x="144.5" y="298" width="104" height="104"/>
                                 <constraints>
                                     <constraint firstAttribute="height" constant="104" id="logo-height"/>
                                     <constraint firstAttribute="width" constant="104" id="logo-width"/>
@@ -27,7 +27,7 @@
                         <color key="backgroundColor" red="0.0431372549" green="0.0431372549" blue="0.0509803922" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
                         <constraints>
                             <constraint firstItem="logo-image" firstAttribute="centerX" secondItem="6Tk-OE-BBY" secondAttribute="centerX" id="centerX"/>
-                            <constraint firstItem="logo-image" firstAttribute="centerY" secondItem="6Tk-OE-BBY" secondAttribute="centerY" id="centerY"/>
+                            <constraint firstItem="logo-image" firstAttribute="centerY" secondItem="6Tk-OE-BBY" secondAttribute="centerY" constant="-76" id="centerY"/>
                         </constraints>
                     </view>
                 </viewController>

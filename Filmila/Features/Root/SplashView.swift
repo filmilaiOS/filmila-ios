@@ -1,36 +1,50 @@
 import SwiftUI
 
-/// Match the native launch screen's centered mark, then show real bootstrap status.
-/// This view is removed immediately when session restoration completes.
+/// A static, bilingual brand lockup while the real session bootstrap runs.
+/// RootView removes this view as soon as restoration completes.
 struct SplashView: View {
     @ObservedObject private var language = AppLanguageController.shared
     @Environment(\.dynamicTypeSize) private var typeSize
+
+    private let logoSize: CGFloat = 104
+    // Keep the logo in the same position as the native launch storyboard.
+    private let logoCenterOffset: CGFloat = 76
 
     var body: some View {
         GeometryReader { geometry in
             if geometry.size.height < 500 || typeSize.isAccessibilitySize {
                 ScrollView {
-                    VStack(spacing: Spacing.xl) {
+                    VStack(spacing: 24) {
                         brandMark(size: 84)
-                        loadingStatus
+                        brandText
                     }
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 24)
                     .frame(maxWidth: .infinity, minHeight: geometry.size.height)
-                    .padding(.horizontal, Spacing.lg)
                 }
             } else {
-                ZStack {
-                    brandMark(size: 104)
-                    VStack {
-                        Spacer(minLength: 0)
-                        loadingStatus
-                            .padding(.bottom, min(geometry.size.height * 0.09, 72))
-                    }
-                    .padding(.horizontal, Spacing.lg)
+                VStack(spacing: 24) {
+                    brandMark(size: logoSize)
+                    brandText
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.horizontal, 24)
+                .padding(.top, max(0, geometry.size.height / 2 - logoCenterOffset - logoSize / 2))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
         }
-        .background(FilmilaColors.splashBackground.ignoresSafeArea())
+        .background {
+            FilmilaColors.splashBackground
+                .overlay {
+                    // A restrained, static pool of cinema light; nothing animates.
+                    RadialGradient(
+                        colors: [FilmilaColors.accent.opacity(0.12), FilmilaColors.splashBackground],
+                        center: UnitPoint(x: 0.5, y: 0.39),
+                        startRadius: 0,
+                        endRadius: 230
+                    )
+                }
+                .ignoresSafeArea()
+        }
     }
 
     private func brandMark(size: CGFloat) -> some View {
@@ -41,26 +55,40 @@ struct SplashView: View {
             .accessibilityHidden(true)
     }
 
-    private var loadingStatus: some View {
-        VStack(spacing: Spacing.md) {
-            FilmilaWordmark(size: 28)
-                .accessibilityAddTraits(.isHeader)
+    private var brandText: some View {
+        VStack(spacing: 20) {
+            VStack(spacing: 4) {
+                Text(verbatim: "فلميلا")
+                    .font(.system(.largeTitle, design: .default).weight(.bold))
+                Text(verbatim: "Filmila")
+                    .font(.system(.title, design: .default).weight(.bold))
+                    .environment(\.layoutDirection, .leftToRight)
+            }
+            .foregroundStyle(FilmilaColors.textPrimary)
+            .shadow(color: FilmilaColors.textPrimary.opacity(0.38), radius: 5, x: 0, y: 0)
+            .accessibilityAddTraits(.isHeader)
+
             Text(language.localized("splash_tagline"))
                 .font(.filmilaBody)
                 .foregroundStyle(FilmilaColors.textSecondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            ProgressView()
-                .tint(FilmilaColors.cinemaCyan)
-                .accessibilityLabel(language.localized("splash_preparing"))
         }
-        .frame(maxWidth: 300)
+        .frame(maxWidth: 340)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(Text(language.localized("splash_preparing")))
     }
 }
 
 #if DEBUG
-#Preview {
+#Preview("Default layout") {
     SplashView()
+        .preferredColorScheme(.dark)
+}
+
+#Preview("Accessibility size") {
+    SplashView()
+        .environment(\.dynamicTypeSize, .accessibility3)
         .preferredColorScheme(.dark)
 }
 #endif
