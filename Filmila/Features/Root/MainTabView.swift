@@ -56,6 +56,7 @@ struct MainTabView: View {
     @EnvironmentObject private var deepLinkHandler: DeepLinkHandler
     @EnvironmentObject private var networkMonitor: NetworkMonitor
     @EnvironmentObject private var language: AppLanguageController
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     @State private var filmLogin = FilmLoginDestination()
     @State private var visibleFilmID: Int?
@@ -153,7 +154,7 @@ struct MainTabView: View {
             .tag(MainTabTag.search)
 
             NavigationStack {
-                AppShellView(isDrawerOpen: $isDrawerOpen) {
+                AppShellView(homeHeaderStyle: true, isDrawerOpen: $isDrawerOpen) {
                     CommunityFeedView(container: container, embeddedInTab: true)
                         .id(auth.session?.user.id)
                         .toolbar(.hidden, for: .navigationBar)
@@ -168,7 +169,7 @@ struct MainTabView: View {
             .tag(MainTabTag.community)
 
             NavigationStack {
-                AppShellView(isDrawerOpen: $isDrawerOpen) {
+                AppShellView(homeHeaderStyle: true, isDrawerOpen: $isDrawerOpen) {
                     LibraryView(
                         container: container,
                         onCreateAccount: { authSheet = .register },
@@ -269,8 +270,16 @@ struct MainTabView: View {
             tabButton(MainTabTag.profile, language.localized("tab_profile"), "person.crop.circle")
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 7)
-        .background(FilmilaColors.tabBarBackground.ignoresSafeArea(edges: .bottom))
+        .padding(.vertical, 5)
+        .background {
+            if reduceTransparency {
+                FilmilaColors.tabBarBackground.ignoresSafeArea(edges: .bottom)
+            } else {
+                Rectangle().fill(.ultraThinMaterial)
+                    .overlay(FilmilaColors.tabBarBackground.opacity(0.88))
+                    .ignoresSafeArea(edges: .bottom)
+            }
+        }
         .overlay(alignment: .top) {
             Rectangle().fill(FilmilaColors.cardBorder).frame(height: 1)
         }
@@ -284,8 +293,8 @@ struct MainTabView: View {
         } label: {
             VStack(spacing: 4) {
                 Image(systemName: symbol)
-                    .font(.system(size: 20, weight: .medium))
-                    .frame(width: 42, height: 28)
+                    .font(.system(size: 18, weight: .medium))
+                    .frame(width: 42, height: 27)
                     .background(active ? FilmilaColors.accent.opacity(0.12) : Color.clear, in: Capsule())
                 Text(title)
                     .font(.caption2.weight(active ? .semibold : .regular))

@@ -10,6 +10,7 @@ struct FilmHeroView: View {
     var showsDirector: Bool = true
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var ambientTone = FilmilaColors.background
     private let directorAvatarSize: CGFloat = 52
 
     private var heroTitleFont: Font {
@@ -42,14 +43,14 @@ struct FilmHeroView: View {
                 .overlay {
                     GeometryReader { geometry in
                         ZStack {
-                            CachedAsyncImage(url: film.thumbnailUrl)
+                            CachedAsyncImage(url: film.thumbnailUrl, cinematicArtwork: true, onArtworkTone: { ambientTone = $0 })
                                 .frame(width: geometry.size.width, height: geometry.size.height)
                                 .clipped()
                             LinearGradient(stops: [
                                 .init(color: .black.opacity(0.04), location: 0),
                                 .init(color: .black.opacity(0.12), location: 0.42),
                                 .init(color: FilmilaColors.background.opacity(0.75), location: 0.82),
-                                .init(color: FilmilaColors.background, location: 1)
+                                .init(color: ambientTone, location: 1)
                             ], startPoint: .top, endPoint: .bottom)
                         }
                         .clipped()
@@ -78,7 +79,10 @@ struct FilmHeroView: View {
             .frame(maxWidth: .infinity, alignment: .center)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(FilmilaColors.background)
+        .background {
+            LinearGradient(colors: [ambientTone, ambientTone, FilmilaColors.background],
+                           startPoint: .top, endPoint: .bottom)
+        }
     }
 
     @ViewBuilder

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 extension Color {
     init(hex: String) {
@@ -57,4 +58,58 @@ struct FilmilaColors {
     static let readingInk = Color(hex: "#18171B")
     static let readingMuted = Color(hex: "#625E59")
     static let readingBorder = Color(hex: "#D8D3C9")
+}
+
+// Filmila Cinematic UI: artwork-derived, bounded dark tones for decorative chrome.
+// Sample the already decoded poster; never download an image for color alone.
+enum FilmilaCinematic {
+    static let glassFill = Color.white.opacity(0.075)
+    static let glassBorder = Color.white.opacity(0.16)
+    static var actionGradient: LinearGradient {
+        LinearGradient(colors: [Color(hex: "#E81939"), FilmilaColors.primaryActionFill, Color(hex: "#BF0928")],
+                       startPoint: .top, endPoint: .bottom)
+    }
+
+    static func artworkTone(_ image: UIImage) -> Color {
+        guard let cgImage = image.cgImage else { return FilmilaColors.background }
+        let side = 12
+        var bytes = [UInt8](repeating: 0, count: side * side * 4)
+        let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(data: buffer.baseAddress, width: side, height: side,
+                                          bitsPerComponent: 8, bytesPerRow: side * 4,
+                                          space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue |
+                                              CGBitmapInfo.byteOrder32Big.rawValue) else { return false }
+            context.interpolationQuality = .medium
+            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: CGFloat(side), height: CGFloat(side)))
+            return true
+        }
+        guard drawn else { return FilmilaColors.background }
+        var r = 0.0, g = 0.0, b = 0.0, total = 0.0
+        for i in stride(from: 0, to: bytes.count, by: 4) {
+            let channels = [Double(bytes[i]), Double(bytes[i + 1]), Double(bytes[i + 2])]
+            let high = channels.max() ?? 0, low = channels.min() ?? 0
+            // Avoid transparent pixels and let chromatic, midtone pixels drive the ambience.
+            guard bytes[i + 3] > 200, high > 24, low < 225 else { continue }
+            let weight = 0.15 + (high - low) / 255
+            r += channels[0] * weight
+            g += channels[1] * weight
+            b += channels[2] * weight
+            total += weight
+        }
+        guard total > 0 else { return FilmilaColors.background }
+        let peak = max(r, max(g, b))
+        guard peak > 0 else { return FilmilaColors.background }
+        // Hard upper bound of 0.20 per channel keeps ivory text legible.
+        return Color(red: 0.06 + 0.14 * r / peak,
+                     green: 0.06 + 0.14 * g / peak,
+                     blue: 0.06 + 0.14 * b / peak)
+    }
+}
+
+struct CinematicTonePreference: PreferenceKey {
+    static let defaultValue = FilmilaColors.background
+    static func reduce(value: inout Color, nextValue: () -> Color) {
+        value = nextValue()
+    }
 }

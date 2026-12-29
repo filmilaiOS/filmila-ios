@@ -36,7 +36,7 @@ struct RecentReleasesRow: View {
                     .padding(.horizontal, 20)
                 }
             }
-            .padding(.top, 28)
+            .padding(.top, 14)
         }
     }
 }
@@ -45,6 +45,7 @@ struct HomeSectionHeader: View {
     let title: String
     var systemImage: String?
     var onShowAll: (() -> Void)? = nil
+    @ObservedObject private var language = AppLanguageController.shared
 
     var body: some View {
         HStack(spacing: 8) {
@@ -61,9 +62,13 @@ struct HomeSectionHeader: View {
             Spacer(minLength: 8)
             if let onShowAll {
                 Button(action: onShowAll) {
-                    Text(String(localized: "home_view_all"))
+                    Text(language.localized("home_view_all"))
                         .font(.filmilaCaptionMd)
                         .foregroundStyle(FilmilaColors.cinemaCyan)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(FilmilaCinematic.glassFill, in: RoundedRectangle(cornerRadius: 9))
+                        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(FilmilaCinematic.glassBorder))
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.plain)

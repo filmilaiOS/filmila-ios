@@ -8,13 +8,14 @@ struct AppShellView<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     @Environment(\.shellNavigation) private var shellNavigation
+    @State private var ambientTone = FilmilaColors.background
 
     var body: some View {
         GeometryReader { geometry in
             ZStack(alignment: .leading) {
                 VStack(spacing: 0) {
                     if showsHeader {
-                        AppHeaderView(homeStyle: homeHeaderStyle, showsSearchShortcut: showsSearchShortcut) {
+                        AppHeaderView(homeStyle: homeHeaderStyle, showsSearchShortcut: showsSearchShortcut, ambientTone: ambientTone) {
                             withAnimation(.easeInOut(duration: 0.25)) {
                                 isDrawerOpen = true
                             }
@@ -22,6 +23,7 @@ struct AppShellView<Content: View>: View {
                     }
 
                     content()
+                        .onPreferenceChange(CinematicTonePreference.self) { ambientTone = $0 }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .allowsHitTesting(!isDrawerOpen)

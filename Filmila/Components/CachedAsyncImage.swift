@@ -161,6 +161,8 @@ struct CachedAsyncImage: View {
     let url: String?
     var contentMode: ContentMode = .fill
     var placeholderSymbol = "film.fill"
+    var cinematicArtwork = false
+    var onArtworkTone: ((Color) -> Void)? = nil
 
     @Environment(\.displayScale) private var scale
     @State private var loadedImage: UIImage?
@@ -204,9 +206,26 @@ struct CachedAsyncImage: View {
             let cachedImage = normalizedURLString.flatMap { FilmilaImageMemoryCache.shared.image(forKey: "\(pixels):\($0)") }
             ZStack {
                 if let displayedImage = currentImage ?? cachedImage {
-                    Image(uiImage: displayedImage)
-                        .resizable()
-                        .aspectRatio(contentMode: contentMode)
+                    if cinematicArtwork, displayedImage.size.height > displayedImage.size.width {
+                        ZStack {
+                            Image(uiImage: displayedImage)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: geo.size.width, height: geo.size.height)
+                                .clipped()
+                                .blur(radius: 24)
+                                .opacity(0.42)
+                            Image(uiImage: displayedImage)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: geo.size.width, height: geo.size.height)
+                        }
+                        .clipped()
+                    } else {
+                        Image(uiImage: displayedImage)
+                            .resizable()
+                            .aspectRatio(contentMode: contentMode)
+                    }
                 } else if showPlaceholder {
                     placeholder
                 } else if showShimmer {
@@ -246,6 +265,7 @@ struct CachedAsyncImage: View {
             try Task.checkCancellation()
             loadedImage = image
             loadedPixelSize = pixels
+            if let onArtworkTone { onArtworkTone(FilmilaCinematic.artworkTone(image)) }
         } catch {
             if !Task.isCancelled && loadedImage == nil { didFail = true }
         }

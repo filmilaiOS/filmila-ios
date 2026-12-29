@@ -337,3 +337,5 @@
 "shell_submission_paused_body" = "We are updating the submission process. Submissions will reopen when it is ready.";
 "genres_all_films" = "All films";
 "catalog_loading" = "Loading films…";
+
+"home_film_details" = "Film details";

@@ -31,6 +31,7 @@ struct HomeView: View {
     @GestureState private var isDraggingHero = false
     @State private var selectedGenre: String?
     @State private var featuredIndex = 0
+    @State private var artworkTones: [String: Color] = [:]
     @StateObject private var vm: HomeViewModel
     @Binding private var selectedBrowseTab: HomeBrowseTab
     let isDrawerOpen: Bool
@@ -57,6 +58,12 @@ struct HomeView: View {
         mainTabSelection?.wrappedValue == nil || mainTabSelection?.wrappedValue == 0
     }
 
+    private var selectedArtworkTone: Color {
+        guard selectedBrowseTab == .films, vm.featured.indices.contains(featuredIndex),
+              let url = vm.featured[featuredIndex].thumbnailUrl else { return FilmilaColors.background }
+        return artworkTones[url] ?? FilmilaColors.background
+    }
+
     var body: some View {
         GeometryReader { geometry in
             ScrollView {
@@ -80,11 +87,20 @@ struct HomeView: View {
                     }
                 }
                 .padding(.bottom, Spacing.lg)
+                .background(alignment: .top) {
+                    LinearGradient(colors: [selectedArtworkTone, selectedArtworkTone,
+                                            FilmilaColors.background],
+                                   startPoint: .top, endPoint: .bottom)
+                        .frame(height: computedHeroHeight(for: geometry.size.width) + 260)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
             }
             .id(selectedBrowseTab)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(FilmilaColors.background.ignoresSafeArea())
+        .preference(key: CinematicTonePreference.self, value: selectedArtworkTone)
         .toolbar(.hidden, for: .navigationBar)
         .task(id: auth.session?.user.id) {
             await vm.loadAll(viewer: auth.session?.user.id)
@@ -109,6 +125,8 @@ struct HomeView: View {
         }
         .onChange(of: vm.featured.map(\.id)) { _ in
             featuredIndex = 0
+            let urls = Set(vm.featured.compactMap(\.thumbnailUrl))
+            artworkTones = artworkTones.filter { urls.contains($0.key) }
         }
     }
 
@@ -157,7 +175,11 @@ struct HomeView: View {
                         FeaturedHeroSection(
                             film: film,
                             averageRating: vm.averageRatingByFilmId[film.id],
-                            onWatchlistAuthRequired: onWatchlistAuthRequired
+                            onWatchlistAuthRequired: onWatchlistAuthRequired,
+                            ambientTone: film.thumbnailUrl.flatMap { artworkTones[$0] } ?? FilmilaColors.background,
+                            onArtworkTone: { tone in
+                                if let url = film.thumbnailUrl { artworkTones[url] = tone }
+                            }
                         )
                         .tag(index)
                     }
@@ -179,7 +201,7 @@ struct HomeView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.top, 4)
-                    .padding(.bottom, 10)
+                    .padding(.bottom, 6)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Text(String(format: language.localized("film_position"), featuredIndex + 1, vm.featured.count)))
                     .accessibilityAdjustableAction { direction in

@@ -176,7 +176,7 @@ struct FilmDetailView: View {
         .fullScreenCover(isPresented: $showingTrailer) {
             if let trailer { TrailerPlayer(url: trailer.url) }
         }
-        .navigationTitle(vm.film?.displayTitle ?? language.localized("detail_title"))
+        .navigationTitle(vm.film == nil ? language.localized("detail_title") : "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .toolbarBackground(FilmilaColors.background, for: .navigationBar)
@@ -210,7 +210,8 @@ struct FilmDetailView: View {
                         .padding(.vertical, 12)
                         .frame(maxWidth: .infinity, minHeight: 50)
                         .foregroundStyle(FilmilaColors.primaryActionForeground)
-                        .background(FilmilaColors.primaryActionFill, in: Capsule())
+                        .background(FilmilaCinematic.actionGradient, in: Capsule())
+                        .overlay(Capsule().strokeBorder(FilmilaCinematic.glassBorder))
                 }
                 .buttonStyle(.plain)
                 .disabled(vm.accessState == .checking)
@@ -243,7 +244,7 @@ struct FilmDetailView: View {
                         .font(.filmilaBodyMedium)
                         .foregroundStyle(FilmilaColors.textPrimary)
                         .frame(maxWidth: .infinity, minHeight: 46)
-                        .background(FilmilaColors.surface, in: Capsule())
+                        .background(FilmilaCinematic.glassFill, in: Capsule())
                         .overlay(Capsule().strokeBorder(FilmilaColors.cardBorder))
                         .contentShape(Rectangle())
                 }
@@ -314,7 +315,7 @@ struct FilmDetailView: View {
         VStack(spacing: 6) {
             ZStack {
                 Circle()
-                    .fill(active ? FilmilaColors.accentSubtle : FilmilaColors.surfaceElevated)
+                    .fill(active ? FilmilaColors.accentSubtle : FilmilaCinematic.glassFill)
                 if busy {
                     ProgressView().tint(FilmilaColors.cinemaCyan)
                 } else {

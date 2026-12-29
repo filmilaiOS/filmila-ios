@@ -41,8 +41,8 @@
 "detail_comments_heading" = "التعليقات";
 "detail_duration_hm" = "%dس %dد";
 "detail_duration_m" = "%dد";
-"detail_favorite_add" = "مفضل";
-"detail_favorite_remove" = "مُفضّل";
+"detail_favorite_add" = "المفضلة";
+"detail_favorite_remove" = "في المفضلة";
 "detail_rating_accessibility" = "تقييم بالنجوم";
 "detail_rating_average_format" = "متوسط %.1f · %d تقييم";
 "detail_rating_heading" = "التقييمات";
@@ -90,7 +90,7 @@
 "home_continue_watching" = "متابعة المشاهدة";
 "home_empty" = "لا توجد أفلام بعد.";
 "home_error" = "حدث خطأ ما.";
-"home_hero_label_prefix" = "مميز";
+"home_hero_label_prefix" = "فيلم مميز";
 "home_new_arrivals" = "وصل حديثاً";
 "home_recommended" = "موصى به";
 "home_retry" = "إعادة المحاولة";
@@ -309,7 +309,7 @@
 
 "rating_value" = "%d من %d نجوم";
 
-"detail_watch_trailer" = "شاهد الإعلان";
+"detail_watch_trailer" = "شاهد العرض التشويقي";
 "detail_retry_access" = "تحقق من صلاحية المشاهدة";
 "detail_open_library" = "عرض مكتبتي";
 "trailer_rotate" = "عرض أفقي";
@@ -337,3 +337,5 @@
 "shell_submission_paused_body" = "نعمل على تحديث آلية التقديم. سيُفتح التقديم مجددًا عند اكتمالها.";
 "genres_all_films" = "جميع الأفلام";
 "catalog_loading" = "جارٍ تحميل الأفلام…";
+
+"home_film_details" = "تفاصيل الفيلم";

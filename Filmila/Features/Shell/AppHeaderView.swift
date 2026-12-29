@@ -8,6 +8,7 @@ struct AppHeaderView: View {
 
     var homeStyle: Bool = false
     var showsSearchShortcut: Bool = true
+    var ambientTone: Color = FilmilaColors.background
     var onMenuTap: () -> Void = {}
 
     private enum TabIndex {
@@ -30,7 +31,10 @@ struct AppHeaderView: View {
                         .foregroundStyle(FilmilaColors.textMuted)
                         .accessibilityHidden(true)
                 }
+                .padding(.horizontal, 10)
                 .frame(minHeight: 44)
+                .background(FilmilaCinematic.glassFill, in: RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(FilmilaCinematic.glassBorder))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -61,7 +65,7 @@ struct AppHeaderView: View {
         }
         .padding(.horizontal, homeStyle ? 20 : Spacing.lg)
         .padding(.vertical, Spacing.xs)
-        .background(FilmilaColors.background)
+        .background(ambientTone.ignoresSafeArea(edges: .top))
         .overlay(alignment: .bottom) {
             Rectangle().fill(FilmilaColors.cardBorder).frame(height: 1)
         }
@@ -75,7 +79,9 @@ struct AppHeaderView: View {
                 .frame(width: 44, height: 44)
                 .background {
                     if homeStyle {
-                        Circle().fill(FilmilaColors.surfaceElevated).padding(3)
+                        Circle().fill(FilmilaCinematic.glassFill)
+                            .overlay(Circle().strokeBorder(FilmilaCinematic.glassBorder))
+                            .padding(3)
                     }
                 }
                 .contentShape(Rectangle())

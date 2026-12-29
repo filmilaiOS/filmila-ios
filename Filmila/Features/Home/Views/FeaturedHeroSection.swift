@@ -5,9 +5,11 @@ struct FeaturedHeroSection: View {
     let film: Film
     var averageRating: Double?
     var onWatchlistAuthRequired: () -> Void
+    var ambientTone: Color = FilmilaColors.background
+    var onArtworkTone: ((Color) -> Void)? = nil
 
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.locale) private var locale
+    @ObservedObject private var language = AppLanguageController.shared
     @Environment(\.container) private var container
     @EnvironmentObject private var auth: AuthService
 
@@ -22,16 +24,16 @@ struct FeaturedHeroSection: View {
             (0x0600...0x06FF).contains($0.value) || (0x0750...0x077F).contains($0.value) ||
             (0x08A0...0x08FF).contains($0.value)
         }
-        return .system(.largeTitle, design: usesArabicScript ? .default : .serif).weight(.bold)
+        return .system(.title, design: usesArabicScript ? .default : .serif).weight(.bold)
     }
 
     var body: some View {
         GeometryReader { geometry in
             ZStack(alignment: .bottomLeading) {
-                FilmilaColors.background
+                ambientTone
                 VStack(spacing: 0) {
                     ZStack {
-                        CachedAsyncImage(url: film.thumbnailUrl)
+                        CachedAsyncImage(url: film.thumbnailUrl, cinematicArtwork: true, onArtworkTone: onArtworkTone)
                             .frame(width: geometry.size.width, height: geometry.size.height * 0.88)
                             .clipped()
                             .accessibilityHidden(true)
@@ -41,7 +43,7 @@ struct FeaturedHeroSection: View {
                                 .init(color: .black.opacity(0.06), location: 0),
                                 .init(color: .black.opacity(0.12), location: 0.28),
                                 .init(color: .black.opacity(0.68), location: 0.67),
-                                .init(color: FilmilaColors.background, location: 1)
+                                .init(color: ambientTone, location: 1)
                             ],
                             startPoint: .top,
                             endPoint: .bottom
@@ -119,14 +121,15 @@ struct FeaturedHeroSection: View {
         NavigationLink {
             FilmDetailView(filmId: film.id, container: container)
         } label: {
-            Label(locale.identifier.hasPrefix("ar") ? "تفاصيل الفيلم" : "Film details", systemImage: "arrow.forward")
+            Label(language.localized("home_film_details"), systemImage: "arrow.forward")
                 .font(.filmilaBodyMedium)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity, minHeight: 48)
                 .foregroundStyle(FilmilaColors.heroWatchButtonForeground)
-                .background(FilmilaColors.heroWatchButtonFill, in: Capsule())
+                .background(FilmilaCinematic.actionGradient, in: Capsule())
+                .overlay(Capsule().strokeBorder(FilmilaCinematic.glassBorder, lineWidth: 1))
         }
         .buttonStyle(.plain)
     }
@@ -154,7 +157,7 @@ struct FeaturedHeroSection: View {
         } label: {
             ZStack {
                 Circle()
-                    .fill(FilmilaColors.surfaceElevated)
+                    .fill(FilmilaCinematic.glassFill)
                 if isTogglingWatchlist {
                     ProgressView().tint(FilmilaColors.textPrimary)
                 } else {
@@ -179,7 +182,7 @@ struct FeaturedHeroSection: View {
                     .fill(FilmilaColors.accent)
                     .frame(width: 6, height: 6)
                     .accessibilityHidden(true)
-                Text(String(localized: "home_hero_label_prefix"))
+                Text(language.localized("home_hero_label_prefix"))
                     .font(.filmilaLabel)
             }
             .foregroundStyle(FilmilaColors.textPrimary)
@@ -230,9 +233,9 @@ struct FeaturedHeroSection: View {
 
     private var watchlistButtonTitle: String {
         if isInWatchlist {
-            return String(localized: "home_my_list_added")
+            return language.localized("home_my_list_added")
         }
-        return String(localized: "home_my_list_add")
+        return language.localized("home_my_list_add")
     }
 
     private func refreshWatchlistState() async {

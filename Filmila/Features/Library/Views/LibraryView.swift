@@ -28,7 +28,7 @@ struct LibraryView: View {
     }
 
     var body: some View {
-        GeometryReader { geometry in
+        GeometryReader { _ in
             ScrollView {
                 Group {
                     if auth.session == nil {
@@ -39,7 +39,7 @@ struct LibraryView: View {
                             onLogIn: onLogIn
                         )
                     } else {
-                        VStack(alignment: .leading, spacing: Spacing.lg) {
+                        VStack(alignment: .leading, spacing: 16) {
                             watchlistHeader
                             librarySegmentedControl
                             if vm.failed.contains(vm.selectedTab) {
@@ -48,7 +48,7 @@ struct LibraryView: View {
                                 Button(language.localized("home_retry")) { Task { await reload() } }
                                     .frame(minHeight: 44)
                             }
-                            tabContent(availableWidth: geometry.size.width)
+                            tabContent()
                         }
                     }
                 }
@@ -157,10 +157,11 @@ struct LibraryView: View {
                 }
                 .foregroundStyle(isSelected ? FilmilaColors.accent : FilmilaColors.textSecondary)
                 .frame(maxWidth: .infinity, minHeight: 44)
-                Rectangle()
-                    .fill(isSelected ? FilmilaColors.accent : FilmilaColors.cardBorder)
-                    .frame(height: 2)
             }
+            .background(isSelected ? FilmilaColors.accentSubtle : FilmilaCinematic.glassFill,
+                        in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(isSelected ? FilmilaColors.accent.opacity(0.28) : FilmilaColors.cardBorder))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -190,14 +191,14 @@ struct LibraryView: View {
     }
 
     @ViewBuilder
-    private func tabContent(availableWidth: CGFloat) -> some View {
+    private func tabContent() -> some View {
         switch vm.selectedTab {
         case .watchlist:
-            libraryGrid(films: vm.watchlist, emptyState: .watchlist, allowsRemove: true, availableWidth: availableWidth)
+            libraryGrid(films: vm.watchlist, emptyState: .watchlist, allowsRemove: true)
         case .favorites:
-            libraryGrid(films: vm.favorites, emptyState: .favorites, allowsRemove: false, availableWidth: availableWidth)
+            libraryGrid(films: vm.favorites, emptyState: .favorites, allowsRemove: false)
         case .purchases:
-            libraryGrid(films: vm.purchasedFilms, emptyState: .purchases, allowsRemove: false, availableWidth: availableWidth)
+            libraryGrid(films: vm.purchasedFilms, emptyState: .purchases, allowsRemove: false)
         }
     }
 
@@ -208,7 +209,7 @@ struct LibraryView: View {
     }
 
     @ViewBuilder
-    private func libraryGrid(films: [Film], emptyState: LibraryEmptyKind, allowsRemove: Bool, availableWidth: CGFloat) -> some View {
+    private func libraryGrid(films: [Film], emptyState: LibraryEmptyKind, allowsRemove: Bool) -> some View {
         Group {
             if films.isEmpty && vm.loading.contains(vm.selectedTab) {
                 ProgressView()
@@ -220,19 +221,28 @@ struct LibraryView: View {
             } else if films.isEmpty {
                 emptyStateView(for: emptyState)
             } else {
-                let metrics = LibraryGridMetrics(availableWidth: availableWidth, accessibility: typeSize.isAccessibilitySize)
-                LazyVGrid(
-                    columns: Array(repeating: GridItem(.fixed(metrics.posterWidth), spacing: Spacing.md), count: metrics.columns),
-                    alignment: .leading,
-                    spacing: Spacing.lg
-                ) {
+                LazyVStack(spacing: 10) {
                     ForEach(films) { film in
-                        WatchlistGridCard(
-                            film: film,
-                            averageRating: film.averageRating,
-                            width: metrics.posterWidth,
-                            onRemove: allowsRemove ? { removeFromWatchlist(film) } : nil
-                        )
+                        HStack(spacing: 8) {
+                            NavigationLink {
+                                FilmDetailView(filmId: film.id, container: container)
+                            } label: {
+                                SearchResultRowCard(film: film, discoverStyle: true)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            if allowsRemove {
+                                Button { removeFromWatchlist(film) } label: {
+                                    Image(systemName: "trash")
+                                        .font(.system(size: 16, weight: .medium))
+                                        .foregroundStyle(FilmilaColors.textMuted)
+                                        .frame(width: 44, height: 44)
+                                        .background(FilmilaCinematic.glassFill, in: Circle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(Text(language.localized("detail_watchlist_remove")))
+                            }
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
