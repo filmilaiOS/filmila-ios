@@ -23,12 +23,7 @@ struct HomeView: View {
     @Environment(\.container) private var container
     @ObservedObject private var language = AppLanguageController.shared
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
-    @Environment(\.mainTabSelection) private var mainTabSelection
     @ScaledMetric(relativeTo: .body) private var heroContentAllowance: CGFloat = 200
-    @GestureState private var isDraggingHero = false
     @State private var selectedGenre: String?
     @State private var featuredIndex = 0
     @State private var artworkTones: [String: Color] = [:]
@@ -50,12 +45,8 @@ struct HomeView: View {
     }
 
     private func computedHeroHeight(for width: CGFloat) -> CGFloat {
-        let imageAndContent = min(510, max(380, width * 1.10))
+        let imageAndContent = min(460, max(380, width * 0.98))
         return imageAndContent + max(0, heroContentAllowance - 200) + (typeSize.isAccessibilitySize ? 150 : 0)
-    }
-
-    private var isHomeSelected: Bool {
-        mainTabSelection?.wrappedValue == nil || mainTabSelection?.wrappedValue == 0
     }
 
     private var selectedArtworkTone: Color {
@@ -107,18 +98,6 @@ struct HomeView: View {
         }
         .refreshable {
             await vm.loadAll(viewer: auth.session?.user.id, forceRefresh: true)
-        }
-        .task(id: "\(scenePhase == .active)-\(selectedBrowseTab == .films)-\(vm.featured.count)-\(featuredIndex)-\(isDraggingHero)-\(reduceMotion)-\(isDrawerOpen)-\(voiceOverEnabled)-\(isHomeSelected)") {
-            guard scenePhase == .active, selectedBrowseTab == .films,
-                  vm.featured.count > 1, !isDraggingHero, !reduceMotion, !isDrawerOpen,
-                  !voiceOverEnabled, isHomeSelected else { return }
-            do { try await Task.sleep(for: .seconds(12)) }
-            catch { return }
-            guard !Task.isCancelled, vm.featured.count > 1, !isDraggingHero, !isDrawerOpen,
-                  !voiceOverEnabled, isHomeSelected else { return }
-            withAnimation(.easeInOut(duration: 0.45)) {
-                featuredIndex = (featuredIndex + 1) % vm.featured.count
-            }
         }
         .onChange(of: selectedBrowseTab) { tab in
             if tab != .genres { selectedGenre = nil }
@@ -185,9 +164,6 @@ struct HomeView: View {
                     }
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
-                .simultaneousGesture(DragGesture(minimumDistance: 10).updating($isDraggingHero) { _, state, _ in
-                    state = true
-                })
                 .frame(height: heroHeight)
                 .clipped()
 

@@ -5,6 +5,7 @@ import SwiftUI
 struct SplashView: View {
     @ObservedObject private var language = AppLanguageController.shared
     @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var showsLoading = false
 
     private let logoSize: CGFloat = 104
     // Keep the logo in the same position as the native launch storyboard.
@@ -31,6 +32,11 @@ struct SplashView: View {
                 .padding(.top, max(0, geometry.size.height / 2 - logoCenterOffset - logoSize / 2))
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
+        }
+        .task {
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            guard !Task.isCancelled else { return }
+            showsLoading = true
         }
         .background {
             FilmilaColors.splashBackground
@@ -73,6 +79,10 @@ struct SplashView: View {
                 .foregroundStyle(FilmilaColors.textSecondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+            ProgressView()
+                .tint(FilmilaColors.cinemaCyan)
+                .opacity(showsLoading ? 1 : 0)
+                .accessibilityHidden(true)
         }
         .frame(maxWidth: 340)
         .accessibilityElement(children: .combine)

@@ -66,7 +66,7 @@ enum FilmilaCinematic {
     static let glassFill = Color.white.opacity(0.075)
     static let glassBorder = Color.white.opacity(0.16)
     static var actionGradient: LinearGradient {
-        LinearGradient(colors: [Color(hex: "#E81939"), FilmilaColors.primaryActionFill, Color(hex: "#BF0928")],
+        LinearGradient(colors: [FilmilaColors.primaryActionFill, Color(hex: "#CB0B2B"), Color(hex: "#BF0928")],
                        startPoint: .top, endPoint: .bottom)
     }
 

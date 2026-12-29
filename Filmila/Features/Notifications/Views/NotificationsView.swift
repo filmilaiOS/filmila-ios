@@ -27,12 +27,18 @@ struct NotificationsView: View {
             } else {
                 List {
                     ForEach(vm.items) { item in
-                        Button {
-                            Task { await vm.markRead(item) }
-                        } label: {
-                            notificationRow(item)
+                        Group {
+                            if item.isRead {
+                                notificationRow(item)
+                            } else {
+                                Button {
+                                    Task { await vm.markRead(item) }
+                                } label: {
+                                    notificationRow(item)
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
-                        .buttonStyle(.plain)
                         .listRowBackground(FilmilaColors.surfaceElevated)
                     }
                 }
@@ -95,12 +101,18 @@ struct NotificationsView: View {
                     Text(body)
                         .font(.filmilaCaption)
                         .foregroundStyle(FilmilaColors.textSecondary)
-                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 Text(relativeFormatter.localizedString(for: item.createdAt, relativeTo: Date()))
                     .font(.filmilaLabel)
                     .foregroundStyle(FilmilaColors.textMuted)
+
+                if !item.isRead {
+                    Text(language.localized("notifications_mark_read"))
+                        .font(.filmilaCaptionMd)
+                        .foregroundStyle(FilmilaColors.cinemaCyan)
+                }
             }
 
             Spacer(minLength: 0)

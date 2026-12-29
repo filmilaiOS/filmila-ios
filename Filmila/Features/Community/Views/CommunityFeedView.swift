@@ -353,8 +353,6 @@ struct CommunityFeedView: View {
                     }.buttonStyle(.plain).accessibilityLabel(tr("إغلاق التنبيه", "Dismiss confirmation"))
                 }
             }
-            editorialPreview
-            cinemaCalendarPreview
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     communityPill(tr("الكل", "All"), selected: true) { section = nil; categoryID = nil; followingOnly = false }
@@ -364,6 +362,30 @@ struct CommunityFeedView: View {
                     communityPill(tr("استكشف", "Explore"), icon: "magnifyingglass") { section = .explore }
                 }
             }
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(tr("حوارات السينما", "Cinema conversations"))
+                        .font(.filmilaTitle)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 8)
+                    Button { categoryID = nil; section = .discussions } label: {
+                        Text(tr("جميع النقاشات", "All discussions"))
+                            .font(.filmilaCaptionMd)
+                            .foregroundStyle(FilmilaColors.accent)
+                            .frame(minHeight: 44)
+                    }.buttonStyle(.plain)
+                }
+                Button { openComposer() } label: {
+                    Label(tr("شارك أفكارك", "Share your thoughts"), systemImage: "plus")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(FilmilaColors.primaryActionForeground)
+                        .padding(.horizontal, 18)
+                        .frame(minHeight: 44)
+                        .background(FilmilaColors.primaryActionFill, in: Capsule())
+                }.buttonStyle(.plain)
+                socialSpace
+            }
+            editorialPreview
             if let post = vm.posts.filter({ $0.isFilmClub }).max(by: { ($0.createdAt ?? .distantPast) < ($1.createdAt ?? .distantPast) }) {
                 VStack(alignment: .leading, spacing: 10) {
                     Button { section = .films } label: {
@@ -394,7 +416,7 @@ struct CommunityFeedView: View {
                                 Text(tr("نقاش مميز", "Featured discussion"))
                                     .font(.caption2.bold()).foregroundStyle(Color.white)
                                     .padding(.horizontal, 8).padding(.vertical, 4)
-                                    .background(FilmilaColors.accent, in: Capsule())
+                                    .background(FilmilaColors.primaryActionFill, in: Capsule())
                                     .frame(maxWidth: .infinity, alignment: .trailing)
                                 featuredFilmTitle(post.title)
                                 if let content = post.content {
@@ -410,36 +432,9 @@ struct CommunityFeedView: View {
                         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(FilmilaColors.cardBorder))
                     }.buttonStyle(.plain)
                 }
-                .padding(12)
-                .background {
-                    RoundedRectangle(cornerRadius: 18)
-                        .fill(FilmilaColors.surfaceElevated)
-                }
-                .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(FilmilaColors.cardBorder))
+                .padding(.vertical, 4)
             }
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(tr("حوارات السينما", "Cinema conversations"))
-                        .font(.filmilaTitle)
-                        .accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: 8)
-                    Button { categoryID = nil; section = .discussions } label: {
-                        Text(tr("جميع النقاشات", "All discussions"))
-                            .font(.filmilaCaptionMd)
-                            .foregroundStyle(FilmilaColors.accent)
-                            .frame(minHeight: 44)
-                    }.buttonStyle(.plain)
-                }
-                Button { openComposer() } label: {
-                    Label(tr("شارك أفكارك", "Share your thoughts"), systemImage: "plus")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(FilmilaColors.primaryActionForeground)
-                        .padding(.horizontal, 18)
-                        .frame(minHeight: 44)
-                        .background(FilmilaColors.primaryActionFill, in: Capsule())
-                }.buttonStyle(.plain)
-                socialSpace
-            }
+
         }
     }
 
@@ -448,37 +443,7 @@ struct CommunityFeedView: View {
             .aspectRatio(16.0 / 9.0, contentMode: .fit)
             .frame(maxWidth: .infinity)
             .clipShape(RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(
-                LinearGradient(colors: [FilmilaColors.accent.opacity(0.55), FilmilaColors.cinemaCyan.opacity(0.45), FilmilaColors.cinemaBlue.opacity(0.6)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
-            .shadow(color: FilmilaColors.accent.opacity(0.16), radius: 10, x: -2, y: 2)
-            .shadow(color: FilmilaColors.cinemaCyan.opacity(0.12), radius: 10, x: 2, y: -2)
-    }
-
-    private var cinemaCalendarPreview: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(tr("تقويم السينما", "Cinema calendar"))
-                .font(.filmilaTitle)
-            HStack(alignment: .top, spacing: 10) {
-                calendarPreviewCard(tr("عروض الأفلام", "Film screenings"), icon: "film")
-                calendarPreviewCard(tr("المهرجانات", "Festivals"), icon: "calendar")
-            }
-        }
-    }
-
-    private func calendarPreviewCard(_ title: String, icon: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: icon)
-                .font(.title3)
-                .foregroundStyle(icon == "calendar" ? FilmilaColors.cinemaCyan : FilmilaColors.accent)
-            Text(title).font(.subheadline.weight(.semibold))
-            Text(tr("لا توجد مواعيد معلنة", "No dates listed"))
-                .font(.caption2)
-                .foregroundStyle(FilmilaColors.textSecondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(FilmilaColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(FilmilaColors.cardBorder))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(FilmilaColors.cardBorder))
     }
 
     // Local vector artwork: no network requests or external assets.
@@ -647,7 +612,7 @@ struct CommunityFeedView: View {
                 feedTab(tr("الأحدث", "Latest"), selected: !followingOnly && newestFirst) {
                     followingOnly = false; newestFirst = true
                 }
-                feedTab(tr("أتابعهم", "Following"), selected: followingOnly) {
+                feedTab(tr("حسابات أتابعها", "Following accounts"), selected: followingOnly) {
                     followingOnly = true
                     Task { await loadFollowing() }
                 }

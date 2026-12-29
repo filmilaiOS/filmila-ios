@@ -221,8 +221,8 @@ struct SearchView: View {
                     } else if searchFocused {
                         browseContent
                     } else {
-                        genreGrid
                         if !catalog.isEmpty { durationGrid }
+                        genreGrid
                         if !catalogLoaded && !browseFailed {
                             loadingRows
                         }
@@ -522,39 +522,11 @@ struct SearchView: View {
     }
 
     private var durationGrid: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
             sectionTitle("discover_duration_heading", icon: "clock")
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10),
-                                     count: typeSize.isAccessibilitySize ? 1 : 3), spacing: 10) {
-                ForEach(DiscoverDuration.allCases) { duration in
-                    Button {
-                        searchFocused = false
-                        selectedDuration = duration
-                    } label: {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Image(systemName: "clock")
-                                .font(.system(size: 15, weight: .medium))
-                                .foregroundStyle(FilmilaColors.cinemaCyan)
-                                .accessibilityHidden(true)
-                            Text(duration.title)
-                                .font(.filmilaBodyMedium)
-                                .foregroundStyle(FilmilaColors.textPrimary)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Text(String(format: String(localized: "discover_results_count"),
-                                        catalog.filter { duration.includes($0.duration) }.count))
-                                .font(.filmilaCaption)
-                                .foregroundStyle(FilmilaColors.textSecondary)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 94, alignment: .leading)
-                        .padding(10)
-                        .background(FilmilaColors.surface, in: RoundedRectangle(cornerRadius: 12))
-                        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(FilmilaColors.cardBorder))
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
+                .padding(.horizontal, 20)
+            durationChips
         }
-        .padding(.horizontal, 20)
     }
 
     private var durationChips: some View {

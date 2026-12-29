@@ -211,7 +211,6 @@ struct FilmDetailView: View {
                         .frame(maxWidth: .infinity, minHeight: 50)
                         .foregroundStyle(FilmilaColors.primaryActionForeground)
                         .background(FilmilaCinematic.actionGradient, in: Capsule())
-                        .overlay(Capsule().strokeBorder(FilmilaCinematic.glassBorder))
                 }
                 .buttonStyle(.plain)
                 .disabled(vm.accessState == .checking)
@@ -244,8 +243,7 @@ struct FilmDetailView: View {
                         .font(.filmilaBodyMedium)
                         .foregroundStyle(FilmilaColors.textPrimary)
                         .frame(maxWidth: .infinity, minHeight: 46)
-                        .background(FilmilaCinematic.glassFill, in: Capsule())
-                        .overlay(Capsule().strokeBorder(FilmilaColors.cardBorder))
+                        .background(FilmilaColors.surface, in: Capsule())
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -315,7 +313,7 @@ struct FilmDetailView: View {
         VStack(spacing: 6) {
             ZStack {
                 Circle()
-                    .fill(active ? FilmilaColors.accentSubtle : FilmilaCinematic.glassFill)
+                    .fill(active ? FilmilaColors.accentSubtle : FilmilaColors.surface)
                 if busy {
                     ProgressView().tint(FilmilaColors.cinemaCyan)
                 } else {
@@ -325,7 +323,7 @@ struct FilmDetailView: View {
                 }
             }
             .frame(width: 46, height: 46)
-            .overlay(Circle().strokeBorder(active ? FilmilaColors.cinemaCyan.opacity(0.45) : FilmilaColors.cardBorder))
+            .overlay(Circle().strokeBorder(active ? FilmilaColors.cinemaCyan.opacity(0.45) : Color.clear))
             .accessibilityHidden(true)
 
             Text(title)

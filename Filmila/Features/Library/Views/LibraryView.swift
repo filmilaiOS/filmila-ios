@@ -28,7 +28,7 @@ struct LibraryView: View {
     }
 
     var body: some View {
-        GeometryReader { _ in
+        GeometryReader { geometry in
             ScrollView {
                 Group {
                     if auth.session == nil {
@@ -48,7 +48,7 @@ struct LibraryView: View {
                                 Button(language.localized("home_retry")) { Task { await reload() } }
                                     .frame(minHeight: 44)
                             }
-                            tabContent()
+                            tabContent(availableWidth: geometry.size.width)
                         }
                     }
                 }
@@ -191,14 +191,36 @@ struct LibraryView: View {
     }
 
     @ViewBuilder
-    private func tabContent() -> some View {
+    private func tabContent(availableWidth: CGFloat) -> some View {
         switch vm.selectedTab {
         case .watchlist:
             libraryGrid(films: vm.watchlist, emptyState: .watchlist, allowsRemove: true)
         case .favorites:
             libraryGrid(films: vm.favorites, emptyState: .favorites, allowsRemove: false)
         case .purchases:
+            purchasedFilmArchive(availableWidth: availableWidth)
+        }
+    }
+
+    @ViewBuilder
+    private func purchasedFilmArchive(availableWidth: CGFloat) -> some View {
+        if vm.purchasedFilms.isEmpty || typeSize.isAccessibilitySize {
             libraryGrid(films: vm.purchasedFilms, emptyState: .purchases, allowsRemove: false)
+        } else {
+            let metrics = LibraryGridMetrics(availableWidth: availableWidth, accessibility: false)
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(metrics.posterWidth), spacing: Spacing.md),
+                                     count: metrics.columns), alignment: .leading, spacing: Spacing.lg) {
+                ForEach(vm.purchasedFilms) { film in
+                    NavigationLink {
+                        FilmDetailView(filmId: film.id, container: container)
+                    } label: {
+                        FilmPosterCard(film: film, width: metrics.posterWidth, averageRating: film.averageRating)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Spacing.lg)
         }
     }
 
