@@ -84,8 +84,13 @@ protocol LibraryReading: AnyObject {
     func fetchFavorites() async throws -> [Film]
     /// Completed (and other) payment rows for the signed-in viewer, newest first.
     func fetchPurchaseHistory() async throws -> [FilmPayment]
+    func fetchV2Library() async throws -> [Film]
     /// Approved films matching the given ids (order is not guaranteed).
     func fetchFilms(byIds ids: [Int]) async throws -> [Film]
+}
+
+extension LibraryReading {
+    func fetchV2Library() async throws -> [Film] { [] }
 }
 
 protocol FilmsRepositoryProtocol: LibraryReading {
@@ -149,7 +154,10 @@ final class LiveFilmsRepository: FilmsRepositoryProtocol {
             return FilmsApprovedCatalogPolicy.filterApprovedOnly(loaded)
         }
         guard key.viewer == client.auth.currentSession?.user.id else { throw CancellationError() }
-        return rows
+        // The public commercial endpoint is deliberately separate from legacy approved rows.
+        let v2 = (try? await Self.fetchCommercialCatalog()) ?? []
+        guard key.viewer == client.auth.currentSession?.user.id else { throw CancellationError() }
+        return Self.merge(legacy: rows, commercial: v2)
     }
 
     func fetchFilm(id: Int) async throws -> Film {
@@ -160,10 +168,21 @@ final class LiveFilmsRepository: FilmsRepositoryProtocol {
             .limit(1)
             .execute()
             .value
-        guard let film = rows.first else {
-            throw FilmsRepositoryError.filmNotFound
+        if let film = rows.first { return film }
+        let viewer = client.auth.currentSession?.user.id
+        if let films = try? await Self.fetchCommercialCatalog(filmId: id),
+           let film = films.first(where: { $0.id == id }) {
+            return film
         }
-        return film
+        // Purchased titles may outlive their public catalog listing; read only the viewer's own library.
+        if let viewer, viewer == client.auth.currentSession?.user.id {
+            let tickets = try await readV2Library()
+            guard viewer == client.auth.currentSession?.user.id else { throw CancellationError() }
+            if let ticket = tickets.first(where: { $0.filmId == id && !$0.testMode }) {
+                return ticket.film(catalog: nil)
+            }
+        }
+        throw FilmsRepositoryError.filmNotFound
     }
 
     func fetchFilmmakerProfile(filmmakerEmail: String) async throws -> FilmmakerProfile? {
@@ -196,7 +215,14 @@ final class LiveFilmsRepository: FilmsRepositoryProtocol {
         if let genre, !genre.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             q = q.eq("genre", value: genre.trimmingCharacters(in: .whitespacesAndNewlines))
         }
-        return try await q.order("updated_at", ascending: false).execute().value
+        let legacy: [Film] = try await q.order("updated_at", ascending: false).execute().value
+        let v2 = ((try? await Self.fetchCommercialCatalog()) ?? []).filter { film in
+            let matchesQuery = trimmed.isEmpty || film.title.localizedCaseInsensitiveContains(trimmed) ||
+                (film.description?.localizedCaseInsensitiveContains(trimmed) ?? false)
+            let genreFilter = genre?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return matchesQuery && (genreFilter.isEmpty || film.genre == genreFilter)
+        }
+        return Self.merge(legacy: legacy, commercial: v2)
     }
 
     func fetchFeatured() async throws -> [Film] {
@@ -211,7 +237,10 @@ final class LiveFilmsRepository: FilmsRepositoryProtocol {
             return loaded
         }
         guard key.viewer == client.auth.currentSession?.user.id else { throw CancellationError() }
-        return rows
+        let v2 = (try? await Self.fetchCommercialCatalog()) ?? []
+        guard key.viewer == client.auth.currentSession?.user.id else { throw CancellationError() }
+        guard !v2.isEmpty else { return rows }
+        return Array(Self.merge(legacy: rows, commercial: v2).sorted { $0.createdAt > $1.createdAt }.prefix(5))
     }
 
     func fetchTrending() async throws -> [Film] {
@@ -309,6 +338,40 @@ final class LiveFilmsRepository: FilmsRepositoryProtocol {
 
     func fetchFilms(byIds ids: [Int]) async throws -> [Film] {
         try await fetchFilmsByIds(ids)
+    }
+
+    func fetchV2Library() async throws -> [Film] {
+        let viewer = try await currentUserId()
+        let tickets = try await readV2Library().filter { !$0.testMode }
+        guard !tickets.isEmpty else { return [] }
+        let catalog = (try? await Self.fetchCommercialCatalog()) ?? []
+        guard client.auth.currentSession?.user.id == viewer else { throw CancellationError() }
+        let indexed = Dictionary(catalog.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return tickets.map { $0.film(catalog: indexed[$0.filmId]) }
+    }
+
+    private func readV2Library() async throws -> [V2LibraryRow] {
+        let viewer = try await currentUserId()
+        let rows: [V2LibraryRow] = try await client.rpc("filmila_v2_my_library").execute().value
+        guard client.auth.currentSession?.user.id == viewer else { throw CancellationError() }
+        return rows
+    }
+
+    private static func merge(legacy: [Film], commercial: [Film]) -> [Film] {
+        var seen = Set(legacy.map(\.id))
+        return legacy + commercial.filter { seen.insert($0.id).inserted }
+    }
+
+    private static func fetchCommercialCatalog(filmId: Int? = nil) async throws -> [Film] {
+        guard var components = URLComponents(url: Env.apiBaseURL.appendingPathComponent("api/v2-catalog"),
+                                             resolvingAgainstBaseURL: false) else { throw URLError(.badURL) }
+        if let filmId { components.queryItems = [URLQueryItem(name: "filmId", value: String(filmId))] }
+        guard let url = components.url, url.scheme == "https" else { throw URLError(.badURL) }
+        let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        let rows = try JSONDecoder().decode([V2CatalogRow].self, from: data)
+        return rows.compactMap { $0.film }
     }
 
     private static let iso8601: ISO8601DateFormatter = {
@@ -519,13 +582,17 @@ final class LiveFilmsRepository: FilmsRepositoryProtocol {
     private func fetchFilmsByIds(_ ids: [Int]) async throws -> [Film] {
         let unique = Array(Set(ids)).sorted()
         guard !unique.isEmpty else { return [] }
-        return try await client.from("films")
+        let legacy: [Film] = try await client.from("films")
             .select(filmSelectColumns)
             .eq("status", value: "approved")
             .in("id", values: unique)
             .order("updated_at", ascending: false)
             .execute()
             .value
+        let missing = Set(unique).subtracting(legacy.map(\.id))
+        guard !missing.isEmpty else { return legacy }
+        let v2 = ((try? await Self.fetchCommercialCatalog()) ?? []).filter { missing.contains($0.id) }
+        return Self.merge(legacy: legacy, commercial: v2)
     }
 
     private static func ilikePattern(_ raw: String) -> String {
@@ -587,5 +654,56 @@ final class LiveFilmsRepository: FilmsRepositoryProtocol {
 enum FilmsApprovedCatalogPolicy: Sendable {
     static func filterApprovedOnly(_ films: [Film]) -> [Film] {
         films.filter { $0.status == .approved }
+    }
+}
+
+private struct V2CatalogRow: Decodable {
+    let filmId: Int
+    let title: String
+    let description: String?
+    let priceHalalas: Int
+    let genre: String?
+    let duration: Int?
+    let filmmakerDisplayName: String?
+    let firstAvailableAt: String
+    let posterUrl: String?
+
+    enum CodingKeys: String, CodingKey {
+        case filmId = "film_id", title, description, priceHalalas = "price_halalas", genre, duration
+        case filmmakerDisplayName = "filmmaker_display_name", firstAvailableAt = "first_available_at"
+        case posterUrl = "poster_url"
+    }
+
+    var film: Film? {
+        guard filmId > 0, priceHalalas > 0 else { return nil }
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let date = formatter.date(from: firstAvailableAt) ?? ISO8601DateFormatter().date(from: firstAvailableAt)
+        guard let date else { return nil }
+        return Film(id: filmId, title: title, description: description, thumbnailUrl: posterUrl,
+                    price: Double(priceHalalas) / 100, status: .approved, genre: genre, duration: duration,
+                    createdAt: date, isV2: true, v2FilmmakerDisplayName: filmmakerDisplayName)
+    }
+}
+
+private struct V2LibraryRow: Decodable {
+    let filmId: Int
+    let title: String
+    let status: String
+    let ticketState: String?
+    let testMode: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case filmId = "film_id", title, status, ticketState = "ticket_state", testMode = "test_mode"
+    }
+
+    func film(catalog: Film?) -> Film {
+        // Catalog price is unavailable for a delisted title. The zero placeholder is never
+        // shown as free or used for access; the reader app has no V2 purchasing path.
+        Film(id: filmId, title: catalog?.title ?? title, description: catalog?.description,
+             thumbnailUrl: catalog?.thumbnailUrl, price: catalog?.price ?? 0, status: .approved,
+             genre: catalog?.genre, duration: catalog?.duration, createdAt: catalog?.createdAt ?? .distantPast,
+             isV2: true, v2FilmmakerDisplayName: catalog?.v2FilmmakerDisplayName,
+             v2TicketState: ticketState ?? status)
     }
 }

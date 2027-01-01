@@ -214,13 +214,37 @@ struct LibraryView: View {
                     NavigationLink {
                         FilmDetailView(filmId: film.id, container: container)
                     } label: {
-                        FilmPosterCard(film: film, width: metrics.posterWidth, averageRating: film.averageRating)
+                        VStack(alignment: .leading, spacing: 4) {
+                            FilmPosterCard(film: film, width: metrics.posterWidth, averageRating: film.averageRating)
+                            ticketStatus(film)
+                        }
                     }
                     .buttonStyle(.plain)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Spacing.lg)
+        }
+    }
+
+    @ViewBuilder
+    private func ticketStatus(_ film: Film) -> some View {
+        if let state = film.v2TicketState {
+            let arabic = AppLanguage.prefersArabic
+            let label: String = {
+                switch state {
+                case "ACTIVE": return arabic ? "تذكرة سارية" : "Active ticket"
+                case "EXPIRED": return arabic ? "انتهت صلاحية التذكرة" : "Ticket expired"
+                case "REFUNDED": return arabic ? "تم استرداد المبلغ" : "Refunded"
+                case "REFUND_REVIEW": return arabic ? "الاسترداد قيد المراجعة" : "Refund under review"
+                case "REVIEW_REQUIRED": return arabic ? "التذكرة قيد التحقق" : "Ticket under review"
+                default: return arabic ? "التذكرة غير متاحة" : "Ticket unavailable"
+                }
+            }()
+            Text(label)
+                .font(.filmilaCaptionMd)
+                .foregroundStyle(state == "ACTIVE" ? FilmilaColors.cinemaCyan : FilmilaColors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -249,8 +273,11 @@ struct LibraryView: View {
                             NavigationLink {
                                 FilmDetailView(filmId: film.id, container: container)
                             } label: {
-                                SearchResultRowCard(film: film, discoverStyle: true)
-                                    .contentShape(Rectangle())
+                                VStack(alignment: .leading, spacing: 4) {
+                                    SearchResultRowCard(film: film, discoverStyle: true)
+                                    ticketStatus(film)
+                                }
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             if allowsRemove {

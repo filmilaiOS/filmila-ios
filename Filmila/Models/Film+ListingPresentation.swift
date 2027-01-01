@@ -23,7 +23,7 @@ extension Film {
 
     /// Catalog `filmmaker` is often an account email. Show a name only.
     var publicFilmmakerDisplayName: String? {
-        guard let raw = filmmaker?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+        guard let raw = (isV2 ? v2FilmmakerDisplayName : filmmaker)?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
             return nil
         }
         if raw.contains("@") || raw.lowercased().hasPrefix("system:") {

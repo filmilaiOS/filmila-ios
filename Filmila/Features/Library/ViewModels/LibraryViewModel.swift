@@ -91,19 +91,33 @@ final class LibraryViewModel: ObservableObject {
             var payments: [FilmPayment] = []
             switch tab {
             case .purchases:
-                payments = try await filmsRepo.fetchPurchaseHistory().filter {
-                    $0.viewerId == viewer && $0.status == .completed
-                }
-                var seen = Set<Int>()
-                let ids = payments.map(\.filmId).filter { seen.insert($0).inserted }
-                guard request == generation, !Task.isCancelled else { return }
-                purchaseHistory = payments
-                let rows = ids.isEmpty ? [] : try await filmsRepo.fetchFilms(byIds: ids)
-                let indexed = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-                films = ids.compactMap { indexed[$0] }
-                guard request == generation, !Task.isCancelled else { return }
-                if films.count != ids.count {
+                var legacy: [Film] = []
+                do {
+                    payments = try await filmsRepo.fetchPurchaseHistory().filter {
+                        $0.viewerId == viewer && $0.status == .completed
+                    }
+                    guard request == generation, !Task.isCancelled else { return }
+                    purchaseHistory = payments
+                    var seen = Set<Int>()
+                    let ids = payments.map(\.filmId).filter { seen.insert($0).inserted }
+                    let rows = ids.isEmpty ? [] : try await filmsRepo.fetchFilms(byIds: ids)
+                    let indexed = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                    legacy = ids.compactMap { indexed[$0] }
+                    guard request == generation, !Task.isCancelled else { return }
+                    if legacy.count != ids.count { failed.insert(tab) }
+                } catch {
+                    guard request == generation, !Task.isCancelled else { return }
                     failed.insert(tab)
+                }
+                // Both libraries are independent; either can still display if the other is unavailable.
+                do {
+                    let v2 = try await filmsRepo.fetchV2Library()
+                    var seen = Set(legacy.map(\.id))
+                    films = legacy + v2.filter { seen.insert($0.id).inserted }
+                } catch {
+                    guard request == generation, !Task.isCancelled else { return }
+                    failed.insert(tab)
+                    films = legacy
                 }
             case .watchlist: films = try await filmsRepo.fetchWatchlist()
             case .favorites: films = try await filmsRepo.fetchFavorites()

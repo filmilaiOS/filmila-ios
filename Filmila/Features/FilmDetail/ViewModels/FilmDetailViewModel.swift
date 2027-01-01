@@ -54,7 +54,11 @@ final class FilmDetailViewModel: ObservableObject {
     @Published private(set) var savingFavorite = false
 
     func load(viewer: UUID?) async {
-        if viewerID != viewer { comments = [] }
+        if viewerID != viewer {
+            comments = []
+            // Private library fallback metadata must not survive account changes.
+            if film?.isV2 == true { film = nil; filmmakerProfile = nil }
+        }
         viewerID = viewer
         generation += 1
         watchlistRevision += 1

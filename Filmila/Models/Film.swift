@@ -23,6 +23,10 @@ struct Film: Identifiable, Codable, Equatable, Sendable {
     let averageRating: Double?
     let filmmaker: String?
     let createdAt: Date
+    /// Read-model marker only; the server always decides entitlement.
+    let isV2: Bool
+    let v2FilmmakerDisplayName: String?
+    let v2TicketState: String?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -41,6 +45,9 @@ struct Film: Identifiable, Codable, Equatable, Sendable {
         case averageRating = "average_rating"
         case filmmaker
         case createdAt = "updated_at"
+        case isV2 = "is_v2"
+        case v2FilmmakerDisplayName = "v2_filmmaker_display_name"
+        case v2TicketState = "v2_ticket_state"
     }
 
     init(
@@ -59,7 +66,10 @@ struct Film: Identifiable, Codable, Equatable, Sendable {
         viewCount: Int = 0,
         averageRating: Double? = nil,
         filmmaker: String? = nil,
-        createdAt: Date
+        createdAt: Date,
+        isV2: Bool = false,
+        v2FilmmakerDisplayName: String? = nil,
+        v2TicketState: String? = nil
     ) {
         self.id = id
         self.title = title
@@ -77,6 +87,9 @@ struct Film: Identifiable, Codable, Equatable, Sendable {
         self.averageRating = averageRating
         self.filmmaker = filmmaker
         self.createdAt = createdAt
+        self.isV2 = isV2
+        self.v2FilmmakerDisplayName = v2FilmmakerDisplayName
+        self.v2TicketState = v2TicketState
     }
 
     init(from decoder: Decoder) throws {
@@ -97,10 +110,13 @@ struct Film: Identifiable, Codable, Equatable, Sendable {
         averageRating = try container.decodeIfPresent(Double.self, forKey: .averageRating)
         filmmaker = try container.decodeIfPresent(String.self, forKey: .filmmaker)
         createdAt = try container.decodeFilmilaTimestamp(forKey: .createdAt)
+        isV2 = try container.decodeIfPresent(Bool.self, forKey: .isV2) ?? false
+        v2FilmmakerDisplayName = try container.decodeIfPresent(String.self, forKey: .v2FilmmakerDisplayName)
+        v2TicketState = try container.decodeIfPresent(String.self, forKey: .v2TicketState)
     }
 
     var isFree: Bool {
-        price == 0
+        !isV2 && price == 0
     }
 
     var displayTitle: String {

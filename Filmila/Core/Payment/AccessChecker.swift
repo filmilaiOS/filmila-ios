@@ -10,18 +10,25 @@ final class AccessChecker: AccessCheckerProtocol {
     private let userIdProvider: AuthSessionUserIdProviding
     private let userEmailProvider: AuthSessionEmailProviding
     private let completedPayments: FilmPaymentCompletedQuerying
+    private let v2Entitlements: FilmV2EntitlementQuerying
 
     init(
         userIdProvider: AuthSessionUserIdProviding = SupabaseAuthSessionUserIdProvider(),
         userEmailProvider: AuthSessionEmailProviding = SupabaseAuthSessionEmailProvider(),
-        completedPayments: FilmPaymentCompletedQuerying = SupabaseFilmPaymentCompletedQuery()
+        completedPayments: FilmPaymentCompletedQuerying = SupabaseFilmPaymentCompletedQuery(),
+        v2Entitlements: FilmV2EntitlementQuerying = SupabaseFilmV2EntitlementQuery()
     ) {
         self.userIdProvider = userIdProvider
         self.userEmailProvider = userEmailProvider
         self.completedPayments = completedPayments
+        self.v2Entitlements = v2Entitlements
     }
 
     func hasAccess(to film: Film) async throws -> Bool {
+        if film.isV2 {
+            guard let viewerId = try await userIdProvider.currentUserId() else { return false }
+            return try await v2Entitlements.hasActiveTicket(filmId: film.id, viewerId: viewerId)
+        }
         if film.isFree {
             return true
         }

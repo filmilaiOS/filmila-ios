@@ -61,3 +61,19 @@ final class SupabaseFilmPaymentCompletedQuery: FilmPaymentCompletedQuerying, @un
         return !rows.isEmpty
     }
 }
+
+protocol FilmV2EntitlementQuerying: Sendable {
+    func hasActiveTicket(filmId: Int, viewerId: UUID) async throws -> Bool
+}
+
+final class SupabaseFilmV2EntitlementQuery: FilmV2EntitlementQuerying, @unchecked Sendable {
+    func hasActiveTicket(filmId: Int, viewerId: UUID) async throws -> Bool {
+        let client = SupabaseManager.shared.client
+        let session = try await client.auth.session
+        guard session.user.id == viewerId else { return false }
+        let status: String = try await client.rpc("filmila_v2_entitlement_status",
+                                                   params: ["p_film": filmId]).execute().value
+        guard client.auth.currentSession?.user.id == viewerId else { throw CancellationError() }
+        return status == "ACTIVE"
+    }
+}

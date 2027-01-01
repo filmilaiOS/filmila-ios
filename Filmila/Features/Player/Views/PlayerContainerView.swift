@@ -18,11 +18,13 @@ struct PlayerContainerView: View {
     @State private var startupStartedAt: TimeInterval = 0
     @EnvironmentObject private var language: AppLanguageController
     private let filmId: Int
+    private let isV2: Bool
     private let legacyVideoPath: String?
 
     init(film: Film, container: AppContainer, networkMonitor: NetworkMonitor) {
         self.networkMonitor = networkMonitor
         self.filmId = film.id
+        self.isV2 = film.isV2
         self.legacyVideoPath = film.videoUrl
         _vm = StateObject(wrappedValue: PlayerViewModel(film: film, container: container, networkMonitor: networkMonitor))
     }
@@ -137,10 +139,15 @@ struct PlayerContainerView: View {
         logStartup("Provider lookup started")
         vm.playerService.cleanup()
         do {
-            let result = try await SupabaseManager.shared.client.from("films")
-                .select("video_provider").eq("id", value: filmId)
-                .eq("status", value: "approved").single().execute()
-            let selected = try PlaybackProvider.decode(result.data, legacyPath: legacyVideoPath)
+            let selected: PlaybackProvider
+            if isV2 {
+                selected = .bunny
+            } else {
+                let result = try await SupabaseManager.shared.client.from("films")
+                    .select("video_provider").eq("id", value: filmId)
+                    .eq("status", value: "approved").single().execute()
+                selected = try PlaybackProvider.decode(result.data, legacyPath: legacyVideoPath)
+            }
             guard !Task.isCancelled, !isClosing, run == attempt, !loadFailed, viewer == auth.session?.user.id else { return }
             provider = selected
             logStartup("Provider resolved: \(selected)")
@@ -175,6 +182,7 @@ struct PlayerContainerView: View {
               var components = URLComponents(url: Env.apiBaseURL.appendingPathComponent("api/bunny-playback"),
                                              resolvingAgainstBaseURL: false) else { throw PlaybackError.signInRequired }
         components.queryItems = [URLQueryItem(name: "filmId", value: String(filmId))]
+        if isV2 { components.queryItems?.append(URLQueryItem(name: "v2Only", value: "1")) }
         guard let endpoint = components.url, endpoint.scheme == "https" else { throw PlaybackError.streamUnavailable }
         var request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         request.setValue("Bearer " + session.accessToken, forHTTPHeaderField: "Authorization")
